@@ -63,10 +63,34 @@ tasks.register('extractNestedJars', Sync) {
     into nestedJars
 }
 
+repositories {
+    // Orekit and Hipparchus
+    mavenCentral()
+}
+
+def orekitVersion = providers.gradleProperty('orekit_version').get()
+def orekitRange = providers.gradleProperty('orekit_version_range').get()
+def hipparchusVersion = providers.gradleProperty('hipparchus_version').get()
+def hipparchusRange = providers.gradleProperty('hipparchus_version_range').get()
+// The Hipparchus modules Orekit's POM needs. Listed one by one so that each is bundled, whatever jarJar does
+// with transitive dependencies.
+def hipparchusModules = ['core', 'geometry', 'ode', 'fitting', 'optim', 'filtering', 'stat']
+
 dependencies {
     // Compile-only: the pack provides these mods at run time; nothing of theirs is bundled.
     compileOnly fileTree('libs') { include '*.jar'; builtBy 'syncPackJars' }
     compileOnly files(nestedJars.map { it.asFileTree.matching { include '*.jar' } }).builtBy('extractNestedJars')
+
+    // Bundled (jar-in-jar): Orekit for orbital mechanics and the Hipparchus maths it is built on, both
+    // Apache-2.0. The ranges let NeoForge pick one copy if another mod bundles them too.
+    jarJar(implementation("org.orekit:orekit")) {
+        version { strictly orekitRange; prefer orekitVersion }
+    }
+    hipparchusModules.each { module ->
+        jarJar(implementation("org.hipparchus:hipparchus-${module}")) {
+            version { strictly hipparchusRange; prefer hipparchusVersion }
+        }
+    }
 }
 
 neoForge {
@@ -104,6 +128,12 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'create_aerospace'
         }
     }
+}
+
+// NeoForge 1.21.1 dev runs load plain (non-mod) libraries only from this configuration. ModDevGradle creates it
+// when neoForge.version is set, so this block has to come after the neoForge block.
+dependencies {
+    additionalRuntimeClasspath "org.orekit:orekit:${orekitVersion}"
 }
 
 // Each run folder's mods/ mirrors libs/ and runmods/ (dev-only extras such as JEI; git-ignored).

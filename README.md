@@ -16,9 +16,12 @@ system (craft control from Gadgets & Gizmos or Create: Flight Control, for examp
 | Create Aeronautics (bundle: Aeronautics, Simulated, Offroad) | 1.3.3 |
 | Create: Copycats+ | 3.0.11 |
 
+Bundled inside the jar: [Orekit](https://www.orekit.org/) 14.0 (orbital mechanics) and
+[Hipparchus](https://hipparchus.org/) 5.0, the maths library it is built on.
+
 ## Building
 
-Needs JDK 21. The first build downloads ModDevGradle and NeoForge 21.1.265.
+Needs JDK 21. The first build downloads ModDevGradle, NeoForge 21.1.265, Orekit and Hipparchus.
 
 ```
 gradlew.bat build              ->  build\libs\create-aerospace-<version>.jar
@@ -31,4 +34,5 @@ Every build first copies the dependencies from the pack's `mods` folder into `li
 
 ## License
 
-Code: MIT (see `LICENSE`).
+Code: MIT (see `LICENSE`). The bundled Orekit and Hipparchus are Apache-2.0; their license and notice files
+stay inside their nested jars.

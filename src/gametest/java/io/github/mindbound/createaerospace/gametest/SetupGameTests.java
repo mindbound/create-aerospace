@@ -19,7 +19,10 @@ public final class SetupGameTests {
 
     private SetupGameTests() {}
 
-    /** One main class of each hard dependency; naming the class doesn't load or initialise it. */
+    /**
+     * One main class of each hard dependency. A class literal loads the class without initialising it, so this
+     * test also checks that the classes resolve at run time.
+     */
     private static final List<Class<?>> DEPENDENCY_CLASSES = List.of(
             com.simibubi.create.Create.class,
             dev.ryanhcode.sable.neoforge.SableNeoForge.class,
