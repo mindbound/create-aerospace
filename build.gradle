@@ -1,0 +1,161 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+
+group = mod_group_id
+version = mod_version
+
+base {
+    archivesName = 'create-aerospace'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+// Dev-only game tests and their helper mod (src/gametest), never in the released jar: ./gradlew runGameTestServer.
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations {
+    gametestImplementation.extendsFrom implementation
+    gametestCompileOnly.extendsFrom compileOnly
+    gametestRuntimeOnly.extendsFrom runtimeOnly
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The pack's jars. Aerospace compiles and runs against the jars the pack itself runs (libs/README.md):
+// syncPackJars copies the hard dependencies from the pack's mods folder into libs/ (git-ignored), their nested
+// jar-in-jar mods (Create's Ponder and Flywheel, Sable's companion library, the Aeronautics bundle's three mods)
+// are unpacked for the compiler, and each run folder's mods/ gets the same jars plus any dev-only extras in runmods/.
+// ---------------------------------------------------------------------------------------------------------------
+def packMods = file(providers.gradleProperty('packMods').get())
+def packJars = [
+        'create-1.21.1-*.jar',
+        'sable-neoforge-1.21.1-*.jar',
+        'create-aeronautics-bundled-1.21.1-*.jar',
+        'copycats-*+mc.1.21.1-neoforge.jar',
+]
+
+tasks.register('syncPackJars', Sync) {
+    group = 'aerospace'
+    description = "Copies the hard dependencies from the pack's mods folder (-PpackMods) into libs/."
+    onlyIf("the pack's mods folder exists") { packMods.isDirectory() }
+    from(packMods) { include packJars }
+    into 'libs'
+    preserve { include '*.md' }
+}
+
+def nestedJars = layout.buildDirectory.dir('libs-nested')
+tasks.register('extractNestedJars', Sync) {
+    group = 'aerospace'
+    description = 'Unpacks the nested (jar-in-jar) mods of the jars in libs/ for the compiler.'
+    dependsOn 'syncPackJars'
+    from({ fileTree('libs').matching { include '*.jar' }.collect { zipTree(it) } }) {
+        include 'META-INF/jarjar/*.jar'
+        eachFile { path = name }
+    }
+    includeEmptyDirs = false
+    into nestedJars
+}
+
+dependencies {
+    // Compile-only: the pack provides these mods at run time; nothing of theirs is bundled.
+    compileOnly fileTree('libs') { include '*.jar'; builtBy 'syncPackJars' }
+    compileOnly files(nestedJars.map { it.asFileTree.matching { include '*.jar' } }).builtBy('extractNestedJars')
+}
+
+neoForge {
+    version = neo_version
+    addModdingDependenciesTo sourceSets.gametest
+
+    // Declared before the runs: each run names the mods it loads.
+    mods {
+        create_aerospace {
+            sourceSet sourceSets.main
+        }
+        create_aerospace_gametest {
+            sourceSet sourceSets.gametest
+        }
+    }
+
+    runs {
+        client {
+            client()
+            gameDirectory = project.file('run')
+            loadedMods = [mods.create_aerospace]
+        }
+        server {
+            server()
+            programArgument '--nogui'
+            gameDirectory = project.file('run-server')
+            loadedMods = [mods.create_aerospace]
+        }
+        // ./gradlew runGameTestServer: a dedicated test server on a fresh world with the tests in src/gametest.
+        // Exits with the number of failed tests.
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = project.file('run-gametest')
+            loadedMods = [mods.create_aerospace, mods.create_aerospace_gametest]
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'create_aerospace'
+        }
+    }
+}
+
+// Each run folder's mods/ mirrors libs/ and runmods/ (dev-only extras such as JEI; git-ignored).
+[Client: 'run', Server: 'run-server', GameTestServer: 'run-gametest'].each { run, dir ->
+    def sync = tasks.register("syncModsFor${run}", Sync) {
+        group = 'aerospace'
+        description = "Puts the jars from libs/ and runmods/ into ${dir}/mods."
+        dependsOn 'syncPackJars'
+        from('libs') { include '*.jar' }
+        from('runmods') { include '*.jar' }
+        into "${dir}/mods"
+    }
+    tasks.matching { it.name == "run${run}" }.configureEach { dependsOn sync }
+}
+
+// Every game test run starts from a fresh world.
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    doFirst { file('run-gametest/world').deleteDir() }
+}
+
+// neoforge.mods.toml is written from src/main/templates with the properties above.
+def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    def replaceProperties = [
+            minecraft_version_range  : minecraft_version_range,
+            neo_version_range        : neo_version_range,
+            loader_version_range     : loader_version_range,
+            mod_id                   : mod_id,
+            mod_name                 : mod_name,
+            mod_license              : mod_license,
+            mod_version              : mod_version,
+            mod_authors              : mod_authors,
+            mod_description          : mod_description,
+            create_version_range     : create_version_range,
+            sable_version_range      : sable_version_range,
+            aeronautics_version_range: aeronautics_version_range,
+            copycats_version_range   : copycats_version_range,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from 'src/main/templates'
+    into layout.buildDirectory.dir('generated/sources/modMetadata')
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes(['Implementation-Title': mod_name, 'Implementation-Version': project.version])
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xlint:all' << '-Xlint:-processing' << '-Xlint:-serial'
+}

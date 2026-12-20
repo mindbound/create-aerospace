@@ -19,3 +19,30 @@ gradle-app.setting
 .project
 # JDT-specific (Eclipse Java Development Tools)
 .classpath
+
+# The pack's jars (libs/README.md, runmods/README.md) and the dev runs
+libs/*.jar
+runmods/*.jar
+run/
+run-server/
+run-gametest/
+
+# Release jars stay on disk, outside git; each release gets a tag
+releases/
+
+# Files waiting to be deleted by hand, and Claude's scratch space
+_to_delete/
+.claude/
+
+# IDEs, logs and operating systems
+.idea/
+*.iml
+.vscode/
+out/
+bin/
+*.log
+logs/
+crash-reports/
+.DS_Store
+Thumbs.db
+desktop.ini

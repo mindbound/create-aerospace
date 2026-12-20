@@ -1,0 +1,16 @@
+# Dev-only helper mod for ./gradlew runGameTestServer: Aerospace's game tests. Never built into the released jar.
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="create_aerospace_gametest"
+version="0"
+displayName="Create: Aerospace game tests"
+
+[[dependencies.create_aerospace_gametest]]
+modId="create_aerospace"
+type="required"
+versionRange="*"
+ordering="AFTER"
+side="BOTH"

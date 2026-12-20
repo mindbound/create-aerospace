@@ -1,0 +1,47 @@
+package io.github.mindbound.createaerospace;
+
+import com.mojang.logging.LogUtils;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import org.slf4j.Logger;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * Create: Aerospace, advanced aircraft and spacecraft mechanics for Create Aeronautics.
+ * Hard dependencies: Create, Sable, the Create Aeronautics bundle (Aeronautics, Simulated) and Create: Copycats+.
+ */
+@Mod(CreateAerospace.MOD_ID)
+public final class CreateAerospace {
+
+    public static final String MOD_ID = "create_aerospace";
+    public static final Logger LOGGER = LogUtils.getLogger();
+
+    /** The mods Aerospace can't run without, as their mod IDs. */
+    public static final List<String> HARD_DEPENDENCIES = List.of("create", "sable", "aeronautics", "simulated", "copycats");
+
+    private final ModContainer container;
+
+    public CreateAerospace(IEventBus modBus, ModContainer container) {
+        this.container = container;
+        modBus.addListener(this::commonSetup);
+    }
+
+    private void commonSetup(FMLCommonSetupEvent event) {
+        // One line in the log with the versions Aerospace runs against, for reading crash reports and logs.
+        String deps = HARD_DEPENDENCIES.stream()
+                .map(id -> id + " " + ModList.get().getModContainerById(id)
+                        .map(c -> c.getModInfo().getVersion().toString()).orElse("missing"))
+                .collect(Collectors.joining(", "));
+        LOGGER.info("Create: Aerospace {} with {}", container.getModInfo().getVersion(), deps);
+    }
+
+    public static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
+    }
+}

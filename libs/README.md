@@ -1,0 +1,16 @@
+# libs/
+
+Compile-only copies of the mods Aerospace builds against. They are never bundled into Aerospace's jar, and the
+jars here are git-ignored.
+
+`./gradlew syncPackJars` (run by every build) mirrors these from the pack's `mods` folder
+(`packMods` in `gradle.properties`, default `C:/Games/Minecraft/instances/1.21.1/minecraft/mods`):
+
+- `create-1.21.1-<version>.jar`: Create (with Ponder, Flywheel and Registrate nested inside)
+- `sable-neoforge-1.21.1-<version>.jar`: Sable (with Sable Companion, its Rapier natives and Veil nested inside)
+- `create-aeronautics-bundled-1.21.1-<version>.jar`: Aeronautics, Simulated and Offroad, all three nested
+- `copycats-<version>+mc.1.21.1-neoforge.jar`: Create: Copycats+
+
+Their nested jars are unpacked into `build/libs-nested/` for the compiler (`extractNestedJars`). Where the pack's
+folder isn't there (a cloud build), put the same jars here by hand; the sync then leaves them alone.
+Optional dependencies get added to `packJars` in `build.gradle` when Aerospace starts integrating with them.
