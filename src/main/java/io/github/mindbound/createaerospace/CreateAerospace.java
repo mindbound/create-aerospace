@@ -1,12 +1,16 @@
 package io.github.mindbound.createaerospace;
 
 import com.mojang.logging.LogUtils;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelCommands;
+import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
 import java.util.List;
@@ -30,6 +34,11 @@ public final class CreateAerospace {
     public CreateAerospace(IEventBus modBus, ModContainer container) {
         this.container = container;
         modBus.addListener(this::commonSetup);
+        AerospaceRegistry.register(modBus);
+        NeoForge.EVENT_BUS.addListener(AeroPanelCommands::register);
+        if (FMLEnvironment.dist.isClient()) {
+            AeroPanelClient.init(modBus);
+        }
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {

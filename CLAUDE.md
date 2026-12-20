@@ -4,7 +4,9 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-20 (17:30): Orekit added and checked, Cosmonautics dropped. Scaffold 0.1.0 committed as 941b62a.
+Last updated: 2026-12-20 (23:40): the aero panel spike (wings step 1) written, built and tested on the PC,
+uncommitted (commit message draft in `claude-tmp\claude\aerospace-spike\COMMIT_MSG.txt`). Before that, 17:30:
+Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b62a, Orekit as ff9cce7.
 
 ## The project
 
@@ -52,6 +54,17 @@ Last updated: 2026-12-20 (17:30): Orekit added and checked, Cosmonautics dropped
 - Dev runs load Veil 4.3.2 (nested in Sable), not the pack's 4.5.2: add Veil to `packJars` once Aerospace uses it.
 - Sable logs "Failed to apply tag physics properties. Unknown block: copycats:copycat_catwalk" once per
   dimension: Copycats+ 3.0.11 ships data for a block it doesn't register. The pack has it too; harmless.
+- Dev client: `gradlew runClient`; `-PpanelTiming` times the aero panel model at the title screen, logs
+  `[aero panel timing]` lines to `run\logs\latest.log` and quits (unattended). A fresh `run\` needs
+  `options.txt` with `onboardAccessibility:false`, or the accessibility screen stops it before the title screen.
+  The scratch copy has the pack's Sodium in `runmods\client\`, which only the client run gets (it crashes the
+  dedicated test server); move it to `runmods-off\` for a client run without it. Dev clients
+  log a Veil shader error (`veil:light/indirect_sphere`, 'readonly'): Veil 4.3.2 nested in Sable, not Aerospace's.
+- Render checks without anyone at the PC: `claude-tmp\claude\aerospace-spike\ScratchScene.java` (scratch copy
+  only, never in this clone) builds a flat creative world, places panels, assembles a Sable craft, takes
+  screenshots and quits; register it in the scratch `AeroPanelClient` and add `-PpanelScene=<tag>` to the client
+  run (sets `create_aerospace.scene`, `--width 1600 --height 900`). Screenshots of 2026-12-20 in
+  `aerospace-spike\screenshots\`.
 
 ## Orekit rules
 
@@ -69,8 +82,20 @@ Last updated: 2026-12-20 (17:30): Orekit added and checked, Cosmonautics dropped
 - `src/main/java/io/github/mindbound/createaerospace/CreateAerospace.java`: the mod class; logs the versions of
   the hard dependencies at common setup.
 - `src/main/templates/META-INF/neoforge.mods.toml`: filled in from `gradle.properties` (`generateModMetadata`).
+- `src/main/java/.../AerospaceRegistry.java`: blocks, items, block entity types (DeferredRegister); the aero
+  panel goes into the vanilla Building Blocks tab (no tab of our own yet).
+- `src/main/java/.../aeropanel/`: the aero panel (wings step 1, a spike). `AeroPanelBlock` (extends Copycats+'s
+  `CCWaterloggedCopycatBlock`), `AeroPanelBlockEntity` (extends `CCCopycatBlockEntity`), `AeroPanelShape` (the
+  9 x 9 grid, pure data), `AeroPanelFrame` (the one table of in-plane axes per FACING, the model's assembly
+  transforms, structure-transform remapping), `AeroPanelShapeNbt` (saved form, versioned), `AeroPanelTestShapes`,
+  `AeroPanelCommands` (`/aerospace panel shape <pos> <shape>`, dev tool). `client/`: `AeroPanelModel` (extends
+  `CopycatModelNeoForge`; writes face normals), `AeroPanelModelCore` (`CopycatModelCore.WithData`), `AeroPanelClient`
+  (model swap, tint, listeners), `AeroPanelDevTools` (`/aerospace_client panel timing|normals`, the unattended
+  timing), `SubLevelRemesh` (re-mesh on Sable sub-levels after load).
+- Data: `physics_block_properties/aero_panel.json` (Sable mass and volume 0.125, placeholders), mineable axe and
+  pickaxe tags (as Copycats+), `sable:always_chunk_rendering` (a one-block craft otherwise loses the material).
 - `src/gametest/`: game tests (`SetupGameTests`: the hard dependencies load and resolve; `OrekitGameTests`:
-  Orekit propagates an orbit with no data files).
+  Orekit propagates an orbit with no data files; `AeroPanelGameTests`: the panel's data, transforms, light, mass).
 
 ## Status
 
@@ -78,4 +103,46 @@ Last updated: 2026-12-20 (17:30): Orekit added and checked, Cosmonautics dropped
   Temurin 21.0.13, 1 of 1 test).
 - Orekit added after that commit: build and both game tests passed on the PC on 2026-12-20 (after moving
   `additionalRuntimeClasspath` below the `neoForge` block). Jar 11.65 MB with the eight libraries nested; no
-  split packages among them. Loading the jar in the pack itself (nested jars as modules): not tested yet.
+  split packages among them. Committed by the user as ff9cce7. Loading the jar in the pack itself (nested jars as
+  modules): not tested yet.
+- Aero panel spike (wings step 1, design doc "Ready to start"), 2026-12-20, uncommitted in this clone: build
+  clean, 12 of 12 game tests passed (10 new; each checked to fail on deliberately broken code); timing 25 to
+  54 us per model build, 192 quads (flat), 160 (camber_twist), 136 (wave); a dev client starts with and without
+  the pack's Sodium, and screenshots show every test shape on the ground, upright and on a Sable craft, both ways.
+  A review by fresh readers found five real problems: three fixed (copied panels lost their shape, the light test
+  could not fail, AO outside the cell), two open (below). Waiting: Arets's eye check (contraption on a
+  bearing, sub-level reload, schematic copy with rotation), then the commit.
+
+## Aero panel: what was learned (2026-12-20)
+
+- Copycats+ gives a copycat its material as its appearance (a mixin on `CCCopycatBlock`), so neighbouring
+  copycats connect textures to it: `AeroPanelBlock.getAppearance` returns the panel itself.
+- Copycats+ forces `canOcclude` true inside every copycat's `BlockState` cache, so the occlusion shape must be
+  empty (`getOcclusionShape`), or one cached face shape culls neighbours whatever the panel's heights.
+- Create's schematic printer loads the block entity, then calls `setPlacedBy` with a null placer; the spike's
+  "new panels get camber_twist" therefore applies only with a placer. Schematic printing (survival and creative)
+  keeps only `writeSafe` data; `accept` runs when a schematic merges onto an existing panel.
+- Create calls `transform(BlockEntity, ...)` after the block state was transformed: the old FACING is
+  `AeroPanelFrame.unmap` of the new one. Create's `rotateFacing` and its vector rotation agree on X, Y and Z
+  (checked by the game test against `applyWithoutOffset`).
+- Contraptions mesh from the block entity's own `getModelData()`, loaded on the client from the update tag
+  (`clientPacket = true`), so the shape is written for client packets too.
+- Sodium shades tilted quads from the packed vertex normals (smooth lighting), and Copycats+ keeps the source
+  face's axis normal, so the model writes each quad's face normal (visible on slopes under Sodium; no change
+  without it). Sable meshes sub-levels with vanilla's section compiler even under Sodium.
+- Vanilla's smooth lighting weights its corner samples by a quad's position in the cell and extrapolates outside
+  it (light and colour can wrap). Sable meshes sub-levels with vanilla's renderer even under Sodium, so a `tall`
+  panel's out-of-cell part came out black on a craft. Fixed: no ambient occlusion for a shape that leaves its
+  cell (`AeroPanelModel.useAmbientOcclusion`); Sodium's own lighter clamps and was fine.
+- Only Create's schematic and contraption code calls the block entity's `transform`. Sable's disassembly with a
+  rotation (Simulated's physics assembler, merging glue) and vanilla structure placement (structure block,
+  `/place template`) rotate the block state only, so FACING turns and the grid doesn't (an UP panel's chord keeps
+  its world axis). Open: a mixin on both, or the grid's in-plane orientation in the block state (see the report
+  of 2026-12-20).
+- Panel joints: side strips are never culled, so with translucent materials (glass) the joint between two panels
+  shows as a line. Open; belongs with shared edges (build order step 3).
+- Copycats+'s `BearingContraptionMixin` makes any copycat with a sail material (wool) a windmill sail; aero
+  panels too. Left as is for now.
+- Sable reads mass and the collider per block state only (`PhysicsBlockPropertyHelper.getMass`, collision shape
+  at `BlockPos.ZERO` with no block entity); mass counts only with a non-empty collision shape. The heights can
+  never reach Sable's mass or collider without something like Sable Beyond's per-block mass.

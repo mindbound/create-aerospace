@@ -112,6 +112,10 @@ neoForge {
             client()
             gameDirectory = project.file('run')
             loadedMods = [mods.create_aerospace]
+            // ./gradlew runClient -PpanelTiming: times the aero panel model at the title screen, logs it and quits.
+            if (project.hasProperty('panelTiming')) {
+                systemProperty 'create_aerospace.panelTiming', 'true'
+            }
         }
         server {
             server()
@@ -136,7 +140,8 @@ dependencies {
     additionalRuntimeClasspath "org.orekit:orekit:${orekitVersion}"
 }
 
-// Each run folder's mods/ mirrors libs/ and runmods/ (dev-only extras such as JEI; git-ignored).
+// Each run folder's mods/ mirrors libs/ and runmods/ (dev-only extras such as JEI; git-ignored). Client-only extras
+// (Sodium) go in runmods/client/, which only the client run gets: they crash a dedicated server.
 [Client: 'run', Server: 'run-server', GameTestServer: 'run-gametest'].each { run, dir ->
     def sync = tasks.register("syncModsFor${run}", Sync) {
         group = 'aerospace'
@@ -144,6 +149,9 @@ dependencies {
         dependsOn 'syncPackJars'
         from('libs') { include '*.jar' }
         from('runmods') { include '*.jar' }
+        if (run == 'Client') {
+            from('runmods/client') { include '*.jar' }
+        }
         into "${dir}/mods"
     }
     tasks.matching { it.name == "run${run}" }.configureEach { dependsOn sync }

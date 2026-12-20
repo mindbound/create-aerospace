@@ -22,7 +22,7 @@ gradle-app.setting
 
 # The pack's jars (libs/README.md, runmods/README.md) and the dev runs
 libs/*.jar
-runmods/*.jar
+runmods/**/*.jar
 run/
 run-server/
 run-gametest/
