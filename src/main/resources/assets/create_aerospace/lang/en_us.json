@@ -94,5 +94,12 @@
   "create_aerospace.wing_diagram.readout": "Segment %s/%s: %s m, tip %s m, sweep %s°",
   "create_aerospace.wing_diagram.readout.tip": "The selected segment: its length along the span, the chord at its outer end, and its leading edge's sweep. Drag a corner to move it along the chord; hold Shift as you start to move it along the span too; hold %s for whole blocks. Click a segment to select it. Ctrl+Z and Ctrl+Y undo and redo changes to the design, which is saved on the sheet a second after you stop.",
   "create_aerospace.wing_diagram.status.too_wide": "This wing is too large for a design: more than %s blocks from its root.",
-  "create_aerospace.wing_diagram.apply.untouched": "This is the wing as built, read as straight lines across each block. Change the design first: a preset, a handle, a segment."
+  "create_aerospace.wing_diagram.apply.untouched": "This is the wing as built, read as straight lines across each block. Change the design first: a preset, a handle, a segment.",
+  "create_aerospace.wing_diagram.section.tailplane": "Tailplane",
+  "create_aerospace.wing_diagram.section.canard": "Canard",
+  "create_aerospace.wing_diagram.section.surface": "Surface",
+  "create_aerospace.wing_diagram.row.lift_slope.surface.tip": "How much this surface's own lift coefficient rises per degree of the craft's angle of attack, on its own area, in the flow the rest of the craft makes: a tail in the main wing's downwash lifts less than it would alone.",
+  "create_aerospace.wing_diagram.glide.whole_craft": "For the whole craft, on the main wing:",
+  "create_aerospace.wing_diagram.pick_surface": "Click a surface to show and design it.",
+  "create_aerospace.wing_diagram.status.surface_gone": "The surface this sheet shows is gone. Click a surface on the Wing tab."
 }

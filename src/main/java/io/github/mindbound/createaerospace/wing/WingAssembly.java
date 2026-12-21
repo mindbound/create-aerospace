@@ -66,11 +66,15 @@ public final class WingAssembly {
      * @param referenceCentre the main wing's area-weighted quarter-chord centre: a stand-in centre of mass on the
      *                        ground
      * @param bridges         the carry-through surfaces across gaps, with their wing numbers
+     * @param surface         the surface the diagram shows (a horizontal wing's number): the main wing, or another;
+     *                        -1 when the surface the diagram was set to is gone
+     * @param surfaceFigures  that surface's own figures in the craft's flow (the main wing's: {@code figures}); null
+     *                        when it is gone
      */
     public record Geometry(Status status, Direction wake, int[] wing, int broadside, int reference, int strips,
                            @Nullable LiftingSystem system, @Nullable WingFigures figures, @Nullable Glide.Polar polar,
                            double alphaLow, double alphaHigh, double cleanBestAlpha, @Nullable Vector3D referenceCentre,
-                           List<Bridge> bridges) {
+                           List<Bridge> bridges, int surface, @Nullable WingFigures surfaceFigures) {
         public boolean ok() {
             return status == Status.OK;
         }
@@ -163,7 +167,41 @@ public final class WingAssembly {
      *                  further forward (never the order the panels were found in, which depends on where the diagram
      *                  hangs, nor their shapes, which a design changes); -1 with no horizontal wing
      */
-    public record Layout(Direction wake, int[] wing, int broadside, int reference, List<Cluster> clusters) {}
+    public record Layout(Direction wake, int[] wing, int broadside, int reference, List<Cluster> clusters) {
+        /** The same layout with another wing standing as the one to design (a tailplane, a canard). */
+        public Layout withReference(int wingNumber) {
+            return new Layout(wake, wing, broadside, wingNumber, clusters);
+        }
+    }
+
+    /** A surface offset that names the main wing itself (a sheet saved before surfaces could be picked). */
+    public static final BlockPos MAIN = new BlockPos(0, -(1 << 20), 0);
+
+    /**
+     * The surface a diagram shows: the horizontal wing holding the panel at {@code surface} (relative to the
+     * snapshot's origin, the block the diagram hangs on), -1 if no horizontal wing holds one there now (the panel was
+     * broken, or is a fin's); with none given, the wing of the panel the diagram hangs on, or the main wing when that
+     * is no horizontal wing's panel (a fuselage block); {@link #MAIN}: the main wing.
+     */
+    public static int surfaceWing(Layout layout, List<WingPanels.Panel> panels, @Nullable BlockPos surface) {
+        if (MAIN.equals(surface)) {
+            return layout.reference();
+        }
+        BlockPos at = surface != null ? surface : BlockPos.ZERO;
+        for (int i = 0; i < panels.size(); i++) {
+            WingPanels.Panel p = panels.get(i);
+            if (p.rel().equals(at) && p.axes().facing().getAxis() == Direction.Axis.Y && layout.wing()[i] >= 0) {
+                return layout.wing()[i];
+            }
+        }
+        return surface == null ? layout.reference() : -1;
+    }
+
+    /** Whether two surface offsets pick one surface now (two panels of one tailplane do; a gone one only itself). */
+    public static boolean sameSurface(Layout layout, List<WingPanels.Panel> panels, @Nullable BlockPos a, @Nullable BlockPos b) {
+        int wa = surfaceWing(layout, panels, a);
+        return wa >= 0 ? wa == surfaceWing(layout, panels, b) : java.util.Objects.equals(a, b);
+    }
 
     /** The layout for the flight direction {@code wake} (horizontal). */
     public static Layout layout(List<WingPanels.Panel> panels, Direction wake) {
@@ -244,8 +282,16 @@ public final class WingAssembly {
         return new Layout(wake, wing, broadside, reference, List.copyOf(clusters));
     }
 
-    /** The craft's geometry for the flight direction {@code wake} (horizontal). */
+    /** The craft's geometry for the flight direction {@code wake} (horizontal), showing the main wing. */
     public static Geometry build(List<WingPanels.Panel> panels, Direction wake) {
+        return build(panels, wake, null, true);
+    }
+
+    /**
+     * The craft's geometry for the flight direction {@code wake} (horizontal), showing the surface {@code surface}
+     * picks ({@link #surfaceWing}; with {@code onlyMain}, always the main wing).
+     */
+    public static Geometry build(List<WingPanels.Panel> panels, Direction wake, @Nullable BlockPos surface, boolean onlyMain) {
         Layout layout = layout(panels, wake);
         int[] wing = layout.wing();
         int broadside = layout.broadside();
@@ -280,7 +326,7 @@ public final class WingAssembly {
             strips.addAll(Strips.cut(number, patches));
             if (strips.size() > STRIP_LIMIT) {
                 return new Geometry(Status.TOO_LARGE, wake, wing, broadside, -1, strips.size(), null, null, null,
-                        Double.NaN, Double.NaN, Double.NaN, null, List.of());
+                        Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, null);
             }
         }
 
@@ -295,7 +341,7 @@ public final class WingAssembly {
         }
         if (reference < 0 || referenceArea <= 1e-9) {
             return new Geometry(Status.NO_WING, wake, wing, broadside, -1, strips.size(), null, null, null,
-                    Double.NaN, Double.NaN, Double.NaN, null, List.of());
+                    Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, null);
         }
 
         LiftingSystem system = LiftingSystem.of(strips, w);
@@ -322,8 +368,11 @@ public final class WingAssembly {
                 cleanBest = unit.bestGlide().alpha();
             }
         }
+        int surfaceWing = onlyMain ? reference : surfaceWing(layout, panels, surface);
+        WingFigures surfaceFigures = surfaceWing == reference ? figures
+                : surfaceWing < 0 ? null : new WingFigures(system, UP, surfaceWing, true);
         return new Geometry(Status.OK, wake, wing, broadside, reference, strips.size(), system, figures, polar,
-                lo, hi, cleanBest, centre, List.copyOf(bridges));
+                lo, hi, cleanBest, centre, List.copyOf(bridges), surfaceWing, surfaceFigures);
     }
 
     /**

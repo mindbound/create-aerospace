@@ -77,7 +77,7 @@ public final class WingDesignSampler {
         List<WingPanels.Panel> panels = snapshot.panels();
         Mark[] marks = new Mark[panels.size()];
         if (layout.reference() < 0) {
-            return new Result(Map.of(), marks, null, List.of(), "there is no main wing");
+            return new Result(Map.of(), marks, null, List.of(), "there is no such wing here");
         }
         Frame f = new Frame(snapshot, layout);
         Anchor anchor = f.anchor;

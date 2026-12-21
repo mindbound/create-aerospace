@@ -12,7 +12,8 @@ import org.hipparchus.geometry.euclidean.threed.Vector3D;
  * <p>Axes: forward is against the system's wake, up is the given direction made square to it, and angles of attack
  * turn the air about the pitch axis (forward x up, to the right): positive means air coming from below. Coefficients
  * are the whole system's forces over the reference area: the reference wing's strips projected onto the plane square
- * to up, so fins add nothing.
+ * to up, so fins add nothing. Or, for one surface of a craft (a tailplane, a canard), its own forces alone over its
+ * own area, in the flow the rest of the system makes (a tail in the wing's downwash lifts less).
  */
 public final class WingFigures {
 
@@ -32,6 +33,17 @@ public final class WingFigures {
      *                      sets the maximum lift; -1 for all strips
      */
     public WingFigures(LiftingSystem system, Vector3D up, int referenceWing) {
+        this(system, up, referenceWing, false);
+    }
+
+    /**
+     * @param referenceWing the wing number whose strips give the reference area, span and chord, and whose stall
+     *                      sets the maximum lift; -1 for all strips
+     * @param alone         true: the lift, zero-lift angle and span efficiency are the reference wing's own (its
+     *                      strips' forces in the whole system's flow; the span efficiency of their loading), not the
+     *                      whole system's
+     */
+    public WingFigures(LiftingSystem system, Vector3D up, int referenceWing, boolean alone) {
         this.system = system;
         this.forward = system.wake().negate();
         this.up = up.subtract(up.dotProduct(forward), forward).normalize();
@@ -71,13 +83,16 @@ public final class WingFigures {
             double k = st.bound().crossProduct(system.wake()).getNorm() * 2 / st.area();
             stripLiftAtZero[i] = k * g0[i];
             stripLiftSlope[i] = k * g1[i];
+            if (alone && !reference[i]) {
+                continue;
+            }
             double perUnit = system.wake().crossProduct(st.bound()).dotProduct(this.up);
             l0 += g0[i] * perUnit;
             l1 += g1[i] * perUnit;
         }
         liftAtZero = area > 0 ? 2 * l0 / area : 0;
         liftSlope = area > 0 ? 2 * l1 / area : 0;
-        double induced = area > 0 ? inducedDrag(g1) / (0.5 * area) : 0;
+        double induced = area > 0 ? inducedDrag(g1, alone ? reference : null) / (0.5 * area) : 0;
         spanEfficiency = induced > 0 ? liftSlope * liftSlope / (Math.PI * aspectRatio() * induced) : Double.NaN;
 
         // critical section: strip i reaches its maximum where cl0 cos(a) + cl1 sin(a) = clMax; a strip facing down
@@ -120,15 +135,22 @@ public final class WingFigures {
     }
 
     // Induced drag (rho = 1, unit speed) in the Trefftz plane: the trailing legs as 2D point vortices, their velocity
-    // taken at each bound vortex's trace; D = rho/2 sum Gamma_i (w_i x l_i) . wake.
-    private double inducedDrag(double[] gamma) {
+    // taken at each bound vortex's trace; D = rho/2 sum Gamma_i (w_i x l_i) . wake. With {@code only}, the drag of
+    // those strips' own wake on themselves: the span efficiency of their loading (the rest of the system's downwash
+    // drags on them too, but that is the craft's, not the surface's).
+    private double inducedDrag(double[] gamma, boolean[] only) {
         int n = system.size();
         double d = 0;
         for (int i = 0; i < n; i++) {
+            if (only != null && !only[i]) {
+                continue;
+            }
             Strip st = system.strip(i);
             Vector3D w = Vector3D.ZERO;
             for (int j = 0; j < n; j++) {
-                w = w.add(gamma[j], system.trefftz(i, j));
+                if (only == null || only[j]) {
+                    w = w.add(gamma[j], system.trefftz(i, j));
+                }
             }
             Vector3D l = system.flatten(st.boundEnd()).subtract(system.flatten(st.boundStart()));
             d += 0.5 * gamma[i] * w.crossProduct(l).dotProduct(system.wake());

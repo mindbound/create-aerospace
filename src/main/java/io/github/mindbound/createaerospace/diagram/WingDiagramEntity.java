@@ -7,11 +7,14 @@ import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
+import io.github.mindbound.createaerospace.wing.WingAssembly;
 import io.github.mindbound.createaerospace.wing.WingDesign;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
@@ -35,8 +38,10 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The wing design diagram as it hangs: a one-block sheet on any face of a block, on the ground or on a Sable craft.
@@ -49,12 +54,19 @@ import java.util.List;
  */
 public final class WingDiagramEntity extends HangingEntity implements SpecialEntityItemRequirement {
 
-    /** The saved format's version (2: a design); data from a newer one is kept and written back unchanged. */
-    public static final int VERSION = 2;
+    /**
+     * The saved format's version (2: a design; 3: the surface it shows and the designs of others shown before); data
+     * from a newer one is kept and written back unchanged.
+     */
+    public static final int VERSION = 3;
+    /** At most this many other surfaces' designs are kept on a sheet. */
+    static final int OTHER_DESIGNS = 8;
 
     private static final EntityDataAccessor<Byte> TURNS = SynchedEntityData.defineId(WingDiagramEntity.class, EntityDataSerializers.BYTE);
     /** The design, as its saved compound (empty: none), so every viewer has it. */
     private static final EntityDataAccessor<CompoundTag> DESIGN = SynchedEntityData.defineId(WingDiagramEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    /** The surface shown: a panel of it, relative to the block the sheet hangs on (empty: that block's wing, or the main one). */
+    private static final EntityDataAccessor<Optional<BlockPos>> SURFACE = SynchedEntityData.defineId(WingDiagramEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
 
     /** Floor and ceiling sheets: the way the sheet's top points. Wall sheets: UP. */
     private Direction orientation = Direction.UP;
@@ -64,6 +76,11 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     private boolean readOnly;
     /** The rotation {@link #rotate} last applied this tick, for a mirror that follows it (see {@link #mirror}). */
     private Rotation lastRotation = Rotation.NONE;
+    /** On the server: the designs of surfaces shown before, newest last (a null surface: the default one). */
+    private final List<OtherDesign> others = new ArrayList<>();
+
+    /** A design kept for a surface the sheet showed before. */
+    record OtherDesign(@Nullable BlockPos surface, CompoundTag design) {}
 
     public WingDiagramEntity(EntityType<? extends WingDiagramEntity> type, Level level) {
         super(type, level);
@@ -78,6 +95,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(TURNS, (byte) 0);
         builder.define(DESIGN, new CompoundTag());
+        builder.define(SURFACE, Optional.empty());
     }
 
     // ---- facing --------------------------------------------------------------------------------------------------
@@ -117,6 +135,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     public float rotate(Rotation rotation) {
         lastRotation = lastRotation.getRotated(rotation);
         setFacing(rotation.rotate(direction), rotation.rotate(orientation));
+        turnSurfaces(p -> p.rotate(rotation));
         return getYRot();
     }
 
@@ -133,7 +152,40 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
         Direction facing = lastRotation.rotate(mirror.mirror(back.rotate(direction)));
         Direction orient = lastRotation.rotate(mirror.mirror(back.rotate(orientation)));
         setFacing(facing, orient);
+        Rotation again = lastRotation;
+        turnSurfaces(p -> mirrored(p.rotate(back), mirror).rotate(again));
         return getYRot();
+    }
+
+    // A block's offset mirrored as structure placement mirrors blocks (about the plane through the sheet's block).
+    private static BlockPos mirrored(BlockPos p, Mirror mirror) {
+        return switch (mirror) {
+            case LEFT_RIGHT -> new BlockPos(p.getX(), p.getY(), -p.getZ());
+            case FRONT_BACK -> new BlockPos(-p.getX(), p.getY(), p.getZ());
+            default -> p;
+        };
+    }
+
+    // The surface offsets turn with the sheet: they point from its block to a panel, both turned alike (in a newer
+    // Aerospace's data too, which writes them the same way).
+    private void turnSurfaces(java.util.function.UnaryOperator<BlockPos> turn) {
+        entityData.get(SURFACE).ifPresent(p -> entityData.set(SURFACE, Optional.of(turn.apply(p))));
+        others.replaceAll(o -> new OtherDesign(o.surface() == null ? null : turn.apply(o.surface()), o.design()));
+        if (kept != null) {
+            turnSaved(kept, turn);
+            ListTag list = kept.getList("Others", Tag.TAG_COMPOUND);
+            for (int k = 0; k < list.size(); k++) {
+                turnSaved(list.getCompound(k), turn);
+            }
+        }
+    }
+
+    private static void turnSaved(CompoundTag tag, java.util.function.UnaryOperator<BlockPos> turn) {
+        int[] v = tag.getIntArray("Surface");
+        if (v.length == 3) {
+            BlockPos p = turn.apply(new BlockPos(v[0], v[1], v[2]));
+            tag.putIntArray("Surface", new int[] {p.getX(), p.getY(), p.getZ()});
+        }
     }
 
     private static Rotation inverse(Rotation r) {
@@ -168,6 +220,52 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
 
     public void setDesign(@Nullable WingDesign design) {
         entityData.set(DESIGN, design == null ? new CompoundTag() : design.write());
+    }
+
+    /** The surface shown: a panel of it, relative to the block the sheet hangs on; null for the default. */
+    public @Nullable BlockPos surface() {
+        return entityData.get(SURFACE).orElse(null);
+    }
+
+    /**
+     * Shows another surface (null: the default): the design shown so far is kept for its surface, and the design kept
+     * for the new one, if any, comes back; {@code sameSurface} tells whether two offsets pick one surface now (two
+     * panels of one tailplane do).
+     */
+    public void selectSurface(@Nullable BlockPos surface, java.util.function.BiPredicate<BlockPos, BlockPos> sameSurface) {
+        BlockPos was = surface();
+        if (sameSurface.test(was, surface)) {
+            return;
+        }
+        CompoundTag current = entityData.get(DESIGN);
+        others.removeIf(o -> sameSurface.test(o.surface(), was));
+        if (!current.isEmpty()) {
+            others.add(new OtherDesign(was, current.copy()));
+        }
+        CompoundTag back = new CompoundTag();
+        for (int k = 0; k < others.size(); k++) {
+            if (sameSurface.test(others.get(k).surface(), surface)) {
+                back = others.remove(k).design();
+                break;
+            }
+        }
+        while (others.size() > OTHER_DESIGNS) {
+            others.removeFirst();
+        }
+        entityData.set(DESIGN, back);
+        entityData.set(SURFACE, Optional.ofNullable(surface).map(BlockPos::immutable));
+    }
+
+    /**
+     * Keeps a design for a surface the sheet doesn't show now (a save made for the surface shown before another
+     * player switched it), in place of any kept for that surface.
+     */
+    public void keepDesign(@Nullable BlockPos surface, WingDesign design, java.util.function.BiPredicate<BlockPos, BlockPos> sameSurface) {
+        others.removeIf(o -> sameSurface.test(o.surface(), surface));
+        others.add(new OtherDesign(surface, design.write()));
+        while (others.size() > OTHER_DESIGNS) {
+            others.removeFirst();
+        }
     }
 
     /** True if this diagram holds data from a newer Aerospace (it is then read only); known on both sides. */
@@ -220,6 +318,22 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
             if (design != null) {
                 diagram.put("Design", design.write());
             }
+            BlockPos surface = surface();
+            if (surface != null) {
+                diagram.putIntArray("Surface", new int[] {surface.getX(), surface.getY(), surface.getZ()});
+            }
+            ListTag list = new ListTag();
+            for (OtherDesign o : others) {
+                CompoundTag entry = new CompoundTag();
+                if (o.surface() != null) {
+                    entry.putIntArray("Surface", new int[] {o.surface().getX(), o.surface().getY(), o.surface().getZ()});
+                }
+                entry.put("Design", o.design().copy());
+                list.add(entry);
+            }
+            if (!list.isEmpty()) {
+                diagram.put("Others", list);
+            }
         }
         tag.put("Diagram", diagram);
     }
@@ -235,7 +349,38 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
         setTurns(diagram.getByte("Turns"));
         // version 1 had no design; a design that doesn't read (or a newer one's) is left out
         setDesign(kept == null ? WingDesign.read(diagram.getCompound("Design")) : null);
+        // version 2 had no surface: its design was the main wing's, whatever the sheet hangs on
+        BlockPos surface = kept == null ? offset(diagram) : null;
+        if (kept == null && diagram.getInt("Version") < 3 && design() != null) {
+            surface = WingAssembly.MAIN;
+        }
+        entityData.set(SURFACE, Optional.ofNullable(surface));
+        others.clear();
+        if (kept == null) {
+            ListTag list = diagram.getList("Others", Tag.TAG_COMPOUND);
+            for (int k = 0; k < list.size() && others.size() < OTHER_DESIGNS; k++) {
+                CompoundTag entry = list.getCompound(k);
+                WingDesign d = WingDesign.read(entry.getCompound("Design"));
+                if (d != null) {
+                    others.add(new OtherDesign(offset(entry), d.write()));
+                }
+            }
+        }
         setFacing(facing, orient);
+    }
+
+    // A saved surface offset, or null (none, or not three numbers, or further than any snapshot reaches; or the
+    // main wing's marker).
+    private static @Nullable BlockPos offset(CompoundTag tag) {
+        int[] v = tag.getIntArray("Surface");
+        if (v.length != 3) {
+            return null;
+        }
+        BlockPos p = new BlockPos(v[0], v[1], v[2]);
+        if (p.equals(WingAssembly.MAIN)) {
+            return p;
+        }
+        return Math.abs(v[0]) > 4096 || Math.abs(v[1]) > 4096 || Math.abs(v[2]) > 4096 ? null : p;
     }
 
     // The facing, orientation and the read-only flag travel in the spawn packet's data (as an item frame's facing

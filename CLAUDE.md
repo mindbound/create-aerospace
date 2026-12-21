@@ -4,7 +4,15 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-21 (17:15): wings step 6 part 2, the Planform tab and Apply (Arets: "we can proceed with
+Last updated: 2026-12-21 (18:35): picking another surface in the wing design diagram (a tailplane, a canard; Arets's
+ask after checking part 2, the approach approved: "No, that sounds exactly right"; Arets watched it work in the dev
+client): built in `aerospace-build-4`, reviewed (16 findings fixed), 85 game tests, 96 mutation checks, dev client
+with and without Sodium; copied into this clone uncommitted on top of 9ac47fb (a fresh copy builds and passes);
+commit draft `claude-tmp\claude\aerospace-diagram\COMMIT_MSG-surfaces.txt`. Before that, 18:00: part 2 committed by
+Arets as 9ac47fb (pushed). Before that,
+17:25: Arets checked part 2 in game ("everything is working") and asked for a way to pick
+another surface (the tailplane) in the diagram: started (click a surface in the top view, saved on the sheet; a sheet
+on a tail panel starts there; fins need a side view, later). Before that, 17:15: wings step 6 part 2, the Planform tab and Apply (Arets: "we can proceed with
 part 2"): a design on the sheet, laid onto the main wing's panels point by point (`wing/WingDesign`,
 `WingDesignSampler`, `AeroPanelEdits.SetDesigns`), the Planform tab, payloads; built and tested in
 `claude-tmp\claude\aerospace-build-4` (80 game tests, 73 mutation checks, two review rounds, dev client with and
@@ -133,7 +141,9 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   and part 2's 73 breaks; run `python mutate2.py [ids]` without `-I`, it imports `mutate.py`; it writes files as
   bytes, `mutate.py` alone turns LF files to CRLF), `ScratchPlanform.java` (the Planform tab unattended: the tab, a
   preset, a handle drag, Apply, Undo, Apply again, the Wing tab, the world, the same on a craft; tags starting with
-  `p` select it, others `ScratchDiagram`), `screenshots-part2\`, `COMMIT_MSG-part2.txt`.
+  `p` select it, others `ScratchDiagram`; tags starting with `pq` run its surface scene: the tail picked by a click,
+  tapered, applied, the main wing picked back), `screenshots-part2\`, `COMMIT_MSG-part2.txt`. Surfaces:
+  `review-surfaces.md`, `COMMIT_MSG-surfaces.txt`; `mutate2.py` has 96 breaks now (S* are the surfaces').
 - `/aerospace_client panel remesh [runs]` times a re-mesh of the looked-at block's chunk section the vanilla way
   (also how Sable builds its crafts' sections under Sodium).
 - Render checks without anyone at the PC: `claude-tmp\claude\aerospace-spike\ScratchScene.java` (scratch copy
@@ -193,14 +203,18 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   or up to 16 blocks beyond the ground box), `WingAssembly` (default flight direction and turns, `layout`: layers,
   pieces, side-by-side clusters, wing numbers across dihedral steps, the main wing; carry-through bridges, strips, the
   lifting system, figures and the polar table; `fly` for mass, centre of mass and air), `WingSolver` (one daemon
-  thread, newest job per slot wins), `WingDesign` (part 2: stations y, LE, TE; presets, split, merge; NBT),
+  thread, newest job per slot wins; `surfaceWing`, `sameSurface` and `MAIN`: which wing a sheet's surface offset
+  picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingDesign` (part 2: stations y,
+  LE, TE; presets, split, merge; NBT),
   `WingDesignSampler` (part 2: a design laid onto the main wing's panels: new design layers, marks, the anchor, the
   cells to fill, refusals; `asBuilt`; `point`/`coords` map design and snapshot coordinates).
 - `src/main/java/.../diagram/`: the wing design diagram. `WingDiagramItem` (hangs the sheet), `WingDiagramEntity`
-  (a `HangingEntity` on any of six faces; the craft's flight turns and the design as synced data; saved `Diagram`
-  compound, version 2 with `Design`; newer data kept; rotate and mirror; Create schematic item requirement),
-  `WingDiagramNetwork` (version 2: craft mass and centre-of-mass request and reply, flight settings, the design
-  (save or Apply), undo and redo, the outcome reply; `mayChange` the shared checks). `client/`: `WingDiagramScreen`
+  (a `HangingEntity` on any of six faces; the craft's flight turns, the design and the surface offset as synced
+  data; other surfaces' designs (at most 8) on the server; saved `Diagram` compound, version 3 with `Design`,
+  `Surface`, `Others`; newer data kept (its offsets turned); rotate and mirror; Create schematic item requirement),
+  `WingDiagramNetwork` (version 3: craft mass and centre-of-mass request and reply, flight settings, the design
+  (save or Apply, for the surface it was made for), the surface, undo and redo, the outcome reply; `mayChange` the
+  shared checks). `client/`: `WingDiagramScreen`
   (tabs Wing and Planform: top view, figures, the design's outline and handles, presets, segments, Apply, Undo, the
   preview on a second solver slot), `WingDiagramRenderer` (the sheet), `WingDiagramClient` (renderer, opening,
   replies). `aeropanel/AeroPanelEdits.SetDesigns`: many panels' design layers at once, checked, all or nothing.
@@ -290,16 +304,36 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   0.98 bridged (0.51 open), stall 7.3 m/s, best glide 4.5:1 with Sable's universal drag (6.2:1 without), static
   margin -86 % MAC (its stone tail end puts the centre of mass far aft). Next parts: Apply and the Planform tab,
   then Chord and the NACA library, then Span.
-- 2026-12-21, wings step 6 part 2 (the Planform tab and Apply), uncommitted in this clone on top of 93d83d3: 80 game
+- 2026-12-21, wings step 6 part 2 (the Planform tab and Apply), committed by Arets as 9ac47fb: 80 game
   tests and the unit tests pass, `gradlew build` clean with -Xlint:all (only an older test's deprecation warning);
   each of 73 deliberate breaks (part 1's and part 2's) fails a test; a fresh copy of the clone builds and passes. A
   plan critique (3 readers) and two code reviews (7 readers, each finding checked by a second) found 40 real problems,
   all fixed. Dev client with and without Sodium: the Planform tab on the glider, a preset, a handle drag, Apply,
   Undo, Apply again, the Wing tab with the design dashed, on the ground and on a craft
-  (`claude-tmp\claude\aerospace-diagram\screenshots-part2\`). Not checked yet: Arets in game. Next parts: Chord and
-  the NACA library, then Span.
+  (`claude-tmp\claude\aerospace-diagram\screenshots-part2\`). Arets checked it in game (17:18:
+  "everything is working"). Next: picking another surface (the tailplane); then Chord and the NACA library, then Span.
+- 2026-12-21, picking a surface (a tailplane or canard: click it on the Wing tab; its own figures; Planform and Apply
+  on it; the sheet keeps each surface's design), uncommitted in this clone on top of 9ac47fb: 85 game tests and the
+  unit tests pass, `gradlew build` clean with -Xlint:all; each of 96 deliberate breaks fails a test; a review (6
+  readers) found 16 real problems, all fixed. Dev client with and without Sodium: the tail picked, tapered, applied,
+  the main wing picked back. Next: Chord and the NACA library, then Span (fins, with a side view).
 
 ## Wing design diagram (step 6): what was learned (2026-12-21)
+
+Picking a surface (after part 2):
+
+- A surface is named by a panel of it: an offset from the block the sheet hangs on, saved and synced on the sheet,
+  turned and mirrored as structure placement turns blocks (rotate, then mirror, in one tick: undone around the
+  mirror, as the sheet's facing is). No offset: the wing of the panel the sheet hangs on, else the main wing. An
+  offset whose panel is gone (or a fin's) picks no surface: the sheet says so and Apply is refused; falling back to
+  the main wing laid the tail's design on it and lost the main wing's kept design (the review). Two offsets are one
+  surface when they pick the same wing now (`sameSurface`).
+- A design payload carries the surface it was made for: a save or Apply racing another player's switch is kept for
+  its own surface (or refused), never laid on another. Switching is rate limited (it gathers and lays out the wing).
+- A surface's own figures: its strips' forces in the whole system's flow, over its own area (a tail in the main
+  wing's downwash lifts less); its span efficiency from its own wake only (with the wing's downwash counted the
+  tail's e fell to 0.48, which says nothing about the tail). Glide and balance stay the whole craft's.
+- Format 2 sheets' designs were always the main wing's: they load with the `MAIN` marker as their surface.
 
 Part 2 (the Planform tab and Apply):
 

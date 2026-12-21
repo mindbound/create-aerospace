@@ -765,7 +765,8 @@ public final class WingDesignGameTests {
     }
 
     private static WingDiagramNetwork.Outcome design(ServerPlayer player, WingDiagramEntity diagram, WingDesign d, boolean apply, int turns) {
-        return WingDiagramNetwork.handleDesign(player, new WingDiagramNetwork.Design(diagram.getId(), d.write(), apply, turns));
+        return WingDiagramNetwork.handleDesign(player, new WingDiagramNetwork.Design(diagram.getId(), d.write(), apply, turns,
+                java.util.Optional.ofNullable(diagram.surface())));
     }
 
     @GameTest(template = FIELD, timeoutTicks = 200)
@@ -815,7 +816,7 @@ public final class WingDesignGameTests {
         assertTrue(helper, tapered.equals(diagram.design()), "the design is kept though the Apply was refused");
         CompoundTag nonsense = new CompoundTag();
         nonsense.putString("Stations", "no");
-        WingDiagramNetwork.Outcome refusedDesign = WingDiagramNetwork.handleDesign(player, new WingDiagramNetwork.Design(diagram.getId(), nonsense, true, 2));
+        WingDiagramNetwork.Outcome refusedDesign = WingDiagramNetwork.handleDesign(player, new WingDiagramNetwork.Design(diagram.getId(), nonsense, true, 2, java.util.Optional.empty()));
         assertTrue(helper, refusedDesign != null && !refusedDesign.done() && tapered.equals(diagram.design()), "something that isn't a design is refused");
         // a save keeps the design and says nothing
         WingDesign other = WingDesign.of(4, 0, 1, 0.1, 0.9);

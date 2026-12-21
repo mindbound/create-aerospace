@@ -103,6 +103,8 @@ public class WingDiagramScreen extends Screen {
     private @Nullable WingDesign design;
     /** True while the design is the wing as built, shown on a sheet with none: Apply waits for a change. */
     private boolean untouched;
+    /** The surface the screen shows and designs, as the sheet holds it (see {@link WingDiagramEntity#surface}). */
+    private @Nullable BlockPos shownSurface;
     private final Deque<WingDesign> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private boolean unsent;
     private int sentTick = -ADOPT_TICKS;
@@ -123,7 +125,7 @@ public class WingDiagramScreen extends Screen {
     private @Nullable WingPanels.Snapshot appliedOn;
 
     /** A snapshot, the geometry built from it (null with no horizontal panel) and what the top view draws. */
-    record Built(WingPanels.Snapshot snapshot, @Nullable WingAssembly.Geometry geometry, Drawing drawing) {}
+    record Built(WingPanels.Snapshot snapshot, @Nullable WingAssembly.Geometry geometry, Drawing drawing, @Nullable BlockPos surface) {}
 
     /** Shapes in the top view's plane: x to the craft's right, y forward, metres from the snapshot's origin. */
     record Drawing(List<float[]> fills, List<Integer> fillColours, List<float[]> lines, List<Integer> lineColours,
@@ -131,7 +133,7 @@ public class WingDiagramScreen extends Screen {
 
     /** A design laid onto a snapshot: the sampler's result and the panels as Apply would leave them. */
     record Preview(WingPanels.Snapshot snapshot, int turns, WingDesign design, @Nullable Direction wake,
-                   WingDesignSampler.@Nullable Result result, @Nullable Built after) {}
+                   WingDesignSampler.@Nullable Result result, @Nullable Built after, @Nullable BlockPos surface) {}
 
     /** The top view's transform; with the main wing's anchor and the wake, it maps design points too. */
     record View(float scale, float cx, float cy, Vector3D right, Vector3D forward,
@@ -188,6 +190,7 @@ public class WingDiagramScreen extends Screen {
         super(Component.translatable(KEY + "title"));
         this.diagram = diagram;
         this.design = diagram.design();
+        this.shownSurface = diagram.surface();
     }
 
     /** The block the sheet hangs on, the snapshot's origin (it moves when the wing is assembled into a craft). */
@@ -283,6 +286,12 @@ public class WingDiagramScreen extends Screen {
         if (ticks % 20 == 0) {
             requestCraft();
         }
+        if (!java.util.Objects.equals(diagram.surface(), shownSurface)) {
+            if (unsent && editable()) {
+                send(false); // made for the surface shown until now: the server keeps it for that one
+            }
+            showSurface(diagram.surface());
+        }
         // save a change at once, then at most once a second (and what is left when the screen closes); take the
         // sheet's design (another player's) when nothing here is waiting to go out, the old one kept for Ctrl+Z
         if (unsent && drag == null && ticks - sentTick >= SAVE_TICKS && editable()) {
@@ -311,6 +320,22 @@ public class WingDiagramScreen extends Screen {
 
     // ---- data ------------------------------------------------------------------------------------------------------
 
+    // The sheet shows another surface: its own design (or none yet), nothing of the last one's editing left.
+    private void showSurface(@Nullable BlockPos surface) {
+        shownSurface = surface;
+        design = diagram.design();
+        undo.clear();
+        redo.clear();
+        unsent = false;
+        untouched = false;
+        selected = 0;
+        drag = null;
+        appliedOn = null;
+        submitted = null;
+        previewSnapshot = null;
+        refresh();
+    }
+
     private void refresh() {
         WingPanels.Snapshot snapshot = WingPanels.gather(diagram.level(), origin());
         int turns = turns();
@@ -319,9 +344,10 @@ public class WingDiagramScreen extends Screen {
             submittedTurns = turns;
             appliedOn = null; // the panels changed: an Apply sent before has landed (or something else moved them)
             Direction wake = wake(snapshot, turns);
+            BlockPos surface = shownSurface;
             solver.submit(() -> {
-                WingAssembly.Geometry geometry = wake == null ? null : WingAssembly.build(snapshot.panels(), wake);
-                return new Built(snapshot, geometry, draw(snapshot, geometry, wake == null ? Direction.SOUTH : wake));
+                WingAssembly.Geometry geometry = wake == null ? null : WingAssembly.build(snapshot.panels(), wake, surface, false);
+                return new Built(snapshot, geometry, draw(snapshot, geometry, wake == null ? Direction.SOUTH : wake), surface);
             });
             updateAir();
         }
@@ -337,10 +363,16 @@ public class WingDiagramScreen extends Screen {
         return base == null ? null : WingAssembly.turned(base, turns);
     }
 
-    /** The main wing as it is built now, as a design (null with no main wing). */
+    /** The surface shown as it is built now, as a design (null with none). */
     private @Nullable WingDesign asBuilt() {
         Direction wake = submitted == null ? null : wake(submitted, submittedTurns);
-        return wake == null ? null : WingDesignSampler.asBuilt(submitted, WingAssembly.layout(submitted.panels(), wake));
+        return wake == null ? null : WingDesignSampler.asBuilt(submitted, surfaceLayout(submitted, wake, shownSurface));
+    }
+
+    // The layout with the shown surface standing as the wing to design.
+    static WingAssembly.Layout surfaceLayout(WingPanels.Snapshot snapshot, Direction wake, @Nullable BlockPos surface) {
+        WingAssembly.Layout layout = WingAssembly.layout(snapshot.panels(), wake);
+        return layout.withReference(WingAssembly.surfaceWing(layout, snapshot.panels(), surface));
     }
 
     private void submitPreview() {
@@ -354,17 +386,18 @@ public class WingDiagramScreen extends Screen {
         int turns = previewTurns = submittedTurns;
         WingDesign d = previewDesign = design;
         Direction wake = wake(snapshot, turns);
-        previewSolver.submit(() -> preview(snapshot, turns, d, wake));
+        BlockPos surface = shownSurface;
+        previewSolver.submit(() -> preview(snapshot, turns, d, wake, surface));
     }
 
-    static Preview preview(WingPanels.Snapshot snapshot, int turns, WingDesign design, @Nullable Direction wake) {
+    static Preview preview(WingPanels.Snapshot snapshot, int turns, WingDesign design, @Nullable Direction wake, @Nullable BlockPos surface) {
         if (wake == null) {
-            return new Preview(snapshot, turns, design, null, null, null);
+            return new Preview(snapshot, turns, design, null, null, null, surface);
         }
-        WingDesignSampler.Result r = WingDesignSampler.sample(snapshot, WingAssembly.layout(snapshot.panels(), wake), design);
+        WingDesignSampler.Result r = WingDesignSampler.sample(snapshot, surfaceLayout(snapshot, wake, surface), design);
         WingPanels.Snapshot after = WingDesignSampler.applied(snapshot, r);
-        WingAssembly.Geometry g = WingAssembly.build(after.panels(), wake);
-        return new Preview(snapshot, turns, design, wake, r, new Built(after, g, draw(after, g, wake)));
+        WingAssembly.Geometry g = WingAssembly.build(after.panels(), wake, surface, false);
+        return new Preview(snapshot, turns, design, wake, r, new Built(after, g, draw(after, g, wake), surface), surface);
     }
 
     /** The latest preview, if it belongs to the panels and flight the main view shows. */
@@ -377,6 +410,7 @@ public class WingDiagramScreen extends Screen {
         Preview p = r.value();
         Built built = b.value();
         return p.snapshot().equals(built.snapshot()) && built.geometry() != null && p.wake() == built.geometry().wake()
+                && java.util.Objects.equals(p.surface(), shownSurface) && java.util.Objects.equals(built.surface(), shownSurface)
                 ? p : null;
     }
 
@@ -385,7 +419,7 @@ public class WingDiagramScreen extends Screen {
         WingSolver.Result<Preview> r = previewSolver.latest();
         Preview p = r == null ? null : r.value();
         return p != null && design != null && p.design().equals(design) && p.snapshot().equals(submitted)
-                && p.turns() == submittedTurns && p.turns() == turns() ? p : null;
+                && p.turns() == submittedTurns && p.turns() == turns() && java.util.Objects.equals(p.surface(), shownSurface) ? p : null;
     }
 
     private void requestCraft() {
@@ -549,7 +583,8 @@ public class WingDiagramScreen extends Screen {
     private void apply() {
         Preview p = currentPreview();
         if (editable() && p != null) {
-            PacketDistributor.sendToServer(new WingDiagramNetwork.Design(diagram.getId(), design.write(), true, p.turns()));
+            PacketDistributor.sendToServer(new WingDiagramNetwork.Design(diagram.getId(), design.write(), true, p.turns(),
+                    Optional.ofNullable(shownSurface)));
             unsent = false;
             sentTick = ticks;
             appliedOn = p.snapshot();
@@ -557,7 +592,8 @@ public class WingDiagramScreen extends Screen {
     }
 
     private void send(boolean apply) {
-        PacketDistributor.sendToServer(new WingDiagramNetwork.Design(diagram.getId(), design.write(), apply, turns()));
+        PacketDistributor.sendToServer(new WingDiagramNetwork.Design(diagram.getId(), design.write(), apply, turns(),
+                Optional.ofNullable(shownSurface)));
         unsent = false;
         sentTick = ticks;
     }
@@ -644,6 +680,10 @@ public class WingDiagramScreen extends Screen {
         }
         View v = view;
         boolean inView = mx >= x0 + VIEW_X && mx < x0 + VIEW_X + VIEW_W && my >= y0 + VIEW_Y && my < y0 + VIEW_Y + VIEW_H;
+        if (tab == Tab.WING && v != null && inView) {
+            pickSurface(v, mx, my);
+            return true;
+        }
         if (tab == Tab.PLANFORM && editable() && v != null && v.maps() && inView) {
             List<Near> near = handlesNear(v, mx, my);
             if (!near.isEmpty()) {
@@ -727,6 +767,53 @@ public class WingDiagramScreen extends Screen {
         return super.mouseReleased(mx, my, button);
     }
 
+    // A click on the Wing tab's view: the horizontal surface under it becomes the one shown (on every viewer's screen:
+    // the sheet holds it). A fin can't be drawn from above, so it isn't picked.
+    private void pickSurface(View v, double mx, double my) {
+        WingSolver.Result<Built> r = solver.latest();
+        Built built = r == null ? null : r.value();
+        WingAssembly.Geometry g = built == null ? null : built.geometry();
+        if (g == null || !g.ok() || diagram.hasKeptData()) {
+            return;
+        }
+        Vector3D q = v.plane(mx, my);
+        int cx = (int) Math.floor(q.getX()), cz = (int) Math.floor(q.getZ());
+        List<WingPanels.Panel> panels = built.snapshot().panels();
+        int pick = -1;
+        boolean fin = false;
+        for (int i = 0; i < panels.size(); i++) {
+            WingPanels.Panel p = panels.get(i);
+            if (p.rel().getX() != cx || p.rel().getZ() != cz || g.wing()[i] < 0) {
+                continue;
+            }
+            if (p.axes().facing().getAxis() != Direction.Axis.Y) {
+                fin = true;
+            } else if (pick < 0 || p.rel().getY() > panels.get(pick).rel().getY()) {
+                pick = i;
+            }
+        }
+        if (pick < 0) {
+            if (fin) {
+                onOutcome(new WingDiagramNetwork.Outcome(diagram.getId(), false, "a fin needs a side view, which comes later"));
+            }
+            return;
+        }
+        int wing = g.wing()[pick];
+        if (wing == g.surface()) {
+            return;
+        }
+        if (unsent && editable()) {
+            send(false); // the shown surface's last change goes out before the sheet switches
+        }
+        WingAssembly.Layout layout = new WingAssembly.Layout(g.wake(), g.wing(), g.broadside(), g.reference(), List.of());
+        boolean isDefault = WingAssembly.surfaceWing(layout, panels, null) == wing;
+        PacketDistributor.sendToServer(new WingDiagramNetwork.Surface(diagram.getId(),
+                isDefault ? Optional.empty() : Optional.of(panels.get(pick).rel())));
+        if (minecraft != null) {
+            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1));
+        }
+    }
+
     // Design values snap to 1/8 block, or with the snap key to whole blocks of the lattice (the anchor's x = 0 is a
     // block face, so whole x values are faces too).
     private static double snap(double v, boolean whole) {
@@ -802,7 +889,7 @@ public class WingDiagramScreen extends Screen {
         for (int k = 0; k < panels.size(); k++) {
             WingPanels.Panel panel = panels.get(k);
             int wing = geometry == null ? -1 : geometry.wing()[k];
-            boolean reference = geometry != null && wing == geometry.reference();
+            boolean reference = geometry != null && wing == geometry.surface();
             boolean flat = panel.axes().facing().getAxis() == Direction.Axis.Y;
             AeroPanelShape shape = panel.data().shape();
             float[][] px = new float[n][n], py = new float[n][n];
@@ -844,7 +931,7 @@ public class WingDiagramScreen extends Screen {
         // the carry-through surfaces across gaps, paler than the panels
         if (geometry != null && geometry.ok()) {
             for (WingAssembly.Bridge bridge : geometry.bridges()) {
-                int fill = bridge.wing() == geometry.reference() ? BRIDGE_FILL : GREY_BRIDGE_FILL;
+                int fill = bridge.wing() == geometry.surface() ? BRIDGE_FILL : GREY_BRIDGE_FILL;
                 Vector3D[][] hi = bridge.patch().upper(), lo = bridge.patch().lower();
                 for (int a = 0; a + 1 < hi.length; a++) {
                     for (int b = 0; b + 1 < hi[0].length; b++) {
@@ -862,8 +949,8 @@ public class WingDiagramScreen extends Screen {
             }
         }
         // where the stall starts
-        if (geometry != null && geometry.ok() && geometry.figures().stallStrip() >= 0) {
-            Strip s = geometry.system().strip(geometry.figures().stallStrip());
+        if (geometry != null && geometry.ok() && geometry.surfaceFigures() != null && geometry.surfaceFigures().stallStrip() >= 0) {
+            Strip s = geometry.system().strip(geometry.surfaceFigures().stallStrip());
             Vector3D half = s.spanDir().scalarMultiply(0.5 * s.width());
             Vector3D[] c = {s.leadingEdge().subtract(half), s.leadingEdge().add(half), s.trailingEdge().add(half),
                     s.trailingEdge().subtract(half)};
@@ -917,6 +1004,8 @@ public class WingDiagramScreen extends Screen {
         }
         if (tab == Tab.PLANFORM) {
             planformNotes(p);
+        } else if (built != null && built.geometry() != null && built.geometry().ok() && horizontalWings(built) > 1) {
+            notes.add(new Row(Component.translatable(KEY + "pick_surface").getString(), "", INK_SOFT, null, false));
         }
         if (outcome != null && ticks - outcomeTick < OUTCOME_TICKS) {
             String m = outcome.message();
@@ -935,7 +1024,9 @@ public class WingDiagramScreen extends Screen {
         if (design == null) {
             WingSolver.Result<Built> b = solver.latest();
             WingAssembly.Geometry g = b == null || b.value() == null ? null : b.value().geometry();
-            if (g != null && g.reference() >= 0) {
+            if (g != null && g.ok() && g.surface() < 0) {
+                notes.add(new Row(Component.translatable(KEY + "status.surface_gone").getString(), "", RED, null, false));
+            } else if (g != null && g.reference() >= 0) {
                 notes.add(new Row(Component.translatable(KEY + "status.too_wide", (int) WingDesign.LIMIT).getString(), "", RED, null, false));
             }
             return;
@@ -1290,22 +1381,39 @@ public class WingDiagramScreen extends Screen {
                     WingAssembly.STRIP_LIMIT).getString(), "", RED, null, false));
             return;
         }
-        WingFigures f = geometry.figures();
-        heading("wing");
+        if (!java.util.Objects.equals(built.surface(), shownSurface)) {
+            status("computing"); // the figures of the surface shown a moment ago
+            return;
+        }
+        WingFigures f = geometry.surfaceFigures();
+        if (f == null) {
+            status("surface_gone");
+            return;
+        }
+        boolean main = geometry.surface() == geometry.reference();
+        heading(main ? "wing" : surfaceKind(geometry));
         row("area", fmt("%.1f m\u00b2", f.area()));
         row("span", fmt("%.1f m", f.span()));
         row("aspect", fmt("%.1f", f.aspectRatio()));
         row("chord", fmt("%.2f m", f.meanAerodynamicChord()));
         heading("lift");
-        row("lift_slope", fmt("%.3f /\u00b0", f.liftSlope() * Math.PI / 180));
+        if (main) {
+            row("lift_slope", fmt("%.3f /\u00b0", f.liftSlope() * Math.PI / 180));
+        } else {
+            rows.add(new Row(label("lift_slope"), fmt("%.3f /\u00b0", f.liftSlope() * Math.PI / 180), INK,
+                    Component.translatable(KEY + "row.lift_slope.surface.tip"), false));
+        }
         row("zero_lift", fmt("%.1f\u00b0", Math.toDegrees(f.zeroLiftAngle())));
-        double clMax = fl != null && fl.damped() != null ? fl.damped().maxLift() : f.maxLift();
+        double clMax = main && fl != null && fl.damped() != null ? fl.damped().maxLift() : f.maxLift();
         row("max_lift", Double.isFinite(clMax) ? fmt("%.2f", clMax) : dash());
         row("stall", Double.isFinite(f.stallAngle()) ? fmt("%.1f\u00b0", Math.toDegrees(f.stallAngle())) : dash());
         row("stall_start", stallStart(f.stallStation()));
         double e = f.spanEfficiency();
         row("efficiency", !Double.isFinite(e) ? dash() : e >= 0.995 ? "\u2248 1.00" : fmt("%.2f", e));
         heading("glide");
+        if (!main) {
+            rows.add(new Row(Component.translatable(KEY + "glide.whole_craft").getString(), "", INK_SOFT, null, false));
+        }
         boolean onCraft = onThisCraft(built);
         if (!onCraft) {
             rows.add(new Row(Component.translatable(KEY + "glide.needs_craft").getString(), "",
@@ -1354,6 +1462,35 @@ public class WingDiagramScreen extends Screen {
         if (built.snapshot().truncated()) {
             note("truncated", WingPanels.PANEL_LIMIT);
         }
+    }
+
+    private static int horizontalWings(Built built) {
+        java.util.Set<Integer> wings = new java.util.HashSet<>();
+        List<WingPanels.Panel> panels = built.snapshot().panels();
+        for (int i = 0; i < panels.size(); i++) {
+            if (built.geometry().wing()[i] >= 0 && panels.get(i).axes().facing().getAxis() == Direction.Axis.Y) {
+                wings.add(built.geometry().wing()[i]);
+            }
+        }
+        return wings.size();
+    }
+
+    // What a surface other than the main wing is, by where its middle lies against the main wing's.
+    private static String surfaceKind(WingAssembly.Geometry g) {
+        Vector3D forward = WingAssembly.vector(g.wake()).negate(), centre = Vector3D.ZERO;
+        double weight = 0;
+        for (int i = 0; i < g.system().size(); i++) {
+            Strip s = g.system().strip(i);
+            if (s.wing() == g.surface()) {
+                centre = centre.add(s.area(), s.quarterChord());
+                weight += s.area();
+            }
+        }
+        if (weight <= 0) {
+            return "surface";
+        }
+        double ahead = centre.scalarMultiply(1 / weight).subtract(g.referenceCentre()).dotProduct(forward);
+        return ahead < -0.5 ? "tailplane" : ahead > 0.5 ? "canard" : "surface";
     }
 
     private static String glide(@Nullable Glide.Point p) {

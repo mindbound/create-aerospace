@@ -35,6 +35,7 @@ import org.joml.Vector3dc;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -49,7 +50,7 @@ public final class WingDiagramNetwork {
 
     private WingDiagramNetwork() {}
 
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     /**
      * At most one Apply per player in this many ticks (it lays the design out before it knows the work); the work
      * itself, and undo, are charged to the shaping bucket ({@link AeroPanelNetwork#chargeWork}).
@@ -111,13 +112,15 @@ public final class WingDiagramNetwork {
 
     /**
      * The sheet's design (a {@link WingDesign} compound), to keep, and with {@code apply} to lay onto the wing's
-     * panels; {@code turns} is the craft's flight turns the screen previewed with.
+     * panels; {@code turns} is the craft's flight turns the screen previewed with, {@code surface} the surface it was
+     * made for (as the sheet held it then).
      */
-    public record Design(int entity, CompoundTag design, boolean apply, int turns) implements CustomPacketPayload {
+    public record Design(int entity, CompoundTag design, boolean apply, int turns, Optional<BlockPos> surface) implements CustomPacketPayload {
         public static final Type<Design> TYPE = new Type<>(CreateAerospace.id("diagram_design"));
         public static final StreamCodec<ByteBuf, Design> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, Design::entity, ByteBufCodecs.COMPOUND_TAG, Design::design,
-                ByteBufCodecs.BOOL, Design::apply, ByteBufCodecs.VAR_INT, Design::turns, Design::new);
+                ByteBufCodecs.BOOL, Design::apply, ByteBufCodecs.VAR_INT, Design::turns,
+                ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Design::surface, Design::new);
 
         @Override
         public Type<Design> type() {
@@ -133,6 +136,18 @@ public final class WingDiagramNetwork {
 
         @Override
         public Type<Undo> type() {
+            return TYPE;
+        }
+    }
+
+    /** Show another surface on diagram {@code entity}: a panel of it, relative to the block the sheet hangs on (empty: the default). */
+    public record Surface(int entity, Optional<BlockPos> surface) implements CustomPacketPayload {
+        public static final Type<Surface> TYPE = new Type<>(CreateAerospace.id("diagram_surface"));
+        public static final StreamCodec<ByteBuf, Surface> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Surface::entity, ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Surface::surface, Surface::new);
+
+        @Override
+        public Type<Surface> type() {
             return TYPE;
         }
     }
@@ -161,12 +176,14 @@ public final class WingDiagramNetwork {
                 .playToServer(Settings.TYPE, Settings.STREAM_CODEC, (payload, context) -> handleSettings((ServerPlayer) context.player(), payload))
                 .playToServer(Design.TYPE, Design.STREAM_CODEC, (payload, context) -> reply(context, handleDesign((ServerPlayer) context.player(), payload)))
                 .playToServer(Undo.TYPE, Undo.STREAM_CODEC, (payload, context) -> reply(context, handleUndo((ServerPlayer) context.player(), payload)))
+                .playToServer(Surface.TYPE, Surface.STREAM_CODEC, (payload, context) -> reply(context, handleSurface((ServerPlayer) context.player(), payload)))
                 .playToClient(Outcome.TYPE, Outcome.STREAM_CODEC, (payload, context) -> WingDiagramClient.onOutcome(payload))
                 // a lambda, so a dedicated server never loads the client class
                 .playToClient(CraftInfo.TYPE, CraftInfo.STREAM_CODEC, (payload, context) -> WingDiagramClient.onCraftInfo(payload));
     }
 
-    private static final Map<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<>(), LAST_APPLY = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<>(), LAST_APPLY = new ConcurrentHashMap<>(),
+            LAST_SURFACE = new ConcurrentHashMap<>();
 
     private static void reply(IPayloadContext context, @Nullable Outcome outcome) {
         if (outcome != null) {
@@ -199,6 +216,18 @@ public final class WingDiagramNetwork {
             return payload.apply() ? new Outcome(payload.entity(), false, refusal) : null;
         }
         WingDiagramEntity diagram = diagramInReach(player, payload.entity());
+        ServerLevel level = player.serverLevel();
+        BlockPos made = payload.surface().orElse(null);
+        if (!Objects.equals(made, diagram.surface())) {
+            // made for the surface shown before another player switched it: kept for that one, never applied
+            Surfaces here = surfaces(level, diagram);
+            if (here == null || !here.same(made, diagram.surface())) {
+                if (here != null) {
+                    diagram.keepDesign(made, design, here::same);
+                }
+                return payload.apply() ? new Outcome(payload.entity(), false, "the surface shown changed meanwhile") : null;
+            }
+        }
         diagram.setDesign(design);
         if (!payload.apply()) {
             return null;
@@ -206,7 +235,6 @@ public final class WingDiagramNetwork {
         if (!take(LAST_APPLY, player, APPLY_TICKS)) {
             return new Outcome(payload.entity(), false, "too soon after the last one");
         }
-        ServerLevel level = player.serverLevel();
         int turns = WingDiagramEntity.craftTurns(level, diagram.getPos());
         if (turns != payload.turns()) {
             return new Outcome(payload.entity(), false, "the flight direction changed meanwhile");
@@ -218,6 +246,11 @@ public final class WingDiagramNetwork {
             return new Outcome(payload.entity(), false, "there is no wing here");
         }
         WingAssembly.Layout layout = WingAssembly.layout(snapshot.panels(), WingAssembly.turned(base, turns));
+        int surface = WingAssembly.surfaceWing(layout, snapshot.panels(), diagram.surface());
+        if (surface < 0) {
+            return new Outcome(payload.entity(), false, "the surface this sheet shows is gone: pick one");
+        }
+        layout = layout.withReference(surface);
         WingDesignSampler.Result result = WingDesignSampler.sample(snapshot, layout, design);
         if (result.refusal() != null) {
             return new Outcome(payload.entity(), false, result.refusal());
@@ -239,6 +272,61 @@ public final class WingDiagramNetwork {
         int held = result.count(WingDesignSampler.Mark.HELD) + result.count(WingDesignSampler.Mark.PINNED);
         return new Outcome(payload.entity(), true, "applied to " + edits.changes().size() + " panels"
                 + (held > 0 ? ", " + held + " held short" : ""));
+    }
+
+    /**
+     * Shows another surface on the sheet (also called by tests): a horizontal wing's panel among those the sheet sees,
+     * or none for the default. The design shown so far stays with its surface. Null when done, else why not.
+     */
+    public static @Nullable Outcome handleSurface(ServerPlayer player, Surface payload) {
+        String refusal = mayChange(player, payload.entity());
+        if (refusal != null) {
+            return new Outcome(payload.entity(), false, refusal);
+        }
+        WingDiagramEntity diagram = diagramInReach(player, payload.entity());
+        BlockPos wanted = payload.surface().orElse(null);
+        if (Objects.equals(wanted, diagram.surface())) {
+            return null;
+        }
+        if (!take(LAST_SURFACE, player, REQUEST_TICKS)) {
+            return new Outcome(payload.entity(), false, "too soon after the last one");
+        }
+        Surfaces here = surfaces(player.serverLevel(), diagram);
+        if (here == null) {
+            return new Outcome(payload.entity(), false, "there is no wing here");
+        }
+        if (wanted != null) {
+            int found = -1;
+            for (int i = 0; i < here.snapshot().panels().size(); i++) {
+                found = here.snapshot().panels().get(i).rel().equals(wanted) ? i : found;
+            }
+            if (found < 0 || here.layout().wing()[found] < 0) {
+                return new Outcome(payload.entity(), false, "that isn't a panel of a wing here");
+            }
+            if (here.snapshot().panels().get(found).axes().facing().getAxis() != Direction.Axis.Y) {
+                return new Outcome(payload.entity(), false, "a fin needs a side view, which comes later");
+            }
+        }
+        diagram.selectSurface(wanted, here::same);
+        return null;
+    }
+
+    /** The panels a sheet sees and their layout for the craft's flight: what its surface offsets are read against. */
+    record Surfaces(WingPanels.Snapshot snapshot, WingAssembly.Layout layout) {
+        boolean same(@Nullable BlockPos a, @Nullable BlockPos b) {
+            return WingAssembly.sameSurface(layout, snapshot.panels(), a, b);
+        }
+    }
+
+    private static @Nullable Surfaces surfaces(ServerLevel level, WingDiagramEntity diagram) {
+        BlockPos support = diagram.getPos().relative(diagram.getDirection().getOpposite());
+        WingPanels.Snapshot snapshot = WingPanels.gather(level, support);
+        Direction base = WingAssembly.defaultWake(snapshot.panels());
+        if (base == null) {
+            return null;
+        }
+        return new Surfaces(snapshot, WingAssembly.layout(snapshot.panels(),
+                WingAssembly.turned(base, WingDiagramEntity.craftTurns(level, diagram.getPos()))));
     }
 
     /** Undoes or redoes the player's last panel change from the diagram (also called by tests). */
@@ -335,5 +423,6 @@ public final class WingDiagramNetwork {
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         LAST_REQUEST.remove(event.getEntity().getUUID());
         LAST_APPLY.remove(event.getEntity().getUUID());
+        LAST_SURFACE.remove(event.getEntity().getUUID());
     }
 }

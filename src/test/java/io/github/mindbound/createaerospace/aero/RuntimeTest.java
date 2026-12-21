@@ -170,6 +170,42 @@ class RuntimeTest {
         // (Glauert, 12.33); a rectangular wing sheds more of it near its tips, so less reaches the tail's span
         double farField = 2 * figures(wing).liftSlope() / (Math.PI * 8);
         assertTrue(downwash > 0.75 * farField && downwash < 1.5 * farField, "d eps / d alpha " + downwash + " vs " + farField);
+        // the tail's own figures in the wing's flow: its area, and that same lift slope
+        WingFigures own = new WingFigures(TestWings.system(both), TestWings.UP, 1, true);
+        assertEquals(1.8, own.area(), 1e-9, "the tail's area");
+        assertEquals(behind, own.liftSlope(), 0.01 * behind, "the tail's own lift slope");
+        WingFigures ownAlone = new WingFigures(TestWings.system(tail), TestWings.UP, 1, true);
+        WingFigures whole = new WingFigures(TestWings.system(tail), TestWings.UP, 1);
+        assertEquals(whole.liftSlope(), ownAlone.liftSlope(), 1e-12, "on its own, a surface's figures are the system's");
+        assertEquals(whole.spanEfficiency(), ownAlone.spanEfficiency(), 1e-12, "and so is its span efficiency");
+        // the whole craft's figures on the tail's area would be the wing's lift too: several times larger
+        assertTrue(new WingFigures(TestWings.system(both), TestWings.UP, 1).liftSlope() > 3 * own.liftSlope(), "the system's, not the tail's");
+        // its span efficiency is its own loading's: behind the wing much as alone (the wing's downwash, stronger near
+        // the tail's middle, unloads the middle a little)
+        assertEquals(ownAlone.spanEfficiency(), own.spanEfficiency(), 0.1 * ownAlone.spanEfficiency(),
+                "e behind the wing " + own.spanEfficiency() + " vs " + ownAlone.spanEfficiency());
+    }
+
+    @Test
+    void aSurfacesOwnLiftAtZeroIsItsOwn() {
+        // a cambered wing makes lift at zero angle; a symmetric tail behind it, in its downwash, makes its own (less
+        // than none): the tail's own figures count only its strips, not the wing's lift over the tail's area
+        Section cambered = new Section(2 * Math.PI, Math.toRadians(-3), 0, 1.5, -1.5, 0, 0, 0, 1.25, 0.12, 0);
+        List<Strip> wing = flat(uniformStations(8, 64), y -> 1, 0, cambered);
+        List<Strip> tail = shifted(flat(uniformStations(3, 24), y -> 0.6, 0, ideal(1.5)), new Vector3D(5, 0, 0), 1);
+        List<Strip> both = new java.util.ArrayList<>(wing);
+        both.addAll(tail);
+        WingFigures own = new WingFigures(TestWings.system(both), TestWings.UP, 1, true);
+        double lift = 0, area = 0;
+        for (int i = wing.size(); i < both.size(); i++) {
+            double a = own.system().strip(i).area();
+            lift += own.stripLift(i, 0) * a;
+            area += a;
+        }
+        assertEquals(lift / area, own.liftAtZero(), 1e-9 + 1e-6 * Math.abs(lift / area), "the tail's own lift at zero");
+        assertTrue(own.liftAtZero() < 0, "in the wing's downwash the tail lifts down at zero: " + own.liftAtZero());
+        WingFigures whole = new WingFigures(TestWings.system(both), TestWings.UP, 1);
+        assertTrue(whole.liftAtZero() > 0.5, "the system's on the tail's area is the wing's lift: " + whole.liftAtZero());
     }
 
     @Test
