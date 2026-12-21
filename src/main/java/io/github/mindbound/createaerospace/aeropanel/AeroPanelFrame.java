@@ -3,22 +3,28 @@ package io.github.mindbound.createaerospace.aeropanel;
 import com.copycatsplus.copycats.foundation.copycat.model.assembly.AssemblyTransform;
 import com.simibubi.create.content.contraptions.StructureTransform;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Where an aero panel's grid lies for each FACING: the in-plane axes u (grid index i) and v (index j), the model's
- * assembly transform, and how a structure transform (schematic, contraption) moves the grid. The model, the block
- * entity and the game tests all use this one table.
+ * Where an aero panel's grid lies: the in-plane axes u (grid index i) and v (index j) for a FACING, a roll (quarter
+ * turns of the grid about FACING, u toward v) and a mirror flag (u reversed). All three are in the block state, so
+ * every way of turning a block (Create's schematics and contraptions, Sable's and Simulated's disassembly, vanilla
+ * structure placement) turns the grid with it; the grid data itself stays in these local axes. The model, the
+ * block and the game tests all use this one table.
  *
- * <p>The model is written once for a panel facing UP, with u along +x and v along +z; {@link #assembly} turns that
- * frame into the others. So for every FACING, u x FACING = v, and the frames are rotations of each other.
+ * <p>The model is written once for a panel facing UP with roll 0, u along +x and v along +z; {@link #assembly} turns
+ * that frame into the others.
  */
 public final class AeroPanelFrame {
 
     private AeroPanelFrame() {}
 
-    /** The direction grid index i increases in. */
-    public static Direction u(Direction facing) {
+    /** A panel's grid axes: FACING, and the directions grid indices i and j increase in. */
+    public record Axes(Direction facing, Direction u, Direction v) {}
+
+    /** The axes at roll 0, not mirrored; right-handed, u x FACING = v. */
+    private static Direction baseU(Direction facing) {
         return switch (facing) {
             case UP, DOWN, NORTH, SOUTH -> Direction.EAST;
             case EAST -> Direction.DOWN;
@@ -26,8 +32,7 @@ public final class AeroPanelFrame {
         };
     }
 
-    /** The direction grid index j increases in. */
-    public static Direction v(Direction facing) {
+    private static Direction baseV(Direction facing) {
         return switch (facing) {
             case UP, EAST, WEST -> Direction.SOUTH;
             case DOWN -> Direction.NORTH;
@@ -36,36 +41,70 @@ public final class AeroPanelFrame {
         };
     }
 
+    public static Axes axes(Direction facing, int roll, boolean mirrored) {
+        Direction u = baseU(facing);
+        Direction v = baseV(facing);
+        for (int k = 0; k < roll; k++) { // a quarter turn takes u to v
+            Direction oldU = u;
+            u = v;
+            v = oldU.getOpposite();
+        }
+        return new Axes(facing, mirrored ? u.getOpposite() : u, v);
+    }
+
+    public static Axes axes(BlockState state) {
+        return axes(state.getValue(AeroPanelBlock.FACING), state.getValue(AeroPanelBlock.ROLL), state.getValue(AeroPanelBlock.MIRRORED));
+    }
+
+    /** The roll that points u along {@code u} without mirroring, or -1 if {@code u} isn't in the panel's plane. */
+    public static int rollFor(Direction facing, Direction u) {
+        for (int roll = 0; roll < 4; roll++) {
+            if (axes(facing, roll, false).u() == u) {
+                return roll;
+            }
+        }
+        return -1;
+    }
+
     /**
-     * The Copycats+ assembly transform from the UP-facing model frame to this FACING, matching {@link #u} and
-     * {@link #v}.
+     * The Copycats+ assembly transform from the model's frame (UP, roll 0) to the panel's: mirror u, roll about the
+     * normal, then turn the normal to FACING; it matches {@link #axes}.
      */
-    public static AssemblyTransform assembly(Direction facing) {
-        return switch (facing) {
-            case UP -> AssemblyTransform.IDENTITY;
-            case DOWN -> t -> t.rotateX(180);
-            case NORTH -> t -> t.rotateX(90);
-            case SOUTH -> t -> t.rotateX(270);
-            case EAST -> t -> t.rotateZ(90);
-            case WEST -> t -> t.rotateZ(270);
+    public static AssemblyTransform assembly(BlockState state) {
+        Direction facing = state.getValue(AeroPanelBlock.FACING);
+        int roll = state.getValue(AeroPanelBlock.ROLL);
+        boolean mirrored = state.getValue(AeroPanelBlock.MIRRORED);
+        return t -> {
+            t.flipX(mirrored);
+            if (roll != 0) {
+                t.rotateY(90 * roll); // +x toward +z: u toward v
+            }
+            switch (facing) {
+                case UP -> {}
+                case DOWN -> t.rotateX(180);
+                case NORTH -> t.rotateX(90);
+                case SOUTH -> t.rotateX(270);
+                case EAST -> t.rotateZ(90);
+                case WEST -> t.rotateZ(270);
+            }
         };
     }
 
     /** Block-local position (the cell is 0..1 on each axis) of grid point (i, j) at height h along FACING. */
-    public static Vec3 position(Direction facing, double i, double j, double h) {
+    public static Vec3 position(Axes axes, double i, double j, double h) {
         double[] p = new double[3];
-        add(p, u(facing), i / AeroPanelShape.CELLS);
-        add(p, v(facing), j / AeroPanelShape.CELLS);
-        add(p, facing, h);
+        add(p, axes.u(), i / AeroPanelShape.CELLS);
+        add(p, axes.v(), j / AeroPanelShape.CELLS);
+        add(p, axes.facing(), h);
         return new Vec3(p[0], p[1], p[2]);
     }
 
     /** The inverse of {@link #position}: {i, j, h} of a block-local position. */
-    public static double[] gridCoordinates(Direction facing, Vec3 p) {
+    public static double[] gridCoordinates(Axes axes, Vec3 p) {
         return new double[] {
-                along(p, u(facing)) * AeroPanelShape.CELLS,
-                along(p, v(facing)) * AeroPanelShape.CELLS,
-                along(p, facing)};
+                along(p, axes.u()) * AeroPanelShape.CELLS,
+                along(p, axes.v()) * AeroPanelShape.CELLS,
+                along(p, axes.facing())};
     }
 
     // u, v and FACING lie on three different axes, so each axis gets exactly one term.
@@ -84,47 +123,25 @@ public final class AeroPanelFrame {
         return transform.rotationAxis == null ? d : transform.rotateFacing(d);
     }
 
-    /** The FACING that {@link #map} takes to {@code newFacing}. */
-    public static Direction unmap(StructureTransform transform, Direction newFacing) {
-        for (Direction d : Direction.values()) {
-            if (map(transform, d) == newFacing) {
-                return d;
+    /**
+     * The panel's state after a structure transform: the FACING, roll and mirror flag whose axes are the old axes
+     * carried along, so every grid point lands where the transform moves it.
+     */
+    public static BlockState transform(BlockState state, StructureTransform transform) {
+        Axes old = axes(state);
+        Direction facing = map(transform, old.facing());
+        Direction u = map(transform, old.u());
+        Direction v = map(transform, old.v());
+        for (boolean mirrored : new boolean[] {false, true}) {
+            for (int roll = 0; roll < 4; roll++) {
+                Axes candidate = axes(facing, roll, mirrored);
+                if (candidate.u() == u && candidate.v() == v) {
+                    return state.setValue(AeroPanelBlock.FACING, facing)
+                            .setValue(AeroPanelBlock.ROLL, roll)
+                            .setValue(AeroPanelBlock.MIRRORED, mirrored);
+                }
             }
         }
-        throw new IllegalStateException("no direction maps to " + newFacing);
-    }
-
-    /**
-     * The shape of a panel that faced {@code oldFacing}, after the transform. For 90-degree rotations and mirrors this
-     * is an exact permutation of the grid; heights stay as they are because they are measured along the new FACING.
-     */
-    public static AeroPanelShape transform(AeroPanelShape shape, Direction oldFacing, StructureTransform transform) {
-        Direction newFacing = map(transform, oldFacing);
-        Direction mappedU = map(transform, u(oldFacing));
-        Direction mappedV = map(transform, v(oldFacing));
-        Direction newU = u(newFacing);
-        Direction newV = v(newFacing);
-        int half = AeroPanelShape.CELLS / 2;
-        return shape.mapPoints((i, j) -> {
-            int[] ab = new int[2];
-            place(ab, mappedU, newU, newV, i - half);
-            place(ab, mappedV, newU, newV, j - half);
-            return AeroPanelShape.index(ab[0] + half, ab[1] + half);
-        });
-    }
-
-    // Adds an offset along `mapped` (in eighths, from the cell centre) to the new frame's (u, v) coordinates.
-    private static void place(int[] ab, Direction mapped, Direction newU, Direction newV, int amount) {
-        if (mapped == newU) {
-            ab[0] += amount;
-        } else if (mapped == newU.getOpposite()) {
-            ab[0] -= amount;
-        } else if (mapped == newV) {
-            ab[1] += amount;
-        } else if (mapped == newV.getOpposite()) {
-            ab[1] -= amount;
-        } else {
-            throw new IllegalStateException(mapped + " is not in the plane of " + newU + " and " + newV);
-        }
+        throw new IllegalStateException("no panel frame has axes " + facing + ", " + u + ", " + v);
     }
 }

@@ -2,11 +2,9 @@ package io.github.mindbound.createaerospace.aeropanel;
 
 import com.copycatsplus.copycats.foundation.copycat.CCCopycatBlockEntity;
 import com.copycatsplus.copycats.utility.BlockEntityUtils;
-import com.simibubi.create.content.contraptions.StructureTransform;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.client.SubLevelRemesh;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -18,7 +16,9 @@ import javax.annotation.Nullable;
 
 /**
  * An aero panel's block entity: the copied material (Copycats+) and the panel's {@link AeroPanelShape}. The shape
- * goes into saves, client updates and schematics ({@link #writeSafe}), and into the model data for rendering.
+ * goes into saves, client updates and schematics ({@link #writeSafe}), and into the model data for rendering. It is
+ * kept in the panel's own grid axes, which the block state turns, so rotating a panel never touches it (Copycats+
+ * still turns the material).
  */
 public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
 
@@ -88,18 +88,5 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
             keptShapeData = panel.keptShapeData == null ? null : panel.keptShapeData.copy();
         }
         super.accept(other); // material, then an update
-    }
-
-    /** Called after the block state was transformed, so FACING is already the new one. */
-    @Override
-    public void transform(BlockEntity blockEntity, StructureTransform transform) {
-        BlockState state = getBlockState();
-        // shortcut: data in a newer format is kept but not rotated or mirrored with the block, so a newer Aerospace
-        // reads it in its old orientation; record the transform for it once a Version 2 exists.
-        if (keptShapeData == null && state.hasProperty(AeroPanelBlock.FACING)) {
-            Direction oldFacing = AeroPanelFrame.unmap(transform, state.getValue(AeroPanelBlock.FACING));
-            shape = AeroPanelFrame.transform(shape, oldFacing, transform);
-        }
-        super.transform(blockEntity, transform); // material, then an update
     }
 }

@@ -47,12 +47,6 @@ public final class AeroPanelShape {
         double at(int i, int j);
     }
 
-    /** Where grid point (i, j) goes, as an index of the new grid. */
-    @FunctionalInterface
-    public interface PointMapping {
-        int targetIndex(int i, int j);
-    }
-
     /** A shape sampled from two height fields, rounded to the fixed-point step and clamped. */
     public static AeroPanelShape of(HeightField upper, HeightField lower) {
         short[] up = new short[POINTS];
@@ -115,25 +109,6 @@ public final class AeroPanelShape {
             }
         }
         return true;
-    }
-
-    /** The same heights moved to new grid points; the mapping must be one to one. */
-    public AeroPanelShape mapPoints(PointMapping mapping) {
-        short[] up = new short[POINTS];
-        short[] lo = new short[POINTS];
-        boolean[] filled = new boolean[POINTS];
-        for (int j = 0; j < GRID; j++) {
-            for (int i = 0; i < GRID; i++) {
-                int target = mapping.targetIndex(i, j);
-                if (filled[target]) {
-                    throw new IllegalArgumentException("two grid points map to index " + target);
-                }
-                filled[target] = true;
-                up[target] = upper[index(i, j)];
-                lo[target] = lower[index(i, j)];
-            }
-        }
-        return new AeroPanelShape(up, lo);
     }
 
     private static short toRaw(double height) {

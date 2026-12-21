@@ -7,7 +7,6 @@ import com.copycatsplus.copycats.foundation.copycat.model.assembly.MutableQuad;
 import com.copycatsplus.copycats.foundation.copycat.model.assembly.MutableVec3;
 import com.copycatsplus.copycats.foundation.copycat.model.assembly.MutableVertex;
 import com.copycatsplus.copycats.foundation.copycat.model.assembly.quad.QuadTransform;
-import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelShape;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -29,14 +28,14 @@ import static com.copycatsplus.copycats.foundation.copycat.model.assembly.Mutabl
  * material: its top slice (with the top face) as the cell's upper half and its bottom slice (with the bottom face)
  * as the lower half, side faces only on the panel's edge. {@link Deform} then moves every vertex onto the shape's
  * upper surface, lower surface or the middle between them. Written once in the UP-facing frame; the assembly
- * transform turns it to the panel's FACING.
+ * transform turns it to the panel's FACING, roll and mirror.
  */
 public class AeroPanelModelCore extends CopycatModelCore.WithData<AeroPanelShape> {
 
     @Override
     public void emitCopycatQuads(String key, BlockState state, CopycatRenderContext context, BlockState material) {
         AeroPanelShape shape = getData() != null ? getData() : AeroPanelShape.DEFAULT;
-        AssemblyTransform frame = AeroPanelFrame.assembly(state.getValue(AeroPanelBlock.FACING));
+        AssemblyTransform frame = AeroPanelFrame.assembly(state);
         QuadTransform deform = new Deform(shape);
         int last = AeroPanelShape.CELLS - 1;
         for (int cj = 0; cj <= last; cj++) {

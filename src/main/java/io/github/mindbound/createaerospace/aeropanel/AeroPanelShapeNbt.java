@@ -10,8 +10,8 @@ import java.nio.ByteBuffer;
  * The saved form of an aero panel's shape, versioned from the start: a compound "AeroPanel" with "Version" (1),
  * "Grid" (9), and "Upper" and "Lower", byte arrays of 81 big-endian signed 16-bit values in grid index order,
  * height = value / 8192. Data this version can't read (a newer Version, a different grid) is kept as it is and
- * written back unchanged, so an older Aerospace doesn't destroy a newer save (but doesn't rotate it with its block
- * either: see {@link AeroPanelBlockEntity#transform}).
+ * written back unchanged, so an older Aerospace never destroys a newer save. The grid's orientation is in the block
+ * state ({@link AeroPanelFrame}), so kept data turns with its block too.
  */
 public final class AeroPanelShapeNbt {
 

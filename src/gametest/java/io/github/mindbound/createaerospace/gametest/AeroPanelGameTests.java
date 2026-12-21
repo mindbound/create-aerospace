@@ -2,7 +2,12 @@ package io.github.mindbound.createaerospace.gametest;
 
 import com.copycatsplus.copycats.foundation.copycat.model.assembly.MutableVec3;
 import com.simibubi.create.content.contraptions.StructureTransform;
+import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import dev.ryanhcode.sable.companion.math.BoundingBox3i;
+import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyHelper;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.simulated_team.simulated.util.SimAssemblyHelper;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
@@ -17,8 +22,13 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
@@ -26,17 +36,19 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /**
  * The aero panel's data: saving and loading, schematics and client updates carry the shape, unknown formats survive,
- * and structure transforms (schematic rotation, contraptions) move the grid with the block, checked against Create's
- * own vector maths. Rendering is checked by eye in a client.
+ * and every way of turning a block (Create, vanilla, Sable with Simulated) turns the grid with it, checked against
+ * each one's own maths. Rendering is checked by eye in a client.
  */
 @GameTestHolder(CreateAerospace.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -146,58 +158,29 @@ public final class AeroPanelGameTests {
         helper.succeed();
     }
 
-    /**
-     * Rotating or mirroring a panel the way Create does (the block state first, then the block entity, loaded with
-     * the old data, gets transform) puts every grid point where Create's own vector maths moves it.
-     */
-    @GameTest(template = "empty")
-    public static void transformsMoveTheGridWithTheBlock(GameTestHelper helper) {
-        List<StructureTransform> transforms = List.of(
-                new StructureTransform(BlockPos.ZERO, Direction.Axis.Y, Rotation.CLOCKWISE_90, Mirror.NONE),
-                new StructureTransform(BlockPos.ZERO, Direction.Axis.Y, Rotation.CLOCKWISE_180, Mirror.NONE),
-                new StructureTransform(BlockPos.ZERO, Direction.Axis.Y, Rotation.COUNTERCLOCKWISE_90, Mirror.NONE),
-                new StructureTransform(BlockPos.ZERO, null, Rotation.NONE, Mirror.FRONT_BACK),
-                new StructureTransform(BlockPos.ZERO, null, Rotation.NONE, Mirror.LEFT_RIGHT),
-                new StructureTransform(BlockPos.ZERO, Direction.Axis.X, Rotation.CLOCKWISE_90, Mirror.NONE),
-                new StructureTransform(BlockPos.ZERO, Direction.Axis.X, Rotation.COUNTERCLOCKWISE_90, Mirror.NONE),
-                new StructureTransform(BlockPos.ZERO, Direction.Axis.Z, Rotation.CLOCKWISE_90, Mirror.NONE),
-                new StructureTransform(BlockPos.ZERO, Direction.Axis.Z, Rotation.COUNTERCLOCKWISE_90, Mirror.NONE));
-        List<String> failures = new ArrayList<>();
+    /** Every panel frame: 6 facings x 4 rolls x 2 mirror flags (waterlogging aside). */
+    private static List<BlockState> frames() {
+        List<BlockState> states = new ArrayList<>();
         for (Direction facing : Direction.values()) {
-            AeroPanelBlockEntity panel = placePanel(helper, facing);
-            panel.setShape(UNIQUE);
-            CompoundTag tag = panel.saveWithFullMetadata(registries(helper));
-            for (StructureTransform transform : transforms) {
-                BlockState moved = transform.apply(panel.getBlockState());
-                AeroPanelBlockEntity result = load(helper, moved, tag);
-                transform.apply(result);
-                String failure = checkGrid(facing, moved.getValue(AeroPanelBlock.FACING), transform, result.getShape());
-                if (failure != null) {
-                    failures.add(facing + " " + describe(transform) + ": " + failure);
+            for (int roll = 0; roll < 4; roll++) {
+                for (boolean mirrored : new boolean[] {false, true}) {
+                    states.add(AerospaceRegistry.AERO_PANEL.get().defaultBlockState().setValue(AeroPanelBlock.FACING, facing)
+                            .setValue(AeroPanelBlock.ROLL, roll).setValue(AeroPanelBlock.MIRRORED, mirrored));
                 }
             }
         }
-        helper.assertTrue(failures.isEmpty(), failures.size() + " transforms misplace the grid: " + failures);
-        helper.succeed();
+        return states;
     }
 
-    private static String checkGrid(Direction oldFacing, Direction newFacing, StructureTransform transform, AeroPanelShape moved) {
+    /** Null if every grid point of {@code moved} sits where {@code map} takes the same point of {@code state}. */
+    private static String checkFrame(BlockState state, BlockState moved, UnaryOperator<Vec3> map) {
         for (int j = 0; j < AeroPanelShape.GRID; j++) {
             for (int i = 0; i < AeroPanelShape.GRID; i++) {
-                for (boolean upper : new boolean[] {true, false}) {
-                    double h = upper ? UNIQUE.upper(i, j) : UNIQUE.lower(i, j);
-                    Vec3 world = transform.applyWithoutOffset(AeroPanelFrame.position(oldFacing, i, j, h));
-                    double[] grid = AeroPanelFrame.gridCoordinates(newFacing, world);
-                    int ni = (int) Math.round(grid[0]);
-                    int nj = (int) Math.round(grid[1]);
-                    if (Math.abs(grid[0] - ni) > EPSILON || Math.abs(grid[1] - nj) > EPSILON
-                            || ni < 0 || nj < 0 || ni >= AeroPanelShape.GRID || nj >= AeroPanelShape.GRID) {
-                        return "point (" + i + ", " + j + ") lands off the grid at " + world;
-                    }
-                    double nh = upper ? moved.upper(ni, nj) : moved.lower(ni, nj);
-                    if (Math.abs(grid[2] - nh) > EPSILON) {
-                        return "point (" + i + ", " + j + ") lands on (" + ni + ", " + nj + ") at height " + grid[2]
-                                + ", where the moved shape has " + nh;
+                for (double h : new double[] {-0.5, 0.3, 1.5}) {
+                    Vec3 expected = map.apply(AeroPanelFrame.position(AeroPanelFrame.axes(state), i, j, h));
+                    Vec3 actual = AeroPanelFrame.position(AeroPanelFrame.axes(moved), i, j, h);
+                    if (actual.distanceTo(expected) > EPSILON) {
+                        return "point (" + i + ", " + j + ", " + h + ") is at " + actual + ", should be at " + expected;
                     }
                 }
             }
@@ -205,23 +188,151 @@ public final class AeroPanelGameTests {
         return null;
     }
 
+    private static String describe(BlockState state) {
+        return state.getValue(AeroPanelBlock.FACING) + "/" + state.getValue(AeroPanelBlock.ROLL)
+                + (state.getValue(AeroPanelBlock.MIRRORED) ? "/mirrored" : "");
+    }
+
     private static String describe(StructureTransform t) {
         return t.rotationAxis + " " + t.rotation + " " + t.mirror;
     }
 
-    /** The model's assembly transforms put the UP-facing frame where AeroPanelFrame says each FACING has it. */
+    /**
+     * Rotating or mirroring a panel the way Create does (schematics, contraptions) turns its block state so that every
+     * grid point lands where Create's own vector maths moves it. Then the whole path once: the block entity, loaded
+     * with the old data and transformed after the state, keeps its shape, and Copycats+ turns the material.
+     */
+    @GameTest(template = "empty")
+    public static void createTransformsTurnTheGrid(GameTestHelper helper) {
+        List<StructureTransform> transforms = List.of(
+                new StructureTransform(BlockPos.ZERO, Direction.Axis.Y, Rotation.CLOCKWISE_90, Mirror.NONE),
+                new StructureTransform(BlockPos.ZERO, Direction.Axis.Y, Rotation.CLOCKWISE_180, Mirror.NONE),
+                new StructureTransform(BlockPos.ZERO, Direction.Axis.Y, Rotation.COUNTERCLOCKWISE_90, Mirror.NONE),
+                new StructureTransform(BlockPos.ZERO, null, Rotation.NONE, Mirror.FRONT_BACK),
+                new StructureTransform(BlockPos.ZERO, null, Rotation.NONE, Mirror.LEFT_RIGHT),
+                new StructureTransform(BlockPos.ZERO, Direction.Axis.Y, Rotation.CLOCKWISE_90, Mirror.LEFT_RIGHT),
+                new StructureTransform(BlockPos.ZERO, Direction.Axis.X, Rotation.CLOCKWISE_90, Mirror.NONE),
+                new StructureTransform(BlockPos.ZERO, Direction.Axis.X, Rotation.COUNTERCLOCKWISE_90, Mirror.NONE),
+                new StructureTransform(BlockPos.ZERO, Direction.Axis.Z, Rotation.CLOCKWISE_90, Mirror.NONE),
+                new StructureTransform(BlockPos.ZERO, Direction.Axis.Z, Rotation.COUNTERCLOCKWISE_90, Mirror.NONE));
+        List<String> failures = new ArrayList<>();
+        for (BlockState state : frames()) {
+            for (StructureTransform transform : transforms) {
+                String failure = checkFrame(state, transform.apply(state), transform::applyWithoutOffset);
+                if (failure != null) {
+                    failures.add(describe(state) + " " + describe(transform) + ": " + failure);
+                }
+            }
+        }
+        helper.assertTrue(failures.isEmpty(), failures.size() + " transforms misplace the grid: " + failures);
+
+        AeroPanelBlockEntity panel = placePanel(helper, Direction.NORTH);
+        panel.setMaterial(Blocks.OAK_LOG.defaultBlockState());
+        panel.setConsumedItem(new ItemStack(Items.OAK_LOG));
+        panel.setShape(UNIQUE);
+        CompoundTag tag = panel.saveWithFullMetadata(registries(helper));
+        StructureTransform aboutX = transforms.get(6);
+        AeroPanelBlockEntity moved = load(helper, aboutX.apply(panel.getBlockState()), tag);
+        aboutX.apply(moved);
+        helper.assertTrue(moved.getShape().equals(UNIQUE), "the shape data should not change when a panel turns");
+        helper.assertTrue(moved.getMaterial().getValue(BlockStateProperties.AXIS) == Direction.Axis.Z,
+                "a log material should turn with the panel (Y about X to Z), got " + moved.getMaterial());
+        helper.succeed();
+    }
+
+    /**
+     * Vanilla structure placement (structure blocks, /place template) turns blocks with state.mirror(m).rotate(r):
+     * every Rotation and Mirror pair turns the grid's axes the way vanilla turns directions.
+     */
+    @GameTest(template = "empty")
+    public static void vanillaRotationAndMirrorTurnTheGrid(GameTestHelper helper) {
+        List<String> failures = new ArrayList<>();
+        for (BlockState state : frames()) {
+            for (Rotation rotation : Rotation.values()) {
+                for (Mirror mirror : Mirror.values()) {
+                    AeroPanelFrame.Axes before = AeroPanelFrame.axes(state);
+                    AeroPanelFrame.Axes after = AeroPanelFrame.axes(state.mirror(mirror).rotate(rotation));
+                    UnaryOperator<Direction> turn = d -> rotation.rotate(mirror.mirror(d));
+                    if (after.facing() != turn.apply(before.facing()) || after.u() != turn.apply(before.u())
+                            || after.v() != turn.apply(before.v())) {
+                        failures.add(describe(state) + " " + mirror + " " + rotation + ": " + after);
+                    }
+                }
+            }
+        }
+        helper.assertTrue(failures.isEmpty(), failures.size() + " rotations or mirrors misplace the grid: " + failures);
+        helper.succeed();
+    }
+
+    /**
+     * Taking a Sable craft apart with a turn (Simulated's physics assembler, merging glue) turns the panel with it:
+     * Sable turns the block state with Block.rotate. A stone block east of the panel ends up south of it after a
+     * clockwise turn, the panel's axes turn the same way, and its shape data is unchanged.
+     */
+    @GameTest(template = "empty")
+    public static void sableDisassemblyTurnsThePanel(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        AeroPanelBlockEntity panel = placePanel(helper, Direction.UP);
+        panel.setShape(UNIQUE);
+        AeroPanelFrame.Axes before = AeroPanelFrame.axes(panel.getBlockState());
+        helper.setBlock(PANEL.east(), Blocks.STONE);
+        BlockPos at = helper.absolutePos(PANEL);
+        BlockPos east = at.east();
+        ServerSubLevel craft = SubLevelAssemblyHelper.assembleBlocks(level, at, List.of(at, east),
+                new BoundingBox3i(at.getX(), at.getY(), at.getZ(), east.getX(), east.getY(), east.getZ()));
+        helper.assertTrue(level.getBlockState(at).isAir(), "assembly should move the panel into the craft");
+        helper.runAfterDelay(5, () -> {
+            BoundingBox3ic plot = craft.getPlot().getBoundingBox();
+            BlockPos anchor = new BlockPos(plot.minX(), plot.minY(), plot.minZ());
+            SimAssemblyHelper.disassembleSubLevel(level, craft, anchor, at, Rotation.CLOCKWISE_90, false);
+            helper.assertTrue(level.getBlockState(at.south()).is(Blocks.STONE),
+                    "the stone should end up south of the panel, found " + level.getBlockState(at.south()));
+            BlockState state = level.getBlockState(at);
+            helper.assertTrue(state.getBlock() instanceof AeroPanelBlock, "the panel should be back, found " + state);
+            AeroPanelFrame.Axes after = AeroPanelFrame.axes(state);
+            UnaryOperator<Direction> turn = Rotation.CLOCKWISE_90::rotate;
+            helper.assertTrue(after.facing() == turn.apply(before.facing()) && after.u() == turn.apply(before.u())
+                    && after.v() == turn.apply(before.v()), "the panel's axes should turn with the craft, got " + after);
+            helper.assertTrue(level.getBlockEntity(at) instanceof AeroPanelBlockEntity back && back.getShape().equals(UNIQUE),
+                    "the shape data should come back unchanged");
+        });
+        // Sable drops the emptied craft on a later tick; ending sooner leaves it to the shutdown save, which fails.
+        helper.runAfterDelay(25, helper::succeed);
+    }
+
+    /** On a floor or ceiling the chord (u) runs along the player's look, leading edge (i = 0) ahead. */
+    @GameTest(template = "empty")
+    public static void floorPanelsFollowTheLook(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        ItemStack stack = new ItemStack(AerospaceRegistry.AERO_PANEL_ITEM.get());
+        for (Direction clicked : new Direction[] {Direction.UP, Direction.DOWN}) {
+            for (Direction look : Direction.Plane.HORIZONTAL) {
+                player.setYRot(look.toYRot());
+                BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(helper.absolutePos(PANEL)), clicked,
+                        helper.absolutePos(PANEL), false);
+                BlockState state = AerospaceRegistry.AERO_PANEL.get().getStateForPlacement(
+                        new BlockPlaceContext(player, InteractionHand.MAIN_HAND, stack, hit));
+                AeroPanelFrame.Axes axes = AeroPanelFrame.axes(state);
+                helper.assertTrue(axes.facing() == clicked && axes.u() == look.getOpposite() && !state.getValue(AeroPanelBlock.MIRRORED),
+                        "placed on " + clicked + " looking " + look + ": " + axes);
+            }
+        }
+        helper.succeed();
+    }
+
+    /** The model's assembly transforms put the UP-facing frame where AeroPanelFrame says each panel frame has it. */
     @GameTest(template = "empty")
     public static void modelFrameMatchesTheTable(GameTestHelper helper) {
         List<String> failures = new ArrayList<>();
-        for (Direction facing : Direction.values()) {
+        for (BlockState state : frames()) {
             for (int i = 0; i < AeroPanelShape.GRID; i += 4) {
                 for (int j = 0; j < AeroPanelShape.GRID; j += 4) {
                     for (double h : new double[] {-0.5, 0.25, 1.5}) {
                         MutableVec3 p = new MutableVec3(i / 8.0, h, j / 8.0);
-                        AeroPanelFrame.assembly(facing).apply(p);
-                        Vec3 expected = AeroPanelFrame.position(facing, i, j, h);
+                        AeroPanelFrame.assembly(state).apply(p);
+                        Vec3 expected = AeroPanelFrame.position(AeroPanelFrame.axes(state), i, j, h);
                         if (p.toVec3().distanceTo(expected) > EPSILON) {
-                            failures.add(facing + " (" + i + ", " + j + ", " + h + "): model " + p.toVec3() + ", table " + expected);
+                            failures.add(describe(state) + " (" + i + ", " + j + ", " + h + "): model " + p.toVec3() + ", table " + expected);
                         }
                     }
                 }
@@ -255,16 +366,20 @@ public final class AeroPanelGameTests {
         });
     }
 
-    /** Sable takes the panel's mass and volume from Aerospace's physics_block_properties file, for every state. */
+    /** Sable takes the panel's mass and volume from Aerospace's physics_block_properties file, for all 96 states. */
     @GameTest(template = "empty")
     public static void sableMassComesFromTheData(GameTestHelper helper) {
         AeroPanelBlockEntity panel = placePanel(helper, Direction.UP);
         double mass = PhysicsBlockPropertyHelper.getMass(helper.getLevel(), helper.absolutePos(PANEL), panel.getBlockState());
         helper.assertTrue(Math.abs(mass - 0.125) < 1e-9, "an aero panel should weigh 0.125 to Sable, got " + mass);
-        BlockState other = panel.getBlockState().setValue(AeroPanelBlock.FACING, Direction.WEST)
-                .setValue(BlockStateProperties.WATERLOGGED, true);
-        double volume = PhysicsBlockPropertyHelper.getVolume(other);
-        helper.assertTrue(Math.abs(volume - 0.125) < 1e-9, "every panel state should have volume 0.125, got " + volume);
+        List<BlockState> states = AerospaceRegistry.AERO_PANEL.get().getStateDefinition().getPossibleStates();
+        helper.assertTrue(states.size() == 96, "a panel should have 96 states (6 facings, 4 rolls, mirrored, waterlogged)");
+        for (BlockState state : states) {
+            double stateMass = PhysicsBlockPropertyHelper.getMass(helper.getLevel(), helper.absolutePos(PANEL), state);
+            double volume = PhysicsBlockPropertyHelper.getVolume(state);
+            helper.assertTrue(Math.abs(stateMass - 0.125) < 1e-9 && Math.abs(volume - 0.125) < 1e-9,
+                    "every panel state should have mass and volume 0.125, " + state + " has " + stateMass + " and " + volume);
+        }
         helper.succeed();
     }
 

@@ -20,7 +20,9 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -32,12 +34,18 @@ import java.util.Map;
 
 /**
  * The aero panel: a copycat plate whose surface follows a 9 x 9 grid of heights kept in its block entity
- * ({@link AeroPanelShape}). FACING is the way its top surface points (the clicked face when placed). It collides
- * as a 2-pixel band across the middle of the cell, never hides a neighbour's faces and never connects textures.
+ * ({@link AeroPanelShape}). FACING is the way its top surface points (the clicked face when placed); ROLL and
+ * MIRRORED turn the grid in its plane ({@link AeroPanelFrame}), so the grid turns with the block whatever turns it.
+ * It collides as a 2-pixel band across the middle of the cell, never hides a neighbour's faces and never connects
+ * textures.
  */
 public class AeroPanelBlock extends CCWaterloggedCopycatBlock {
 
     public static final DirectionProperty FACING = BlockStateProperties.FACING;
+    /** Quarter turns of the grid about FACING (u toward v). */
+    public static final IntegerProperty ROLL = IntegerProperty.create("roll", 0, 3);
+    /** The grid's u axis reversed. */
+    public static final BooleanProperty MIRRORED = BooleanProperty.create("mirrored");
 
     private static final Map<Direction, VoxelShape> SHAPES = new EnumMap<>(Direction.class);
 
@@ -54,7 +62,7 @@ public class AeroPanelBlock extends CCWaterloggedCopycatBlock {
     @SuppressWarnings("this-escape") // the usual default-state call; nothing reads a half-built block
     public AeroPanelBlock(Properties properties) {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(FACING, Direction.UP));
+        registerDefaultState(defaultBlockState().setValue(FACING, Direction.UP).setValue(ROLL, 0).setValue(MIRRORED, false));
     }
 
     /** The properties Copycats+ Additions gives its copycats. */
@@ -65,12 +73,16 @@ public class AeroPanelBlock extends CCWaterloggedCopycatBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        super.createBlockStateDefinition(builder.add(FACING));
+        super.createBlockStateDefinition(builder.add(FACING, ROLL, MIRRORED));
     }
 
+    // On a floor or ceiling the chord (u, leading edge at i = 0) runs along the player's look, leading edge ahead.
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return super.getStateForPlacement(context).setValue(FACING, context.getClickedFace());
+        Direction facing = context.getClickedFace();
+        int roll = facing.getAxis().isVertical()
+                ? AeroPanelFrame.rollFor(facing, context.getHorizontalDirection().getOpposite()) : 0;
+        return super.getStateForPlacement(context).setValue(FACING, facing).setValue(ROLL, Math.max(roll, 0));
     }
 
     @Override
@@ -119,10 +131,11 @@ public class AeroPanelBlock extends CCWaterloggedCopycatBlock {
         return state;
     }
 
+    // Rotations and mirrors of every kind arrive here (Copycats+ routes Block.rotate and mirror to it too).
     // Not StructureTransform.apply(BlockState): that calls back into this method.
     @Override
     public BlockState transform(BlockState state, StructureTransform transform) {
-        return state.setValue(FACING, AeroPanelFrame.map(transform, state.getValue(FACING)));
+        return AeroPanelFrame.transform(state, transform);
     }
 
     @Override

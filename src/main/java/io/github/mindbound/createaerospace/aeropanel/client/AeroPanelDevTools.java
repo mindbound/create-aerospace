@@ -90,8 +90,11 @@ public final class AeroPanelDevTools {
         RandomSource random = RandomSource.create(42);
         List<String> lines = new ArrayList<>();
         lines.add(String.format(Locale.ROOT, "material %s, %d builds each after %d warm-up", material, RUNS, WARM_UP));
-        for (Direction facing : List.of(Direction.UP, Direction.NORTH)) {
-            BlockState state = AerospaceRegistry.AERO_PANEL.get().defaultBlockState().setValue(AeroPanelBlock.FACING, facing);
+        BlockState up = AerospaceRegistry.AERO_PANEL.get().defaultBlockState();
+        BlockState north = up.setValue(AeroPanelBlock.FACING, Direction.NORTH);
+        for (BlockState state : List.of(up, north, north.setValue(AeroPanelBlock.ROLL, 1).setValue(AeroPanelBlock.MIRRORED, true))) {
+            String frame = state.getValue(AeroPanelBlock.FACING) + " roll " + state.getValue(AeroPanelBlock.ROLL)
+                    + (state.getValue(AeroPanelBlock.MIRRORED) ? " mirrored" : "");
             BakedModel model = minecraft.getBlockRenderer().getBlockModel(state);
             for (Map.Entry<String, AeroPanelShape> entry : AeroPanelTestShapes.BY_NAME.entrySet()) {
                 int quads = 0;
@@ -103,8 +106,8 @@ public final class AeroPanelDevTools {
                     build(model, state, material, entry.getValue(), random);
                 }
                 double micros = (System.nanoTime() - start) / 1000.0 / RUNS;
-                lines.add(String.format(Locale.ROOT, "%s, facing %s: %d quads, %.1f us per build (%s)",
-                        entry.getKey(), facing, quads, micros, model.getClass().getSimpleName()));
+                lines.add(String.format(Locale.ROOT, "%s, %s: %d quads, %.1f us per build (%s)",
+                        entry.getKey(), frame, quads, micros, model.getClass().getSimpleName()));
             }
         }
         return lines;
