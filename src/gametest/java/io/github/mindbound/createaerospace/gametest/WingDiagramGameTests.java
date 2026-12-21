@@ -78,8 +78,20 @@ public final class WingDiagramGameTests {
         }
     }
 
-    private static WingAssembly.Geometry geometry(GameTestHelper helper, BlockPos near) {
+    /**
+     * The panels near {@code near} (relative), only those inside this test's structure: tests run side by side, and a
+     * neighbour's panels can be within the gathering reach.
+     */
+    static WingPanels.Snapshot gatherHere(GameTestHelper helper, BlockPos near) {
         WingPanels.Snapshot s = WingPanels.gather(helper.getLevel(), helper.absolutePos(near));
+        AABB bounds = helper.getBounds();
+        List<WingPanels.Panel> mine = s.panels().stream()
+                .filter(p -> bounds.contains(Vec3.atCenterOf(p.rel().offset(s.origin())))).toList();
+        return new WingPanels.Snapshot(s.origin(), s.craft(), mine, s.keptData(), s.truncated(), s.cells());
+    }
+
+    private static WingAssembly.Geometry geometry(GameTestHelper helper, BlockPos near) {
+        WingPanels.Snapshot s = gatherHere(helper, near);
         Direction wake = WingAssembly.defaultWake(s.panels());
         helper.assertTrue(wake != null, "the panels give a flight direction");
         return WingAssembly.build(s.panels(), wake);
@@ -192,7 +204,7 @@ public final class WingDiagramGameTests {
         }
         helper.assertTrue(fins == 16, "the fin's 16 strips stand upright: " + fins);
         // the tail behind the centre of mass makes the craft stabler in pitch
-        WingPanels.Snapshot all = WingPanels.gather(helper.getLevel(), helper.absolutePos(BASE));
+        WingPanels.Snapshot all = gatherHere(helper, BASE);
         List<WingPanels.Panel> wingOnly = all.panels().stream().filter(p -> p.rel().getX() == 0).toList();
         WingAssembly.Geometry bare = WingAssembly.build(wingOnly, Direction.EAST);
         Vector3D com = bare.referenceCentre();
@@ -411,7 +423,7 @@ public final class WingDiagramGameTests {
         // and two panels broadside to that flight
         place(helper, BASE.offset(0, 2, 3), frame(Direction.NORTH, 0, false));
         place(helper, BASE.offset(1, 2, 3), frame(Direction.NORTH, 0, false));
-        WingPanels.Snapshot s = WingPanels.gather(helper.getLevel(), helper.absolutePos(BASE));
+        WingPanels.Snapshot s = gatherHere(helper, BASE);
         Direction wake = WingAssembly.defaultWake(s.panels());
         helper.assertTrue(wake == Direction.SOUTH, "the chord runs the short way: " + wake);
         WingAssembly.Geometry g = WingAssembly.build(s.panels(), wake);

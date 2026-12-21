@@ -2,6 +2,7 @@ package io.github.mindbound.createaerospace.aeropanel;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -36,7 +37,7 @@ public final class AeroPanelEdits {
     public enum EdgeAxis { U, V }
 
     /** One edit. Positions are in the level's coordinates (a Sable craft's plot for panels on a craft). */
-    public sealed interface Op permits SetHeight, SetEdge, ClearPanel, ClearGroup, SetDesign {
+    public sealed interface Op permits SetHeight, SetEdge, ClearPanel, ClearGroup, SetDesign, SetDesigns {
         BlockPos pos();
     }
 
@@ -62,8 +63,17 @@ public final class AeroPanelEdits {
         }
     }
 
-    /** Sets the panel's design and clears its hand edits (dev tools and tests; the wing diagram later). */
+    /** Sets the panel's design and clears its hand edits (dev tools and tests). */
     public record SetDesign(BlockPos pos, AeroPanelLayer design) implements Op {}
+
+    /**
+     * Sets many panels' design layers at once and keeps their hand edits (the wing diagram's Apply; {@code pos} is
+     * the diagram's). It only checks, it moves nothing on its own: at every point whose design moves, the panels that
+     * held the same design there before must hold the same again (the caller works the layers out for the whole wing),
+     * the point stays within the limits on design + hand edit and reaches no further out of its cell into one that
+     * isn't free; no panel folds or narrows. All or nothing.
+     */
+    public record SetDesigns(BlockPos pos, java.util.Map<BlockPos, AeroPanelLayer> designs) implements Op {}
 
     /** What happened to one panel: its block state and its data before and after the batch. */
     public record Change(BlockPos pos, BlockState state, AeroPanelData before, AeroPanelData after) {}
@@ -189,6 +199,7 @@ public final class AeroPanelEdits {
                 case ClearPanel c -> clearPanel(c.pos());
                 case ClearGroup g -> clearGroup(g.pos(), g.limit());
                 case SetDesign d -> setDesign(d);
+                case SetDesigns d -> setDesigns(d);
             };
         }
 
@@ -522,6 +533,63 @@ public final class AeroPanelEdits {
             data(op.pos());
             working.put(op.pos().immutable(), new AeroPanelData(op.design(), AeroPanelLayer.ZERO));
             spreadEdges(op.pos().immutable());
+            return null;
+        }
+
+        // Only points whose design moves are checked: a seam is refused only where the holders agreed before and
+        // wouldn't now (one already split, say by a printed schematic, stays as it is), and a point's other holders
+        // are looked at only when it moves.
+        String setDesigns(SetDesigns op) {
+            for (Map.Entry<BlockPos, AeroPanelLayer> e : op.designs().entrySet()) {
+                working.put(e.getKey().immutable(), data(e.getKey()).withDesign(e.getValue()));
+            }
+            for (BlockPos pos : op.designs().keySet()) {
+                BlockState state = state(pos);
+                AeroPanelFrame.Axes axes = AeroPanelFrame.axes(state);
+                AeroPanelData data = working.get(pos.immutable()), dataWas = before.get(pos.immutable());
+                AeroPanelShape was = dataWas.shape(), now = data.shape();
+                for (int j = 0; j < AeroPanelShape.GRID; j++) {
+                    for (int i = 0; i < AeroPanelShape.GRID; i++) {
+                        if (!AeroPanelSharing.isOnEdge(i, j)) {
+                            continue;
+                        }
+                        Vec3i mine = AeroPanelSharing.read(data, axes, i, j).designEdge();
+                        Vec3i mineWas = AeroPanelSharing.read(dataWas, axes, i, j).designEdge();
+                        if (mine.equals(mineWas)) {
+                            continue;
+                        }
+                        List<AeroPanelSharing.Holder> holders = holdersOf(pos, i, j);
+                        for (AeroPanelSharing.Holder h : holders) {
+                            Vec3i theirs = AeroPanelSharing.read(working.get(h.pos()), h.axes(), h.i(), h.j()).designEdge();
+                            Vec3i theirsWas = AeroPanelSharing.read(before.get(h.pos()), h.axes(), h.i(), h.j()).designEdge();
+                            if (theirsWas.equals(mineWas) && !theirs.equals(mine)) {
+                                throw new Refused("the design would open a seam at " + pos.toShortString());
+                            }
+                        }
+                        for (boolean alongU : new boolean[] {true, false}) {
+                            boolean onEdge = alongU ? AeroPanelLayer.edgeUIndex(i, j) >= 0 : AeroPanelLayer.edgeVIndex(i, j) >= 0;
+                            if (!onEdge) {
+                                continue;
+                            }
+                            int design = alongU ? data.design().edgeURaw(i, j) : data.design().edgeVRaw(i, j);
+                            int offset = alongU ? data.offset().edgeURaw(i, j) : data.offset().edgeVRaw(i, j);
+                            if (Math.abs((long) design + offset) > AeroPanelShape.MAX_EDGE_RAW) {
+                                throw new Refused("the design would move an edge of " + pos.toShortString() + " too far");
+                            }
+                            boolean atStart = alongU ? i == 0 : j == 0;
+                            long shown = alongU ? now.edgeURaw(i, j) : now.edgeVRaw(i, j);
+                            long shownWas = alongU ? was.edgeURaw(i, j) : was.edgeVRaw(i, j);
+                            long out = atStart ? -shown : shown, outWas = atStart ? -shownWas : shownWas;
+                            if (out > 0 && out > outWas) {
+                                Direction dir = alongU ? (atStart ? axes.u().getOpposite() : axes.u()) : (atStart ? axes.v().getOpposite() : axes.v());
+                                if (out > AeroPanelShape.MAX_OUTWARD_RAW || !isFree(pos.relative(dir), holders)) {
+                                    throw new Refused("the design would push " + pos.toShortString() + " into a taken cell");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             return null;
         }
 

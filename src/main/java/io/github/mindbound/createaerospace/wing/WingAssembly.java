@@ -154,8 +154,19 @@ public final class WingAssembly {
 
     // ---- geometry --------------------------------------------------------------------------------------------------
 
-    /** The craft's geometry for the flight direction {@code wake} (horizontal). */
-    public static Geometry build(List<WingPanels.Panel> panels, Direction wake) {
+    /**
+     * Which wing each panel belongs to and which wing is the main one, without the aerodynamics (cheap: the server
+     * works it out to apply a design).
+     *
+     * @param wing      each panel's wing number, or -1 for a panel left out (broadside to the flight)
+     * @param reference the main wing: the horizontal wing with the most panels; on a tie the higher one, then the one
+     *                  further forward (never the order the panels were found in, which depends on where the diagram
+     *                  hangs, nor their shapes, which a design changes); -1 with no horizontal wing
+     */
+    public record Layout(Direction wake, int[] wing, int broadside, int reference, List<Cluster> clusters) {}
+
+    /** The layout for the flight direction {@code wake} (horizontal). */
+    public static Layout layout(List<WingPanels.Panel> panels, Direction wake) {
         if (!wake.getAxis().isHorizontal()) {
             throw new IllegalArgumentException("the flight direction must be horizontal: " + wake);
         }
@@ -214,6 +225,32 @@ public final class WingAssembly {
             }
         }
 
+        Map<Integer, double[]> footprint = new HashMap<>(); // {panels, sum of heights, sum of fronts}
+        for (Cluster c : clusters) {
+            if (c.axis == Direction.Axis.Y) {
+                for (int i : c.panels) {
+                    double[] f = footprint.computeIfAbsent(wing[i], k -> new double[3]);
+                    f[0]++;
+                    f[1] += panels.get(i).rel().getY();
+                    f[2] += front(panels.get(i).rel(), wake);
+                }
+            }
+        }
+        int reference = footprint.entrySet().stream()
+                .max(Comparator.<Map.Entry<Integer, double[]>>comparingDouble(e -> e.getValue()[0])
+                        .thenComparingDouble(e -> e.getValue()[1] / e.getValue()[0])
+                        .thenComparingDouble(e -> -e.getValue()[2] / e.getValue()[0]))
+                .map(Map.Entry::getKey).orElse(-1);
+        return new Layout(wake, wing, broadside, reference, List.copyOf(clusters));
+    }
+
+    /** The craft's geometry for the flight direction {@code wake} (horizontal). */
+    public static Geometry build(List<WingPanels.Panel> panels, Direction wake) {
+        Layout layout = layout(panels, wake);
+        int[] wing = layout.wing();
+        int broadside = layout.broadside();
+        List<Cluster> clusters = layout.clusters();
+
         // the places each wing's panels hold, in every layer, so a gap one layer covers isn't bridged in another
         Map<Integer, java.util.Set<Long>> held = new HashMap<>();
         for (Cluster c : clusters) {
@@ -249,29 +286,14 @@ public final class WingAssembly {
 
         normalForces(strips, clusters, wing, wake);
 
-        // the main wing: the horizontal wing number with the most area seen from above; on a tie the higher one, then
-        // the one further forward (never the order the panels were found in, which depends on where the diagram hangs)
-        Map<Integer, double[]> area = new HashMap<>(); // {area, area-weighted height, area-weighted forward}
-        for (Cluster c : clusters) {
-            if (c.axis == Direction.Axis.Y) {
-                area.putIfAbsent(wing[c.panels.get(0)], new double[3]);
-            }
-        }
+        int reference = layout.reference();
+        double referenceArea = 0;
         for (Strip s : strips) {
-            double[] a = area.get(s.wing());
-            if (a != null) {
-                double projected = s.area() * Math.abs(s.normal().dotProduct(UP));
-                a[0] += projected;
-                a[1] += projected * s.quarterChord().dotProduct(UP);
-                a[2] -= projected * s.quarterChord().dotProduct(w);
+            if (s.wing() == reference) {
+                referenceArea += s.area() * Math.abs(s.normal().dotProduct(UP));
             }
         }
-        int reference = area.entrySet().stream().filter(e -> e.getValue()[0] > 1e-9)
-                .max(Comparator.<Map.Entry<Integer, double[]>>comparingDouble(e -> Math.round(e.getValue()[0] * 1e6) / 1e6) // equal to 1e-6 m2
-                        .thenComparingDouble(e -> e.getValue()[1] / e.getValue()[0])
-                        .thenComparingDouble(e -> e.getValue()[2] / e.getValue()[0]))
-                .map(Map.Entry::getKey).orElse(-1);
-        if (reference < 0) {
+        if (reference < 0 || referenceArea <= 1e-9) {
             return new Geometry(Status.NO_WING, wake, wing, broadside, -1, strips.size(), null, null, null,
                     Double.NaN, Double.NaN, Double.NaN, null, List.of());
         }
@@ -419,7 +441,8 @@ public final class WingAssembly {
 
     // ---- helpers ---------------------------------------------------------------------------------------------------
 
-    private static final class Cluster {
+    /** One layer's panels that make one surface (pieces side by side across the span). */
+    static final class Cluster {
         final Direction.Axis axis;
         final int coordinate;
         final List<Integer> panels = new ArrayList<>();
@@ -540,6 +563,19 @@ public final class WingAssembly {
 
     private static int chord(BlockPos p, Direction wake) {
         return p.get(wake.getAxis()) * wake.getAxisDirection().getStep();
+    }
+
+    /**
+     * Where the cell's leading side lies along the flight, in blocks counted downstream (the cell covers front to
+     * front + 1): its coordinate along the wake axis for a wake toward positive, the far side for one toward negative.
+     */
+    public static int front(BlockPos p, Direction wake) {
+        return wake.getAxisDirection() == Direction.AxisDirection.POSITIVE ? p.get(wake.getAxis()) : -p.get(wake.getAxis()) - 1;
+    }
+
+    /** The positive direction of the span axis of a layer facing along {@code facing}, for flight along {@code wake}. */
+    public static Direction spanDirection(Direction.Axis facing, Direction wake) {
+        return Direction.fromAxisAndDirection(spanAxis(facing, wake.getAxis()), Direction.AxisDirection.POSITIVE);
     }
 
     private static Direction.Axis spanAxis(Direction.Axis facing, Direction.Axis chord) {

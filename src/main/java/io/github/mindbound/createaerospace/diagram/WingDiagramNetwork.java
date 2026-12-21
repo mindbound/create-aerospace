@@ -5,19 +5,34 @@ import dev.ryanhcode.sable.api.physics.mass.MassData;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelEdits;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelHistory;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelLayer;
+import io.github.mindbound.createaerospace.wing.WingAssembly;
+import io.github.mindbound.createaerospace.wing.WingDesign;
+import io.github.mindbound.createaerospace.wing.WingDesignSampler;
+import io.github.mindbound.createaerospace.wing.WingPanels;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
 import io.netty.buffer.ByteBuf;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3dc;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,7 +49,12 @@ public final class WingDiagramNetwork {
 
     private WingDiagramNetwork() {}
 
-    private static final String VERSION = "1";
+    private static final String VERSION = "2";
+    /**
+     * At most one Apply per player in this many ticks (it lays the design out before it knows the work); the work
+     * itself, and undo, are charged to the shaping bucket ({@link AeroPanelNetwork#chargeWork}).
+     */
+    static final int APPLY_TICKS = 10;
     /** Reach beyond the player's own, as for panel edits. */
     public static final double REACH_SLOP = 4.0;
     /** At most one craft request per player in this many ticks. */
@@ -89,6 +109,47 @@ public final class WingDiagramNetwork {
         }
     }
 
+    /**
+     * The sheet's design (a {@link WingDesign} compound), to keep, and with {@code apply} to lay onto the wing's
+     * panels; {@code turns} is the craft's flight turns the screen previewed with.
+     */
+    public record Design(int entity, CompoundTag design, boolean apply, int turns) implements CustomPacketPayload {
+        public static final Type<Design> TYPE = new Type<>(CreateAerospace.id("diagram_design"));
+        public static final StreamCodec<ByteBuf, Design> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Design::entity, ByteBufCodecs.COMPOUND_TAG, Design::design,
+                ByteBufCodecs.BOOL, Design::apply, ByteBufCodecs.VAR_INT, Design::turns, Design::new);
+
+        @Override
+        public Type<Design> type() {
+            return TYPE;
+        }
+    }
+
+    /** Undo ({@code redo} false) or redo the player's last panel change, from the diagram. */
+    public record Undo(int entity, boolean redo) implements CustomPacketPayload {
+        public static final Type<Undo> TYPE = new Type<>(CreateAerospace.id("diagram_undo"));
+        public static final StreamCodec<ByteBuf, Undo> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Undo::entity, ByteBufCodecs.BOOL, Undo::redo, Undo::new);
+
+        @Override
+        public Type<Undo> type() {
+            return TYPE;
+        }
+    }
+
+    /** What an Apply or an undo did, for the screen of diagram {@code entity}. */
+    public record Outcome(int entity, boolean done, String message) implements CustomPacketPayload {
+        public static final Type<Outcome> TYPE = new Type<>(CreateAerospace.id("diagram_outcome"));
+        public static final StreamCodec<ByteBuf, Outcome> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Outcome::entity, ByteBufCodecs.BOOL, Outcome::done,
+                ByteBufCodecs.stringUtf8(256), Outcome::message, Outcome::new);
+
+        @Override
+        public Type<Outcome> type() {
+            return TYPE;
+        }
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         event.registrar(VERSION)
                 .playToServer(CraftRequest.TYPE, CraftRequest.STREAM_CODEC, (payload, context) -> {
@@ -98,11 +159,122 @@ public final class WingDiagramNetwork {
                     }
                 })
                 .playToServer(Settings.TYPE, Settings.STREAM_CODEC, (payload, context) -> handleSettings((ServerPlayer) context.player(), payload))
+                .playToServer(Design.TYPE, Design.STREAM_CODEC, (payload, context) -> reply(context, handleDesign((ServerPlayer) context.player(), payload)))
+                .playToServer(Undo.TYPE, Undo.STREAM_CODEC, (payload, context) -> reply(context, handleUndo((ServerPlayer) context.player(), payload)))
+                .playToClient(Outcome.TYPE, Outcome.STREAM_CODEC, (payload, context) -> WingDiagramClient.onOutcome(payload))
                 // a lambda, so a dedicated server never loads the client class
                 .playToClient(CraftInfo.TYPE, CraftInfo.STREAM_CODEC, (payload, context) -> WingDiagramClient.onCraftInfo(payload));
     }
 
-    private static final Map<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<>(), LAST_APPLY = new ConcurrentHashMap<>();
+
+    private static void reply(IPayloadContext context, @Nullable Outcome outcome) {
+        if (outcome != null) {
+            PacketDistributor.sendToPlayer((ServerPlayer) context.player(), outcome);
+        }
+    }
+
+    // True (and the time noted) if the player's last such request is at least `ticks` old.
+    private static boolean take(Map<UUID, Long> last, ServerPlayer player, int ticks) {
+        long now = player.serverLevel().getGameTime();
+        Long was = last.get(player.getUUID());
+        if (was != null && now - was < ticks && now >= was) {
+            return false;
+        }
+        last.put(player.getUUID(), now);
+        return true;
+    }
+
+    /**
+     * Keeps a sheet's design and, asked to, lays it onto the wing (also called by tests). The design is kept even when
+     * the Apply is then refused, so the screen never loses it. The reply says what an Apply did; null for a save.
+     */
+    public static @Nullable Outcome handleDesign(ServerPlayer player, Design payload) {
+        String refusal = mayChange(player, payload.entity());
+        WingDesign design = refusal == null ? WingDesign.read(payload.design()) : null;
+        if (refusal == null && design == null) {
+            refusal = "that isn't a wing design";
+        }
+        if (refusal != null) {
+            return payload.apply() ? new Outcome(payload.entity(), false, refusal) : null;
+        }
+        WingDiagramEntity diagram = diagramInReach(player, payload.entity());
+        diagram.setDesign(design);
+        if (!payload.apply()) {
+            return null;
+        }
+        if (!take(LAST_APPLY, player, APPLY_TICKS)) {
+            return new Outcome(payload.entity(), false, "too soon after the last one");
+        }
+        ServerLevel level = player.serverLevel();
+        int turns = WingDiagramEntity.craftTurns(level, diagram.getPos());
+        if (turns != payload.turns()) {
+            return new Outcome(payload.entity(), false, "the flight direction changed meanwhile");
+        }
+        BlockPos support = diagram.getPos().relative(diagram.getDirection().getOpposite());
+        WingPanels.Snapshot snapshot = WingPanels.gather(level, support);
+        Direction base = WingAssembly.defaultWake(snapshot.panels());
+        if (base == null) {
+            return new Outcome(payload.entity(), false, "there is no wing here");
+        }
+        WingAssembly.Layout layout = WingAssembly.layout(snapshot.panels(), WingAssembly.turned(base, turns));
+        WingDesignSampler.Result result = WingDesignSampler.sample(snapshot, layout, design);
+        if (result.refusal() != null) {
+            return new Outcome(payload.entity(), false, result.refusal());
+        }
+        if (result.designs().isEmpty()) {
+            return new Outcome(payload.entity(), true, "the wing already has this design");
+        }
+        if (!AeroPanelNetwork.chargeWork(player, result.designs().size())) {
+            return new Outcome(payload.entity(), false, "too soon after the last one");
+        }
+        Map<BlockPos, AeroPanelLayer> designs = new LinkedHashMap<>();
+        result.designs().forEach((p, layer) -> designs.put(snapshot.panels().get(p).rel().offset(snapshot.origin()), layer));
+        AeroPanelEdits.Result edits = AeroPanelEdits.apply(level, List.of(new AeroPanelEdits.SetDesigns(diagram.getPos(), designs)),
+                pos -> level.mayInteract(player, pos));
+        if (!edits.refused().isEmpty()) {
+            return new Outcome(payload.entity(), false, edits.refused().getFirst());
+        }
+        AeroPanelHistory.of(player.getUUID()).record(level.dimension(), AeroPanelHistory.NO_STROKE, edits.changes());
+        int held = result.count(WingDesignSampler.Mark.HELD) + result.count(WingDesignSampler.Mark.PINNED);
+        return new Outcome(payload.entity(), true, "applied to " + edits.changes().size() + " panels"
+                + (held > 0 ? ", " + held + " held short" : ""));
+    }
+
+    /** Undoes or redoes the player's last panel change from the diagram (also called by tests). */
+    public static Outcome handleUndo(ServerPlayer player, Undo payload) {
+        String refusal = mayChange(player, payload.entity());
+        if (refusal != null) {
+            return new Outcome(payload.entity(), false, refusal);
+        }
+        AeroPanelHistory history = AeroPanelHistory.of(player.getUUID());
+        if (!AeroPanelNetwork.chargeWork(player, history.nextSize(payload.redo()))) {
+            return new Outcome(payload.entity(), false, "too soon after the last one");
+        }
+        ServerLevel level = player.serverLevel();
+        AeroPanelHistory.Outcome outcome = payload.redo()
+                ? history.redo(player.server, level.dimension(), pos -> level.mayInteract(player, pos))
+                : history.undo(player.server, level.dimension(), pos -> level.mayInteract(player, pos));
+        return new Outcome(payload.entity(), outcome.hadStep(), outcome.describe(payload.redo()));
+    }
+
+    // Null if the player may change things through this diagram, otherwise why not.
+    private static @Nullable String mayChange(ServerPlayer player, int entity) {
+        if (player.isSpectator() || !player.mayBuild()) {
+            return "the player can't build";
+        }
+        WingDiagramEntity diagram = diagramInReach(player, entity);
+        if (diagram == null) {
+            return "no wing diagram in reach";
+        }
+        if (!player.serverLevel().mayInteract(player, diagram.getPos())) {
+            return "the player may not change things here";
+        }
+        if (diagram.hasKeptData()) {
+            return "the diagram was made by a newer Aerospace";
+        }
+        return null;
+    }
 
     /** The reply to a craft request, or null if it is refused (also called by tests). */
     public static CraftInfo handleCraftRequest(ServerPlayer player, CraftRequest payload) {
@@ -128,22 +300,14 @@ public final class WingDiagramNetwork {
 
     /** Null if the settings were applied, otherwise why not (also called by tests). */
     public static String handleSettings(ServerPlayer player, Settings payload) {
-        if (player.isSpectator() || !player.mayBuild()) {
-            return "the player can't build";
+        String refusal = mayChange(player, payload.entity());
+        if (refusal != null) {
+            return refusal;
         }
         if (payload.turns() < 0 || payload.turns() > 3) {
             return "turns out of range";
         }
         WingDiagramEntity diagram = diagramInReach(player, payload.entity());
-        if (diagram == null) {
-            return "no wing diagram in reach";
-        }
-        if (!player.serverLevel().mayInteract(player, diagram.getPos())) {
-            return "the player may not change things here";
-        }
-        if (diagram.hasKeptData()) {
-            return "the diagram was made by a newer Aerospace";
-        }
         // one flight direction per craft: every diagram on it takes it (a newer Aerospace's diagram too: its turns are
         // written back as they are now), or none if the player may not change one of them
         List<WingDiagramEntity> peers = diagram.peers();
@@ -170,5 +334,6 @@ public final class WingDiagramNetwork {
 
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         LAST_REQUEST.remove(event.getEntity().getUUID());
+        LAST_APPLY.remove(event.getEntity().getUUID());
     }
 }

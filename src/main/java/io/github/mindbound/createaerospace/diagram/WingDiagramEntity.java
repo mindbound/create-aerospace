@@ -7,6 +7,7 @@ import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
+import io.github.mindbound.createaerospace.wing.WingDesign;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -48,10 +49,12 @@ import java.util.List;
  */
 public final class WingDiagramEntity extends HangingEntity implements SpecialEntityItemRequirement {
 
-    /** The saved format's version; data from a newer one is kept and written back unchanged. */
-    public static final int VERSION = 1;
+    /** The saved format's version (2: a design); data from a newer one is kept and written back unchanged. */
+    public static final int VERSION = 2;
 
     private static final EntityDataAccessor<Byte> TURNS = SynchedEntityData.defineId(WingDiagramEntity.class, EntityDataSerializers.BYTE);
+    /** The design, as its saved compound (empty: none), so every viewer has it. */
+    private static final EntityDataAccessor<CompoundTag> DESIGN = SynchedEntityData.defineId(WingDiagramEntity.class, EntityDataSerializers.COMPOUND_TAG);
 
     /** Floor and ceiling sheets: the way the sheet's top points. Wall sheets: UP. */
     private Direction orientation = Direction.UP;
@@ -74,6 +77,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(TURNS, (byte) 0);
+        builder.define(DESIGN, new CompoundTag());
     }
 
     // ---- facing --------------------------------------------------------------------------------------------------
@@ -157,6 +161,15 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
         entityData.set(TURNS, (byte) Math.floorMod(turns, 4));
     }
 
+    /** The wing design this sheet holds, or null. */
+    public @Nullable WingDesign design() {
+        return WingDesign.read(entityData.get(DESIGN));
+    }
+
+    public void setDesign(@Nullable WingDesign design) {
+        entityData.set(DESIGN, design == null ? new CompoundTag() : design.write());
+    }
+
     /** True if this diagram holds data from a newer Aerospace (it is then read only); known on both sides. */
     public boolean hasKeptData() {
         return kept != null || readOnly;
@@ -202,6 +215,12 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
         diagram.putByte("Facing", (byte) direction.get3DDataValue());
         diagram.putByte("Orientation", (byte) orientation.get3DDataValue());
         diagram.putByte("Turns", (byte) turns());
+        if (kept == null) {
+            WingDesign design = design();
+            if (design != null) {
+                diagram.put("Design", design.write());
+            }
+        }
         tag.put("Diagram", diagram);
     }
 
@@ -214,6 +233,8 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
         Direction facing = diagram.contains("Facing") ? Direction.from3DDataValue(diagram.getByte("Facing")) : Direction.SOUTH;
         Direction orient = diagram.contains("Orientation") ? Direction.from3DDataValue(diagram.getByte("Orientation")) : Direction.NORTH;
         setTurns(diagram.getByte("Turns"));
+        // version 1 had no design; a design that doesn't read (or a newer one's) is left out
+        setDesign(kept == null ? WingDesign.read(diagram.getCompound("Design")) : null);
         setFacing(facing, orient);
     }
 

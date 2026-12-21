@@ -54,7 +54,7 @@ public final class AeroPanelKeys {
     }
 
     /** Whether a key is held now (works for modifier keys such as Left Alt, which never register a click). */
-    static boolean held(KeyMapping key) {
+    public static boolean held(KeyMapping key) {
         InputConstants.Key bound = key.getKey();
         long window = Minecraft.getInstance().getWindow().getWindow();
         return bound.getType() == InputConstants.Type.KEYSYM && bound.getValue() != InputConstants.UNKNOWN.getValue()

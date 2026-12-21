@@ -200,6 +200,14 @@ public final class AeroPanelNetwork {
         return new Handled(false, null, outcome.restored(), outcome.skipped(), null);
     }
 
+    /**
+     * Charges work on panels done for the player by other means (the wing diagram's Apply, undo and redo) to the
+     * shaping bucket, a quarter token a panel as undo costs; false, charging nothing, if the bucket is empty.
+     */
+    public static boolean chargeWork(ServerPlayer player, int panels) {
+        return Limiter.takeOverdrawing(player, Math.max(COST_HISTORY, panels / 4));
+    }
+
     /** Null if the player may shape panels now, otherwise why not. */
     static String mayEdit(ServerPlayer player) {
         if (player.isSpectator() || !player.mayBuild()) {

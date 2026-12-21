@@ -4,7 +4,14 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-21 (14:00): wings step 6, the wing design diagram, part 1 (Arets: "we can start on the wing
+Last updated: 2026-12-21 (17:15): wings step 6 part 2, the Planform tab and Apply (Arets: "we can proceed with
+part 2"): a design on the sheet, laid onto the main wing's panels point by point (`wing/WingDesign`,
+`WingDesignSampler`, `AeroPanelEdits.SetDesigns`), the Planform tab, payloads; built and tested in
+`claude-tmp\claude\aerospace-build-4` (80 game tests, 73 mutation checks, two review rounds, dev client with and
+without Sodium; a fresh copy of this clone builds and passes too); copied into this clone uncommitted on top of
+93d83d3; commit draft `claude-tmp\claude\aerospace-diagram\COMMIT_MSG-part2.txt`. Before that, 14:35: part 1
+committed by the user as 93d83d3 (pushed); Arets checked it in game: the diagram follows panel shape changes
+(rounded tips showed up in its top view). Before that, 14:00: wings step 6, the wing design diagram, part 1 (Arets: "we can start on the wing
 design diagram"; Arets chose it before the Sable hookup, step 5): the item, the hanging sheet and a screen with the
 craft's surfaces from above and the main wing's figures, in `wing/` and `diagram/`; Arets's call: spanwise gaps of
 up to 3 blocks inside a wing are bridged with carry-through strips. Built and tested in
@@ -121,7 +128,12 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   the ground and on a craft, the screen, a tooltip, the flight turned, a ceiling sheet); copy it into the scratch
   `diagram/client/`, register it in the scratch `WingDiagramClient.init` and run `gradlew runClient -PdiagramTag=<tag>`
   (the scratch `build.gradle` sets `create_aerospace.diagramTag` and 1600 x 900). Pixel art: `art\make_textures.py`
-  (exact bitmaps).
+  (exact bitmaps). Part 2 in the same folder: `PLAN-part2.md` (its revisions win), `critique-2.md`,
+  `review-part2.md` and `review-part2-round2.md` (each finding with a second reader's verdict), `mutate2.py` (part 1's
+  and part 2's 73 breaks; run `python mutate2.py [ids]` without `-I`, it imports `mutate.py`; it writes files as
+  bytes, `mutate.py` alone turns LF files to CRLF), `ScratchPlanform.java` (the Planform tab unattended: the tab, a
+  preset, a handle drag, Apply, Undo, Apply again, the Wing tab, the world, the same on a craft; tags starting with
+  `p` select it, others `ScratchDiagram`), `screenshots-part2\`, `COMMIT_MSG-part2.txt`.
 - `/aerospace_client panel remesh [runs]` times a re-mesh of the looked-at block's chunk section the vanilla way
   (also how Sable builds its crafts' sections under Sodium).
 - Render checks without anyone at the PC: `claude-tmp\claude\aerospace-spike\ScratchScene.java` (scratch copy
@@ -177,15 +189,21 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `AeroPanelShape` as a `WingPatch` (axes passed as vectors).
 - `src/main/java/.../wing/`: a craft's wings for the core (game side, shared with step 5's hookup). `WingPanels`
   (gathers a craft's panels, or on the ground those within 16 blocks across and 8 up and down, into an immutable
-  snapshot near the origin), `WingAssembly` (default flight direction and turns, layers, pieces, side-by-side
-  clusters, wing numbers across dihedral steps, carry-through bridges, strips, the lifting system, the main wing,
-  figures and the polar table; `fly` for mass, centre of mass and air), `WingSolver` (one daemon thread, newest job
-  per slot wins).
+  snapshot near the origin, with the cells round the panels and, as FOREIGN, horizontal panels left out: newer data,
+  or up to 16 blocks beyond the ground box), `WingAssembly` (default flight direction and turns, `layout`: layers,
+  pieces, side-by-side clusters, wing numbers across dihedral steps, the main wing; carry-through bridges, strips, the
+  lifting system, figures and the polar table; `fly` for mass, centre of mass and air), `WingSolver` (one daemon
+  thread, newest job per slot wins), `WingDesign` (part 2: stations y, LE, TE; presets, split, merge; NBT),
+  `WingDesignSampler` (part 2: a design laid onto the main wing's panels: new design layers, marks, the anchor, the
+  cells to fill, refusals; `asBuilt`; `point`/`coords` map design and snapshot coordinates).
 - `src/main/java/.../diagram/`: the wing design diagram. `WingDiagramItem` (hangs the sheet), `WingDiagramEntity`
-  (a `HangingEntity` on any of six faces; the craft's flight turns as synced data; saved `Diagram` compound, version
-  1; newer data kept; rotate and mirror; Create schematic item requirement), `WingDiagramNetwork` (craft mass and
-  centre-of-mass request and reply, flight settings; checks). `client/`: `WingDiagramScreen` (top view and figures,
-  worked out on the client), `WingDiagramRenderer` (the sheet), `WingDiagramClient` (renderer, opening, replies).
+  (a `HangingEntity` on any of six faces; the craft's flight turns and the design as synced data; saved `Diagram`
+  compound, version 2 with `Design`; newer data kept; rotate and mirror; Create schematic item requirement),
+  `WingDiagramNetwork` (version 2: craft mass and centre-of-mass request and reply, flight settings, the design
+  (save or Apply), undo and redo, the outcome reply; `mayChange` the shared checks). `client/`: `WingDiagramScreen`
+  (tabs Wing and Planform: top view, figures, the design's outline and handles, presets, segments, Apply, Undo, the
+  preview on a second solver slot), `WingDiagramRenderer` (the sheet), `WingDiagramClient` (renderer, opening,
+  replies). `aeropanel/AeroPanelEdits.SetDesigns`: many panels' design layers at once, checked, all or nothing.
 - Resources: the diagram's item and entity textures (ours, `textures/item`, `textures/entity`), item model, lang, and
   `data/sable/tags/entity_type/retain_in_sub_level.json` (else Sable throws the sheet out of a craft's plot).
 - `src/gametest/`: game tests (`SetupGameTests`: the hard dependencies load and resolve; `OrekitGameTests`:
@@ -194,7 +212,10 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   limits, shared points in every frame, random edits, placement, undo, the hand-shaped wing through saving,
   schematics and a craft; `AeroPanelNetworkGameTests`: the payload checks; `AeroPanelGizmoGameTests`: the drag maths;
   `WingDiagramGameTests`: wing finding and figures against the core, the flight direction under every turn and
-  mirror, the sheet, its payloads and a ride on a craft).
+  mirror, the sheet, its payloads and a ride on a craft; `WingDesignGameTests`: designs, as built, the sampler in
+  every frame and shape, SetDesigns, Apply and undo through the payloads on the ground and on a craft, sheet
+  formats). Tests that gather from the level use their own structure's panels (`gatherHere`) or build their wing
+  high above the field (y 30, 50, 70: apart from each other's reach).
 
 ## Status
 
@@ -259,7 +280,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   thread or debounce).
 
 - 2026-12-21, wings step 6 part 1 (the wing design diagram: item, sheet, screen with a top view and the figures),
-  uncommitted in this clone on top of 0994278: 64 game tests and the unit tests pass, `gradlew build` clean with
+  committed by the user as 93d83d3; Arets's in-game check: the figures and the top view follow shape edits: 64 game tests and the unit tests pass, `gradlew build` clean with
   -Xlint:all; each of 34 deliberate breaks fails a test. A plan critique (3 readers) and two code reviews (6
   readers, each finding verified) found 37 real defects before it was handed over, all fixed (one left as is: the
   stall marker can sit on a carry-through strip, at the root, where the figures put it). Dev client with and without
@@ -269,8 +290,50 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   0.98 bridged (0.51 open), stall 7.3 m/s, best glide 4.5:1 with Sable's universal drag (6.2:1 without), static
   margin -86 % MAC (its stone tail end puts the centre of mass far aft). Next parts: Apply and the Planform tab,
   then Chord and the NACA library, then Span.
+- 2026-12-21, wings step 6 part 2 (the Planform tab and Apply), uncommitted in this clone on top of 93d83d3: 80 game
+  tests and the unit tests pass, `gradlew build` clean with -Xlint:all (only an older test's deprecation warning);
+  each of 73 deliberate breaks (part 1's and part 2's) fails a test; a fresh copy of the clone builds and passes. A
+  plan critique (3 readers) and two code reviews (7 readers, each finding checked by a second) found 40 real problems,
+  all fixed. Dev client with and without Sodium: the Planform tab on the glider, a preset, a handle drag, Apply,
+  Undo, Apply again, the Wing tab with the design dashed, on the ground and on a craft
+  (`claude-tmp\claude\aerospace-diagram\screenshots-part2\`). Not checked yet: Arets in game. Next parts: Chord and
+  the NACA library, then Span.
 
 ## Wing design diagram (step 6): what was learned (2026-12-21)
+
+Part 2 (the Planform tab and Apply):
+
+- A design can't be laid onto panels one panel at a time: a stepped taper or a staircase (the usual way to build a
+  taper) gives the same point different roles in its holders. The sampler works per world point: a point moves only
+  when every holder agrees on its role (leading or trailing edge, an edge between, a tip), else it stays (a step);
+  its limits are the intersection of every holder's on design + hand edit, as `AeroPanelEdits.holderRange` judges
+  them; a panel that would still fold, narrow or reach into a taken cell (diagonals too) is held whole and its
+  neighbours rechecked until nothing changes.
+- Roles go across every layer at a span: the first edge leads and the last trails, so edges facing a hole, or a
+  wing's trailing edge over a flap a layer below, keep their place (the first review found holes closed up, the
+  second flaps dragged forward).
+- A point within one raw step of where it is stays there, or a design read from the panels and laid again would
+  nudge them by rounding.
+- The anchor (centreline, x = 0) comes from the panels, so a snapshot that cuts the main wing puts the design off
+  centre: the box on the ground cuts a wing at a fuselage gap, at a dihedral step or past 16 blocks. The gather
+  therefore looks 16 blocks further for horizontal panels (a layer up or down too), and the sampler refuses when one
+  could belong to the main wing (its layers and the next, its chord band, anywhere along the span). Another craft
+  parked in line within that reach counts too, as it already did within the box.
+- "As built" read only at the root and tips misread every tapered or swept wing (min and max over the whole tip
+  column); read line by line it is exact for edges straight across each block, two stations 1/64 apart make a
+  step, a gap at the centre is flat. A design held short inside a block bends the edges there, and as built
+  straightens them, so a sheet without a design starts from as built with Apply off until the player changes it.
+- Saves: a debounce lost the last edit when the screen closed; the screen sends a change at once, then at most once
+  a second, and flushes on `removed()`; it closes a block inside the server's reach so the flush lands. The server
+  keeps the design before any rate limit, so a refused Apply never reverts the screen.
+- Keys go to a focused button even during a view drag (Tab navigation): a merge under a drag threw; keys are
+  swallowed during drags and a drag ends if the design changes under it.
+- Game tests run side by side in one world: a gather (16 blocks, then 16 more) reached a neighbouring test's panels
+  and changed a figure. Gather-based tests filter to their own structure or build high above the field.
+- `level.mayInteract` checks spawn protection and the world border: a test moves the border for a moment to get a
+  place the player may not change.
+
+Part 1:
 
 - The figures are worked out on the client: it already holds every panel's full data; only mass and centre of mass
   are server-only in Sable (`ServerSubLevel.getMassTracker()`). The client has the centre of mass too

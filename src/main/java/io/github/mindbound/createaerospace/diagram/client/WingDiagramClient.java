@@ -24,6 +24,12 @@ public final class WingDiagramClient {
         Minecraft.getInstance().setScreen(new WingDiagramScreen(diagram));
     }
 
+    public static void onOutcome(WingDiagramNetwork.Outcome outcome) {
+        if (Minecraft.getInstance().screen instanceof WingDiagramScreen screen) {
+            screen.onOutcome(outcome);
+        }
+    }
+
     public static void onCraftInfo(WingDiagramNetwork.CraftInfo info) {
         if (Minecraft.getInstance().screen instanceof WingDiagramScreen screen) {
             screen.onCraftInfo(info);
