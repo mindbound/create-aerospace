@@ -1,0 +1,271 @@
+package io.github.mindbound.createaerospace.aero;
+
+import org.hipparchus.geometry.euclidean.threed.Vector3D;
+
+/**
+ * A craft's wing figures for the design diagram, from its lifting system: reference geometry, the linear lift
+ * (lift slope, zero-lift angle, span efficiency, each strip's loading), the stall by the critical-section method
+ * (where the first strip reaches its section's maximum lift: the textbook estimate, a little below the peak the
+ * runtime flies, as the sections round off past it), the neutral point and static margin, and the lift and drag
+ * polar as the runtime flies it ({@link #polar}), for {@link Glide}.
+ *
+ * <p>Axes: forward is against the system's wake, up is the given direction made square to it, and angles of attack
+ * turn the air about the pitch axis (forward x up, to the right): positive means air coming from below. Coefficients
+ * are the whole system's forces over the reference area: the reference wing's strips projected onto the plane square
+ * to up, so fins add nothing.
+ */
+public final class WingFigures {
+
+    private final LiftingSystem system;
+    private final Vector3D forward, up, pitch, left;
+    private final boolean[] reference;
+    private final double area, span, meanAerodynamicChord;
+    private final double liftAtZero, liftSlope;
+    private final double[] stripLiftAtZero, stripLiftSlope;
+    private final double spanEfficiency;
+    private final double stallAngle, maxLift;
+    private final int stallStrip;
+    private final double stallStation;
+
+    /**
+     * @param referenceWing the wing number whose strips give the reference area, span and chord, and whose stall
+     *                      sets the maximum lift; -1 for all strips
+     */
+    public WingFigures(LiftingSystem system, Vector3D up, int referenceWing) {
+        this.system = system;
+        this.forward = system.wake().negate();
+        this.up = up.subtract(up.dotProduct(forward), forward).normalize();
+        this.pitch = forward.crossProduct(this.up);
+        this.left = this.up.crossProduct(forward);
+        int n = system.size();
+        reference = new boolean[n];
+        double s = 0, cs = 0;
+        double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < n; i++) {
+            Strip st = system.strip(i);
+            reference[i] = referenceWing < 0 || st.wing() == referenceWing;
+            if (!reference[i]) {
+                continue;
+            }
+            double projected = st.area() * Math.abs(st.normal().dotProduct(this.up));
+            s += projected;
+            cs += st.chord() * projected;
+            if (Math.abs(st.normal().dotProduct(this.up)) > 0.1) {
+                for (Vector3D p : new Vector3D[] {st.boundStart(), st.boundEnd()}) {
+                    min = Math.min(min, p.dotProduct(left));
+                    max = Math.max(max, p.dotProduct(left));
+                }
+            }
+        }
+        area = s;
+        span = max > min ? max - min : 0;
+        meanAerodynamicChord = s > 0 ? cs / s : 0;
+
+        double[] g0 = system.circulation(uniform(system.wake()));
+        double[] g1 = system.circulation(uniform(this.up));
+        stripLiftAtZero = new double[n];
+        stripLiftSlope = new double[n];
+        double l0 = 0, l1 = 0;
+        for (int i = 0; i < n; i++) {
+            Strip st = system.strip(i);
+            double k = st.bound().crossProduct(system.wake()).getNorm() * 2 / st.area();
+            stripLiftAtZero[i] = k * g0[i];
+            stripLiftSlope[i] = k * g1[i];
+            double perUnit = system.wake().crossProduct(st.bound()).dotProduct(this.up);
+            l0 += g0[i] * perUnit;
+            l1 += g1[i] * perUnit;
+        }
+        liftAtZero = area > 0 ? 2 * l0 / area : 0;
+        liftSlope = area > 0 ? 2 * l1 / area : 0;
+        double induced = area > 0 ? inducedDrag(g1) / (0.5 * area) : 0;
+        spanEfficiency = induced > 0 ? liftSlope * liftSlope / (Math.PI * aspectRatio() * induced) : Double.NaN;
+
+        // critical section: strip i reaches its maximum where cl0 cos(a) + cl1 sin(a) = clMax; a strip facing down
+        // (its lift falling as the angle rises) reaches its negative stall instead
+        double first = Double.POSITIVE_INFINITY;
+        int which = -1;
+        for (int i = 0; i < n; i++) {
+            if (!reference[i] || Math.abs(stripLiftSlope[i]) <= 1e-6) {
+                continue;
+            }
+            double sign = Math.signum(stripLiftSlope[i]);
+            double r = Math.hypot(stripLiftAtZero[i], stripLiftSlope[i]);
+            Section sec = system.strip(i).section();
+            double limit = sign > 0 ? sec.maxLift() : -sec.minLift();
+            if (limit >= r) {
+                continue;
+            }
+            double a = Math.asin(limit / r) - Math.atan2(sign * stripLiftAtZero[i], sign * stripLiftSlope[i]);
+            if (a < first) {
+                first = a;
+                which = i;
+            }
+        }
+        stallAngle = which < 0 ? Double.NaN : first;
+        maxLift = which < 0 ? Double.NaN : liftAtZero * Math.cos(first) + liftSlope * Math.sin(first);
+        stallStrip = which;
+        if (which >= 0 && span > 0) {
+            double mid = 0.5 * (min + max);
+            double y = system.strip(which).quarterChord().dotProduct(left);
+            stallStation = Math.min(1, 2 * Math.abs(y - mid) / span);
+        } else {
+            stallStation = Double.NaN;
+        }
+    }
+
+    private Vector3D[] uniform(Vector3D air) {
+        Vector3D[] v = new Vector3D[system.size()];
+        java.util.Arrays.fill(v, air);
+        return v;
+    }
+
+    // Induced drag (rho = 1, unit speed) in the Trefftz plane: the trailing legs as 2D point vortices, their velocity
+    // taken at each bound vortex's trace; D = rho/2 sum Gamma_i (w_i x l_i) . wake.
+    private double inducedDrag(double[] gamma) {
+        int n = system.size();
+        double d = 0;
+        for (int i = 0; i < n; i++) {
+            Strip st = system.strip(i);
+            Vector3D w = Vector3D.ZERO;
+            for (int j = 0; j < n; j++) {
+                w = w.add(gamma[j], system.trefftz(i, j));
+            }
+            Vector3D l = system.flatten(st.boundEnd()).subtract(system.flatten(st.boundStart()));
+            d += 0.5 * gamma[i] * w.crossProduct(l).dotProduct(system.wake());
+        }
+        return d;
+    }
+
+    public LiftingSystem system() {
+        return system;
+    }
+
+    public double area() {
+        return area;
+    }
+
+    public double span() {
+        return span;
+    }
+
+    public double aspectRatio() {
+        return area > 0 ? span * span / area : 0;
+    }
+
+    public double meanAerodynamicChord() {
+        return meanAerodynamicChord;
+    }
+
+    /** CL per radian, at zero angle of attack. */
+    public double liftSlope() {
+        return liftSlope;
+    }
+
+    public double liftAtZero() {
+        return liftAtZero;
+    }
+
+    /** Radians. */
+    public double zeroLiftAngle() {
+        return Math.atan2(-liftAtZero, liftSlope);
+    }
+
+    /** The lifting line's CL at an angle of attack (attached flow, no stall). */
+    public double linearLift(double alpha) {
+        return liftAtZero * Math.cos(alpha) + liftSlope * Math.sin(alpha);
+    }
+
+    /** Strip i's section lift coefficient in the lifting line at an angle of attack (attached flow). */
+    public double stripLift(int i, double alpha) {
+        return stripLiftAtZero[i] * Math.cos(alpha) + stripLiftSlope[i] * Math.sin(alpha);
+    }
+
+    /** Oswald's span efficiency of the loading that grows with angle of attack: CDi = CL^2 / (pi e AR). */
+    public double spanEfficiency() {
+        return spanEfficiency;
+    }
+
+    /** Radians: where the first reference strip reaches its section's maximum lift, or NaN if none does. */
+    public double stallAngle() {
+        return stallAngle;
+    }
+
+    /** CL at {@link #stallAngle}. */
+    public double maxLift() {
+        return maxLift;
+    }
+
+    /** The strip that stalls first, or -1. */
+    public int stallStrip() {
+        return stallStrip;
+    }
+
+    /** Where the stall starts: 0 at the middle of the reference span, 1 at a tip. */
+    public double stallStation() {
+        return stallStation;
+    }
+
+    /**
+     * The neutral point, on the line through the centre of mass along forward, and the static margin: how far the
+     * centre of mass lies ahead of it, in mean aerodynamic chords (positive is stable in pitch).
+     */
+    public record Stability(Vector3D neutralPoint, double staticMargin) {}
+
+    /**
+     * The neutral point and static margin at angle of attack {@code alpha}, as the runtime flies it: from how its
+     * pitching moment about the centre of mass and its lift change with the angle (lift, drag and its change with the
+     * angle, and the sections' moments all count; above or below the wing, drag and the turning lift move the
+     * neutral point). It depends on the angle, so take it where the craft flies, e.g. at its best glide.
+     */
+    public Stability stability(Vector3D centreOfMass, double alpha) {
+        double h = Math.toRadians(0.25);
+        double[] above = pitchAndLift(centreOfMass, alpha + h), below = pitchAndLift(centreOfMass, alpha - h);
+        double ahead = (above[0] - below[0]) / (above[1] - below[1]); // the neutral point lies this far ahead
+        return new Stability(centreOfMass.add(ahead, forward), meanAerodynamicChord > 0 ? -ahead / meanAerodynamicChord : Double.NaN);
+    }
+
+    // {nose-up moment about the point, lift} at unit speed and density
+    private double[] pitchAndLift(Vector3D about, double alpha) {
+        Vector3D f = Vector3D.ZERO, m = Vector3D.ZERO;
+        for (LiftingSystem.StripLoad load : loads(alpha)) {
+            f = f.add(load.force());
+            m = m.add(load.point().subtract(about).crossProduct(load.force())).add(load.moment());
+        }
+        return new double[] {m.dotProduct(pitch), f.dotProduct(liftDir(alpha))};
+    }
+
+    /** Air at unit speed from angle of attack alpha. */
+    public Vector3D air(double alpha) {
+        return system.wake().scalarMultiply(Math.cos(alpha)).add(Math.sin(alpha), up);
+    }
+
+    private Vector3D liftDir(double alpha) {
+        return up.scalarMultiply(Math.cos(alpha)).subtract(Math.sin(alpha), system.wake());
+    }
+
+    private LiftingSystem.StripLoad[] loads(double alpha) {
+        int n = system.size();
+        Vector3D[] air = new Vector3D[n];
+        double[] rho = new double[n];
+        java.util.Arrays.fill(air, air(alpha));
+        java.util.Arrays.fill(rho, 1.0);
+        return system.loads(air, rho);
+    }
+
+    /** {CL, CD} as the runtime flies it: every strip's loads at unit speed and density, summed ({0, 0} with no area). */
+    public double[] runtimeCoefficients(double alpha) {
+        if (area <= 0) {
+            return new double[] {0, 0};
+        }
+        Vector3D f = Vector3D.ZERO;
+        for (LiftingSystem.StripLoad load : loads(alpha)) {
+            f = f.add(load.force());
+        }
+        return new double[] {f.dotProduct(liftDir(alpha)) / (0.5 * area), f.dotProduct(air(alpha)) / (0.5 * area)};
+    }
+
+    /** The runtime's polar, for {@link Glide}. */
+    public Glide.Polar polar() {
+        return this::runtimeCoefficients;
+    }
+}

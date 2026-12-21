@@ -91,6 +91,16 @@ dependencies {
             version { strictly hipparchusRange; prefer hipparchusVersion }
         }
     }
+
+    // Unit tests of the plain-Java parts (the aerodynamics core): no Minecraft on their class path.
+    testImplementation "org.junit.jupiter:junit-jupiter:${junit_version}"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:${junit_platform_version}"
+}
+
+// ./gradlew test (also part of build): JUnit 5, plain JVM, no game.
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    testLogging { events 'failed'; exceptionFormat 'full' }
 }
 
 neoForge {

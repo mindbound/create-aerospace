@@ -4,7 +4,11 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-21 (05:54): wings step 3 committed by the user as 8a3d6d2 (both parts in one commit), and
+Last updated: 2026-12-21 (07:40): wings step 4, the aerodynamics core (the coordinator's brief from Arets's "let's work
+on the aerodynamics core next"): plain Java in `aero/` with JUnit tests in `src/test` (63 tests, 51 mutation checks
+all caught), checked against textbook and published cases, reviewed by fresh readers (their findings fixed);
+written in this clone, built and tested in `claude-tmp\claude\aerospace-build-3`, uncommitted on top of 8951d31;
+commit draft in `claude-tmp\claude\aerospace-aero\COMMIT_MSG.txt`. Before that, 05:54: wings step 3 committed by the user as 8a3d6d2 (both parts in one commit), and
 Arets's eye check passed with Sodium (every step; drags smooth, undo and redo keys work, Sable crafts fine); the run
 without Sodium comes later. Before that, 04:40: wings step 3, shaping, written in two parts (the coordinator's brief; Arets
 chose "aim and hold right-click" for dragging): part 1, the data and the server side (format v2 with design and
@@ -50,7 +54,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   cached in `%USERPROFILE%\.gradle`. Build in a scratch copy, `claude-tmp\claude\aerospace-build`, never in this
   clone; copy `src`, the Gradle files and `libs\README.md` over. Since 2026-12-21 the current one is
   `aerospace-build-2` (same layout), made so a check running in the first copy wouldn't be disturbed; the first
-  still holds the spike as first reported (FACING only).
+  still holds the spike as first reported (FACING only). Wings step 4 (the aerodynamics core) was built in a third,
+  `aerospace-build-3`, so the other thread's checks in the second weren't disturbed; it is the newest.
 - `build.gradle` takes the dependencies from the pack's `mods` folder (`syncPackJars` into `libs\`, nested jars
   unpacked by `extractNestedJars`; `packMods` in `gradle.properties`). The run folders get the same jars
   (`syncModsFor<Run>`), plus dev-only extras from `runmods\`.
@@ -71,6 +76,16 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   The scratch copy has the pack's Sodium in `runmods\client\`, which only the client run gets (it crashes the
   dedicated test server); move it to `runmods-off\` for a client run without it. Dev clients
   log a Veil shader error (`veil:light/indirect_sphere`, 'readonly'): Veil 4.3.2 nested in Sable, not Aerospace's.
+- Unit tests (wings step 4): `gradlew test`, also part of `gradlew build`; JUnit 5 (versions in
+  `gradle.properties`) on a plain JVM, no game and no Minecraft on the class path, so a test can't reach game code.
+  `src/test/java/.../aero/`: the aerodynamics core's tests; `PlainJavaTest` fails if the core (or
+  `AeroPanelPatch`) names a game package. They run in about 2 s.
+- Mutation checks for the unit tests (scratch only): `claude-tmp\claude\aerospace-aero\mutate.py` breaks one rule at a
+  time in `aerospace-build-3`'s sources and runs `gradlew test`; all 51 must be caught (`python mutate.py M3 M7` runs
+  some). Exploration harnesses that print the solver's numbers for textbook and panel wings, and their outputs, are in
+  `claude-tmp\claude\aerospace-aero\explore\` (copy one into the scratch `src/test` to run it). The review's notes
+  and the research behind the numbers: `claude-tmp\claude\aerospace-aero-review\` (`research\`, `review-*.md`,
+  `verify-*.md`).
 - Game tests use two templates: `empty` (1 x 1 x 1) and `panel_field` (24 x 6 x 24, empty), for tests that place
   several panels or a copy of them. Panel tests that need a player use `FakePlayerFactory` with a fresh profile:
   `makeMockServerPlayerInLevel` gets other mods' payloads (Simulated's), which its test connection refuses.
@@ -125,6 +140,15 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   unattended timing), `SectionRemeshTimer`, `SubLevelRemesh` (re-mesh on Sable sub-levels after load).
 - Data: `physics_block_properties/aero_panel.json` (Sable mass and volume 0.125, placeholders), mineable axe and
   pickaxe tags (as Copycats+), `sable:always_chunk_rendering` (a one-block craft otherwise loses the material).
+- `src/main/java/.../aero/`: the wing aerodynamics core (wings step 4), plain Java (JDK and Hipparchus only).
+  `WingPatch` (a surface grid in the craft's frame, with its normal and span axis), `Strips` (cuts a wing's patches
+  into strips: eight per block, sections streamwise, holes and gaps make elements), `Strip`, `Section` (the 360-degree
+  lift, drag and moment curves; thin-airfoil theory for a sampled camber line), `SectionData` (lift slope, maximum
+  lift, profile drag from the shape, fitted to NACA data; the estimates marked), `Vortex` (Biot-Savart),
+  `LiftingSystem` (the Weissinger lifting line built once per shape change; `loads` is the per-step runtime),
+  `WingFigures` (area, span, CL_alpha, zero-lift angle, e, critical-section stall and where it starts, neutral point
+  and static margin, the runtime polar), `Glide` (stall speed, best glide, minimum sink, with or without Sable's
+  universal drag). `aeropanel/AeroPanelPatch`: an `AeroPanelShape` as a `WingPatch` (axes passed as vectors).
 - `src/gametest/`: game tests (`SetupGameTests`: the hard dependencies load and resolve; `OrekitGameTests`:
   Orekit propagates an orbit with no data files; `AeroPanelGameTests`: the panel's data, every way of turning it
   (Create, vanilla, Sable with Simulated), placement, light, mass; `AeroPanelShapingGameTests`: format v2, Coons,
@@ -176,6 +200,53 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   (harness `claude-tmp\claude\aerospace-spike\ScratchMarkerFade.java`, the change as `marker-fade.diff` beside it);
   about 0.15 ms a frame more for 4225 markers. Arets's decision: the markers stay as they are, no fade; a config
   toggle for it maybe later. The scratch copy is back to the clone's sources.
+
+- 2026-12-21, wings step 4 (the aerodynamics core), uncommitted: 63 unit tests pass, all 51 mutation checks caught,
+  `gradlew build` clean with -Xlint:all, 53 of 53 game tests still pass. Against published cases (thin flat wings,
+  a0 = 2 pi, 8 strips per metre): rectangular wings within 1.1 % of Tuck's exact lifting-surface lift slopes (AR 4 to
+  20); the 45-degree swept AR 5 wing within 1 % of Weber and Brebner's experiment, and Bertin and Cummings' 3.443 from
+  their 4-horseshoe lattice; elliptic wings under 3 % below Helmbold, e = 1 within 1 %; downwash behind an elliptic
+  wing within 2.5 % of Glauert's table; roll damping within 4 % of Polhamus (TN 1862, eq. 11); stall starting at the
+  root of a rectangular wing and moving out with taper (NACA Report 703); NACA 4-digit sections within 0.06 of
+  Report 669's maximum lift, 0.5 deg of its zero-lift angles, Ladson's 0012 slope and drag; the design doc's worked
+  glide estimate reproduced. Costs: a 24-block wing (192 strips) builds in about 9 ms and one runtime step takes about
+  70 us; 480 strips 80 ms and 0.36 ms; 1024 strips about 0.8 s to build (so step 5 should build off the physics
+  thread or debounce).
+
+## Aerodynamics core (wings step 4): what was learned (2026-12-21)
+
+- Weissinger's 3/4-chord lattice is not Prandtl's lifting line: its lift slopes are 5 to 8 % lower at AR 6 to 8 (a
+  lifting surface's), so tests compare it with lifting-surface values (Tuck 1993), experiment and Helmbold, never with
+  Prandtl's. One chordwise row with many narrow strips converges at first order (about 0.4 % per doubling).
+- The Trefftz-plane sum overstates e on coarse strips (AR 2 with 16 strips: e 1.06; AR 4 with 32: 1.03; AR 8 with 64:
+  0.99 against about 0.976 converged), so small surfaces get a few percent too little induced drag. Known, not fixed.
+- Induced drag summed from the downwash at the bound vortices fails on swept wings (log-singular there); the runtime
+  tilts each strip's force by half the Trefftz-plane downwash instead, which sums to the Trefftz drag (Munk's stagger
+  theorem). The tilt uses the second pass's circulation, so stalled strips and reversed flow get no induced thrust.
+- Sections must be streamwise: edges moved in the plane fan a panel's grid lines, and a section along the fanned line
+  put its control point past its own trailing leg (raked tips gave negative lift). The chord is the grid line with its
+  part along the patch's span axis taken out; control points sit a0 c/(4 pi) streamwise behind the bound vortex.
+- A strip's normal is square to its chord and bound vortex (the facing only says which side is up), so dihedral or a
+  V-tail made with heights turns its strips: rolling moment in sideslip, less vertical lift, a smaller projected area.
+- Section model choices (estimates, flagged in `SectionData`): a plain panel (the 2-pixel slab) has a blunt nose and tail,
+  so it stalls like a flat plate (0.80) and has about 15 times an airfoil's drag (cd0 0.119: Hoerner's base drag
+  behind, a calibrated nose drag in front); a sharp-nosed cambered plate works about its ideal angle (stall at base +
+  ideal lift, up to +0.8); camber beyond a 15-degree zero-lift angle is held there; very thick pieces drag like bluff
+  bodies (at most 1.2 per unit thickness for friction and form). Maximum lift is from smooth models; rough leading
+  edges would give about a quarter less (Ladson's wraparound grit).
+- Figures built from panels (rho 0.2, g 11, the doc's 40 kpg per 18 m2): 12 plain panels in a row (AR 12) glide 5.2:1
+  clean, 2.9:1 with Sable's universal drag, stalling at 18.6 m/s; the same wing shaped as NACA 2412 glides 32:1 clean,
+  6.4:1 with universal drag (at the stall, 12.7 m/s); 12 x 2 panels as NACA 4412 (AR 6) 23.8:1 and 5.3:1.
+- Wind Tunnel 1.2.1's airfoil block treats each spanwise column as a wing of aspect ratio 1/c (CL_alpha 2.09 and a
+  stall at CL 0.55 for a one-block chord), so its readings will sit far below Aerospace's for the same wing: step 5's
+  check "matches Wind Tunnel's readings" needs rethinking.
+- For step 5: explicit forces at 40 steps a second go unstable in heave above about 4 m / (rho S CL_alpha dt), about 26
+  m/s for a craft of 0.15 kpg per m2 of wing, about 380 m/s at the doc's 2.2; light craft need a semi-implicit force or
+  an impulse cap. Sable's universal drag is both linear and angular damping, v / (1 + 0.09 dt) each 0.025 s step; its
+  air pressure is 1.0 at sea level.
+- Open, by choice: reversed flow is only rough (a flat plate near 180 degrees); the critical-section CLmax sits about
+  5 % under the runtime's peak (the sections round off past it); strips within about 15 degrees of the wake take no
+  part in the solve; two strips in one place share their circulation (pseudo-inverse).
 
 ## Shaping (wings step 3): what was learned (2026-12-21)
 
