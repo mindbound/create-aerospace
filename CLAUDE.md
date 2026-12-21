@@ -4,7 +4,15 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-21 (07:40): wings step 4, the aerodynamics core (the coordinator's brief from Arets's "let's work
+Last updated: 2026-12-21 (14:00): wings step 6, the wing design diagram, part 1 (Arets: "we can start on the wing
+design diagram"; Arets chose it before the Sable hookup, step 5): the item, the hanging sheet and a screen with the
+craft's surfaces from above and the main wing's figures, in `wing/` and `diagram/`; Arets's call: spanwise gaps of
+up to 3 blocks inside a wing are bridged with carry-through strips. Built and tested in
+`claude-tmp\claude\aerospace-build-4` (64 game tests, 34 mutation checks caught, dev client with and without
+Sodium; a fresh copy of this clone builds and passes too); copied into this clone uncommitted on top of 0994278; commit draft `claude-tmp\claude\aerospace-diagram\COMMIT_MSG.txt`.
+Before that, 12:01: Arets's run without Sodium: everything renders as with Sodium as far as seen, and
+the grid markers deform the wing as before (no extended editing tests this time). Before that, 11:50: wings step 4 committed by the user as 0994278; Arets keeps both balance choices
+as they are (blunt-edge drag on plain panels, smooth-model maximum lift). Before that, 07:40: wings step 4, the aerodynamics core (the coordinator's brief from Arets's "let's work
 on the aerodynamics core next"): plain Java in `aero/` with JUnit tests in `src/test` (63 tests, 51 mutation checks
 all caught), checked against textbook and published cases, reviewed by fresh readers (their findings fixed);
 written in this clone, built and tested in `claude-tmp\claude\aerospace-build-3`, uncommitted on top of 8951d31;
@@ -47,6 +55,14 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   and would make the distributed mod GPL-3.0.
 - Orekit (Apache-2.0) is bundled for the orbital mechanics, in preparation for the space features (2026-12-20).
 - The overlapping thruster mods stay for now; Claude may suggest which are redundant.
+- Wing sections (Arets, 2026-12-21): plain panels keep the realistic blunt-edge drag (a 2-pixel slab has about 15 times
+  an airfoil's profile drag, so shaping pays), and maximum lift stays at the smooth-model values (not the rough ones,
+  about a quarter lower).
+- The wing design diagram comes before the Sable hookup (Arets, 2026-12-21), though its final check (fly a designed
+  wing) needs the hookup; the wing finding in `wing/` is written for the hookup to reuse.
+- Gaps across the span inside one wing, up to 3 blocks (a fuselage between the halves), are bridged with
+  carry-through strips blended from the panels on either side (Arets, 2026-12-21: "for accurate readings"); the
+  hookup must apply their lift too. Without them a 1-block fuselage gap took a plain wing's span efficiency to 0.51.
 
 ## Build and test
 
@@ -97,6 +113,15 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   the use key itself: enters the shaping mode, drags a height, an edge in the plane, undo and redo, then on a craft;
   frame time, re-meshed sections, screenshots). Register them in the scratch `AeroPanelClient` and run the client with
   `-PshapingTag=<tag>` (the scratch `build.gradle` sets `create_aerospace.shapingTag` and 1600 x 900).
+- Wing diagram (step 6), scratch copy `claude-tmp\claude\aerospace-build-4` (the newest; Sodium in `runmods-off\`,
+  moved into `runmods\client\` for a run with it). Its plan, the critiques and reviews, the mutation checks and the
+  screenshots are in `claude-tmp\claude\aerospace-diagram\` (`PLAN-part1.md`, `critique.md`, `review.md`,
+  `mutate.py`: 34 breaks of the diagram's code, each must fail a game or unit test; `review-2.md`; `screenshots\`). Unattended client
+  check: `ScratchDiagram.java` there (a glider with a stone fuselage, a bridged wing, a tail and a fin; the sheet on
+  the ground and on a craft, the screen, a tooltip, the flight turned, a ceiling sheet); copy it into the scratch
+  `diagram/client/`, register it in the scratch `WingDiagramClient.init` and run `gradlew runClient -PdiagramTag=<tag>`
+  (the scratch `build.gradle` sets `create_aerospace.diagramTag` and 1600 x 900). Pixel art: `art\make_textures.py`
+  (exact bitmaps).
 - `/aerospace_client panel remesh [runs]` times a re-mesh of the looked-at block's chunk section the vanilla way
   (also how Sable builds its crafts' sections under Sodium).
 - Render checks without anyone at the PC: `claude-tmp\claude\aerospace-spike\ScratchScene.java` (scratch copy
@@ -148,12 +173,28 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `LiftingSystem` (the Weissinger lifting line built once per shape change; `loads` is the per-step runtime),
   `WingFigures` (area, span, CL_alpha, zero-lift angle, e, critical-section stall and where it starts, neutral point
   and static margin, the runtime polar), `Glide` (stall speed, best glide, minimum sink, with or without Sable's
-  universal drag). `aeropanel/AeroPanelPatch`: an `AeroPanelShape` as a `WingPatch` (axes passed as vectors).
+  universal drag; `tabulate` samples a polar once; `DENSITY_PER_PRESSURE` = 0.2). `aeropanel/AeroPanelPatch`: an
+  `AeroPanelShape` as a `WingPatch` (axes passed as vectors).
+- `src/main/java/.../wing/`: a craft's wings for the core (game side, shared with step 5's hookup). `WingPanels`
+  (gathers a craft's panels, or on the ground those within 16 blocks across and 8 up and down, into an immutable
+  snapshot near the origin), `WingAssembly` (default flight direction and turns, layers, pieces, side-by-side
+  clusters, wing numbers across dihedral steps, carry-through bridges, strips, the lifting system, the main wing,
+  figures and the polar table; `fly` for mass, centre of mass and air), `WingSolver` (one daemon thread, newest job
+  per slot wins).
+- `src/main/java/.../diagram/`: the wing design diagram. `WingDiagramItem` (hangs the sheet), `WingDiagramEntity`
+  (a `HangingEntity` on any of six faces; the craft's flight turns as synced data; saved `Diagram` compound, version
+  1; newer data kept; rotate and mirror; Create schematic item requirement), `WingDiagramNetwork` (craft mass and
+  centre-of-mass request and reply, flight settings; checks). `client/`: `WingDiagramScreen` (top view and figures,
+  worked out on the client), `WingDiagramRenderer` (the sheet), `WingDiagramClient` (renderer, opening, replies).
+- Resources: the diagram's item and entity textures (ours, `textures/item`, `textures/entity`), item model, lang, and
+  `data/sable/tags/entity_type/retain_in_sub_level.json` (else Sable throws the sheet out of a craft's plot).
 - `src/gametest/`: game tests (`SetupGameTests`: the hard dependencies load and resolve; `OrekitGameTests`:
   Orekit propagates an orbit with no data files; `AeroPanelGameTests`: the panel's data, every way of turning it
   (Create, vanilla, Sable with Simulated), placement, light, mass; `AeroPanelShapingGameTests`: format v2, Coons,
   limits, shared points in every frame, random edits, placement, undo, the hand-shaped wing through saving,
-  schematics and a craft; `AeroPanelNetworkGameTests`: the payload checks; `AeroPanelGizmoGameTests`: the drag maths).
+  schematics and a craft; `AeroPanelNetworkGameTests`: the payload checks; `AeroPanelGizmoGameTests`: the drag maths;
+  `WingDiagramGameTests`: wing finding and figures against the core, the flight direction under every turn and
+  mirror, the sheet, its payloads and a ride on a craft).
 
 ## Status
 
@@ -180,7 +221,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   test2): a schematic placed rotated and mirrored, a craft turned and partly taken apart (each wing kept its
   bulge on the same side, Arets), a world reload; all right except blank Copycats+ copycats vanishing after the
   craft was taken apart (not Aerospace's, see below). Not yet checked: floor and ceiling placement following the
-  look, the old-version panels of world test1 (copied into the second copy's saves), a run without Sodium, the
+  look, the old-version panels of world test1 (copied into the second copy's saves), a run without Sodium (done later
+  with the shaping build, see below), the
   normals comparison (the commit came before these, Arets's call).
 - 2026-12-21, wings step 3 part 1 (shape data and the server side), committed as 8a3d6d2: format v2 (design + offsets,
   in-plane edge offsets, zero parts left out), Coons places, limits, shared edges in every frame, placement
@@ -195,13 +237,16 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   craft); 53 of 53 game tests. Markers for a 64-panel group (4225 points) cost about 0.5 ms a frame; a 20 Hz drag
   re-meshes about 13 sections a second on the ground, up to about 40 on a craft (points near section corners).
   Arets's eye check, 2026-12-21, with Sodium: every step passed (drags smooth and responsive, the undo and redo
-  keys work, no problems on assembled Sable crafts); the run without Sodium is still to do. Then, for comparison
+  keys work, no problems on assembled Sable crafts); without Sodium (later the same day) everything rendered the
+  same as far as Arets could see, and the markers deformed the wing as before (no extended editing tests). Keys:
+  Left Alt (one surface) is also Create's tool-menu and toolbelt key; the mode's keys have their own context, and
+  Arets checked in game that nothing clashes (2026-12-21). Then, for comparison
   only, markers faded by their angle from the view ray (full within 12 degrees, 18 % beyond 35) in the scratch copy
   (harness `claude-tmp\claude\aerospace-spike\ScratchMarkerFade.java`, the change as `marker-fade.diff` beside it);
   about 0.15 ms a frame more for 4225 markers. Arets's decision: the markers stay as they are, no fade; a config
   toggle for it maybe later. The scratch copy is back to the clone's sources.
 
-- 2026-12-21, wings step 4 (the aerodynamics core), uncommitted: 63 unit tests pass, all 51 mutation checks caught,
+- 2026-12-21, wings step 4 (the aerodynamics core), committed by the user as 0994278: 63 unit tests pass, all 51 mutation checks caught,
   `gradlew build` clean with -Xlint:all, 53 of 53 game tests still pass. Against published cases (thin flat wings,
   a0 = 2 pi, 8 strips per metre): rectangular wings within 1.1 % of Tuck's exact lifting-surface lift slopes (AR 4 to
   20); the 45-degree swept AR 5 wing within 1 % of Weber and Brebner's experiment, and Bertin and Cummings' 3.443 from
@@ -212,6 +257,46 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   glide estimate reproduced. Costs: a 24-block wing (192 strips) builds in about 9 ms and one runtime step takes about
   70 us; 480 strips 80 ms and 0.36 ms; 1024 strips about 0.8 s to build (so step 5 should build off the physics
   thread or debounce).
+
+- 2026-12-21, wings step 6 part 1 (the wing design diagram: item, sheet, screen with a top view and the figures),
+  uncommitted in this clone on top of 0994278: 64 game tests and the unit tests pass, `gradlew build` clean with
+  -Xlint:all; each of 34 deliberate breaks fails a test. A plan critique (3 readers) and two code reviews (6
+  readers, each finding verified) found 37 real defects before it was handed over, all fixed (one left as is: the
+  stall marker can sit on a carry-through strip, at the root, where the figures put it). Dev client with and without
+  Sodium: the sheet on a wing and on a craft, the screen on the ground and on a craft (mass and centre of mass from
+  the server), the flight turned, tooltips, a ceiling sheet (`claude-tmp\claude\aerospace-diagram\screenshots\`).
+  The example glider (12 plain panels across a 1-block stone fuselage, a tail and a fin, 14 kpg): span efficiency
+  0.98 bridged (0.51 open), stall 7.3 m/s, best glide 4.5:1 with Sable's universal drag (6.2:1 without), static
+  margin -86 % MAC (its stone tail end puts the centre of mass far aft). Next parts: Apply and the Planform tab,
+  then Chord and the NACA library, then Span.
+
+## Wing design diagram (step 6): what was learned (2026-12-21)
+
+- The figures are worked out on the client: it already holds every panel's full data; only mass and centre of mass
+  are server-only in Sable (`ServerSubLevel.getMassTracker()`). The client has the centre of mass too
+  (`logicalPose().rotationPoint()`), gravity, the pressure curve and universal drag (read as Better Contraption
+  Diagram does: `getUniversalDrag` wants a `ServerLevel`).
+- Air density from world height: a plot's own Y is about 128 whatever the altitude, so the centre of mass goes
+  through `logicalPose().transformPosition` first. Sable's pressure is 0 above y 320.
+- `Glide.solve` asks its polar about 1,700 times, more than the build costs; the diagram tabulates the polar once
+  (240 intervals, the same nodes as `solve`'s samples).
+- Wing finding: one layer per facing axis and coordinate; within a layer, pieces (8-connected) join only when side by
+  side (chord ranges overlap, span ranges don't), so a swept wing's tips don't swallow a tail behind the root; each
+  cluster is cut apart (two layers in one cut can share a lattice cell and throw); a wing number spans dihedral steps
+  and gets one post-stall aspect ratio. The span axis is per layer (one global axis broke every fin).
+- Flight direction: panels say nothing about it except their u (leading edge at i = 0), so the default is derived
+  from them in a way that turns with the craft; the player's quarter turns are stored on the sheets. A mirror turns
+  a left turn into a right one; vanilla structure placement rotates entities before mirroring them, the reverse of
+  blocks, so the sheet undoes and redoes its last rotation around a mirror.
+- `HangingEntity.setDirection` refuses floors and ceilings (the sheet sets its own), an entity's eye height must be 0
+  or a ceiling sheet lights itself from inside the block, a sheet needs `sable:retain_in_sub_level` to stay on a craft,
+  and Sable moves a hanging entity into the craft on assembly by position only.
+- A NeoForge payload handler for the client registered in common code must be a lambda into a client class, or a
+  dedicated server loads client classes.
+- GUI quads (`RenderType.gui()`) are culled: they must go out counter-clockwise as seen on the screen; a float loop
+  stepping 6 at 2e7 never ends (plot coordinates near 2e7 must be made relative first).
+- Not checked in play: the sheet in a Create schematic printed by a schematicannon, on a bearing contraption (likely
+  dropped after 100 ticks, as Simulated's), and how the figures compare with flight (step 5).
 
 ## Aerodynamics core (wings step 4): what was learned (2026-12-21)
 
@@ -228,7 +313,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   part along the patch's span axis taken out; control points sit a0 c/(4 pi) streamwise behind the bound vortex.
 - A strip's normal is square to its chord and bound vortex (the facing only says which side is up), so dihedral or a
   V-tail made with heights turns its strips: rolling moment in sideslip, less vertical lift, a smaller projected area.
-- Section model choices (estimates, flagged in `SectionData`): a plain panel (the 2-pixel slab) has a blunt nose and tail,
+- Section model choices (estimates, flagged in `SectionData`; the blunt-edge drag and smooth-model maximum lift kept by
+  Arets, 2026-12-21): a plain panel (the 2-pixel slab) has a blunt nose and tail,
   so it stalls like a flat plate (0.80) and has about 15 times an airfoil's drag (cd0 0.119: Hoerner's base drag
   behind, a calibrated nose drag in front); a sharp-nosed cambered plate works about its ideal angle (stall at base +
   ideal lift, up to +0.8); camber beyond a 15-degree zero-lift angle is held there; very thick pieces drag like bluff

@@ -4,6 +4,8 @@ import com.mojang.logging.LogUtils;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelCommands;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
+import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
+import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -37,11 +39,14 @@ public final class CreateAerospace {
         modBus.addListener(this::commonSetup);
         AerospaceRegistry.register(modBus);
         modBus.addListener(AeroPanelNetwork::register);
+        modBus.addListener(WingDiagramNetwork::register);
+        NeoForge.EVENT_BUS.addListener(WingDiagramNetwork::onLogout);
         NeoForge.EVENT_BUS.addListener(AeroPanelCommands::register);
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onLogout);
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onServerStopped);
         if (FMLEnvironment.dist.isClient()) {
             AeroPanelClient.init(modBus);
+            WingDiagramClient.init(modBus);
         }
     }
 

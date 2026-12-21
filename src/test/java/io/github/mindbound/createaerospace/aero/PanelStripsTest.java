@@ -271,4 +271,19 @@ class PanelStripsTest {
             assertEquals(1, st.chord(), 1e-9);
         }
     }
+
+    @Test
+    void halfAWingFacingDownKeepsItsAspectRatio() {
+        // two plain panels, then two placed facing down beside them: span 4, area 4, whichever way each faces
+        List<WingPatch> row = new ArrayList<>();
+        for (int s = 0; s < 4; s++) {
+            row.add(s < 2 ? panel(AeroPanelShape.DEFAULT, 0, s) : AeroPanelPatch.of(AeroPanelShape.DEFAULT, 0, s,
+                    new Vector3D(0, s, 1), Vector3D.PLUS_I, Vector3D.PLUS_J, Vector3D.MINUS_K, false, false, false));
+        }
+        List<Strip> strips = Strips.cut(0, row);
+        assertTrue(strips.get(0).spanDir().dotProduct(strips.get(strips.size() - 1).spanDir()) < 0,
+                "the halves' span directions are opposite");
+        assertEquals(4, Strips.aspectRatio(strips), 1e-9);
+        assertEquals(Section.normalForceAt90(4), strips.get(0).section().normalForce(), 1e-12);
+    }
 }

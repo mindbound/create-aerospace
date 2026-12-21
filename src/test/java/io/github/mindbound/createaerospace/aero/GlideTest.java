@@ -73,6 +73,46 @@ class GlideTest {
     }
 
     @Test
+    void aTabulatedPolarGlidesAsTheDirectOne() {
+        // a curved polar (the stall rounding off) through solve directly and through a 240-interval table
+        Glide.Polar curved = alpha -> {
+            double cl = 2 * Math.PI * alpha - 2 * alpha * alpha * alpha * 40;
+            return new double[] {cl, CD0 + K * cl * cl + 0.5 * alpha * alpha * alpha * alpha};
+        };
+        double hi = 0.28;
+        for (double mu : new double[] {0, 0.09}) {
+            Glide.Result direct = Glide.solve(curved, 0, hi, conditions(0.2, mu));
+            Glide.Result table = Glide.solve(Glide.tabulate(curved, 0, hi, 240), 0, hi, conditions(0.2, mu));
+            assertEquals(direct.maxLift(), table.maxLift(), 1e-12);
+            assertEquals(direct.stallSpeed(), table.stallSpeed(), 1e-12);
+            assertEquals(direct.bestGlide().ratio(), table.bestGlide().ratio(), 1e-4 * direct.bestGlide().ratio());
+            assertEquals(direct.bestGlide().speed(), table.bestGlide().speed(), 2e-3 * direct.bestGlide().speed());
+            assertEquals(direct.minSink().sinkRate(), table.minSink().sinkRate(), 1e-4 * direct.minSink().sinkRate());
+        }
+        // the table holds copies (of a polar that reuses its array too) and hands out copies, inside and at the ends
+        double[] shared = new double[2];
+        Glide.Polar reusing = alpha -> {
+            shared[0] = 2 * Math.PI * alpha;
+            shared[1] = CD0;
+            return shared;
+        };
+        Glide.Polar t = Glide.tabulate(reusing, 0, 0.2, 4);
+        t.at(-1)[0] = 99;
+        t.at(5)[0] = 99;
+        t.at(0.13)[0] = 99;
+        assertEquals(0, t.at(-1)[0], 1e-12);
+        assertEquals(2 * Math.PI * 0.2, t.at(5)[0], 1e-12);
+        assertEquals(2 * Math.PI * 0.1, t.at(0.1)[0], 1e-12);
+        assertEquals(2 * Math.PI * 0.125, t.at(0.125)[0], 1e-12); // CL is linear here, so interpolation is exact
+        Glide.Polar p = Glide.tabulate(PARABOLIC, 0, 0.2, 4);
+        double[] mid = p.at(0.125), a = PARABOLIC.at(0.1), b = PARABOLIC.at(0.15);
+        assertEquals(0.5 * (a[1] + b[1]), mid[1], 1e-12); // drag interpolated between the nodes
+        assertEquals(0, t.at(-1)[0], 1e-12);
+        assertEquals(2 * Math.PI * 0.2, t.at(5)[0], 1e-12);
+        assertEquals(t.at(0)[0], t.at(Double.NaN)[0], 0);
+    }
+
+    @Test
     void noAirNoGlide() {
         Glide.Result r = Glide.solve(PARABOLIC, 0, ALPHA_MAX, conditions(0, 0.09));
         assertTrue(r.bestGlide() == null && r.minSink() == null && Double.isNaN(r.stallSpeed()));

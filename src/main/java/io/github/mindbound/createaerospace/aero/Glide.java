@@ -9,6 +9,12 @@ public final class Glide {
 
     private Glide() {}
 
+    /**
+     * Air density per unit of Sable's air pressure (1.0 at sea level): Wind Tunnel's scale, so a block weighing about
+     * a tonne can fly on wings of a few blocks (decided 2026-12-20).
+     */
+    public static final double DENSITY_PER_PRESSURE = 0.2;
+
     /** Lift and drag coefficients at an angle of attack (radians): {CL, CD}. */
     @FunctionalInterface
     public interface Polar {
@@ -43,6 +49,35 @@ public final class Glide {
      * drag the best glide often lies at the stall: compare its angle with alphaMax. Null points if nothing glides.
      */
     public record Result(double maxLift, double stallSpeed, Point bestGlide, Point minSink) {}
+
+    /**
+     * The polar sampled at {@code n + 1} evenly spaced angles over {@code lo..hi} and interpolated linearly between
+     * them (the end values outside): {@link #solve} asks a polar about 1,700 times, and a craft's runtime polar costs
+     * a lifting-system solve each time. With the 240 intervals solve samples, its sampled maximum lift is unchanged
+     * and the glide optima move by a fraction of a sample step.
+     */
+    public static Polar tabulate(Polar polar, double lo, double hi, int n) {
+        if (!(hi > lo) || n < 1) {
+            throw new IllegalArgumentException("a polar needs a range and at least one interval");
+        }
+        double[][] table = new double[n + 1][];
+        for (int s = 0; s <= n; s++) {
+            table[s] = polar.at(lo + (hi - lo) * s / n).clone();
+        }
+        return alpha -> {
+            double x = (alpha - lo) / (hi - lo) * n;
+            if (!(x > 0)) { // NaN too
+                return table[0].clone();
+            }
+            if (x >= n) {
+                return table[n].clone();
+            }
+            int s = (int) x;
+            double t = x - s;
+            double[] a = table[s], b = table[s + 1];
+            return new double[] {a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])};
+        };
+    }
 
     /** The steady glide at one angle of attack, or null if the polar gives no lift there or there is no air. */
     public static Point at(Polar polar, double alpha, Conditions k) {

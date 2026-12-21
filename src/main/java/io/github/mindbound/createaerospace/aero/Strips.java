@@ -66,12 +66,16 @@ public final class Strips {
         return strips;
     }
 
-    /** Span squared over area, the span measured along the strips' mean span direction. */
+    /**
+     * Span squared over area, the span measured along the strips' mean span direction (each strip's taken the same
+     * way round: panels facing up and down in one wing have opposite span directions, which would cancel).
+     */
     static double aspectRatio(List<Strip> strips) {
         Vector3D dir = Vector3D.ZERO;
         double area = 0;
         for (Strip s : strips) {
-            dir = dir.add(s.area(), s.spanDir());
+            Vector3D d = strips.isEmpty() || s.spanDir().dotProduct(strips.get(0).spanDir()) >= 0 ? s.spanDir() : s.spanDir().negate();
+            dir = dir.add(s.area(), d);
             area += s.area();
         }
         if (area <= 0 || dir.getNorm() < 1e-12) {

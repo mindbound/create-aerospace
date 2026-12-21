@@ -1,0 +1,573 @@
+package io.github.mindbound.createaerospace.wing;
+
+import io.github.mindbound.createaerospace.aero.Glide;
+import io.github.mindbound.createaerospace.aero.LiftingSystem;
+import io.github.mindbound.createaerospace.aero.Section;
+import io.github.mindbound.createaerospace.aero.Strip;
+import io.github.mindbound.createaerospace.aero.Strips;
+import io.github.mindbound.createaerospace.aero.WingFigures;
+import io.github.mindbound.createaerospace.aero.WingPatch;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelPatch;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+import org.hipparchus.geometry.euclidean.threed.Vector3D;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A craft's panels turned into its lifting system and the figures of its main wing, in the snapshot's frame (the
+ * craft's plot axes, 1 block = 1 m, up = +Y as built). Pure: safe on any thread, given a snapshot.
+ *
+ * <p>Wings: panels facing the same axis at the same coordinate along it form a layer. Within a layer, panels touching
+ * in the plane (edges or corners) form pieces, and pieces side by side across the span, their facing ends at the
+ * same chordwise places, join, so the two halves of a wing across a fuselage are one wing while a tailplane or canard
+ * behind or ahead of it (split by the fuselage too, or behind a swept wing's tips) stays apart. Pieces in
+ * neighbouring layers that touch and overlap chordwise (dihedral built in steps) share a wing number but are cut into
+ * strips apart. Panels facing along the flight direction lie broadside to it and are left out.
+ *
+ * <p>A gap of up to {@link #BRIDGE} blocks across the span between two parts of one wing (a fuselage between the
+ * halves) is bridged with carry-through strips, blended from the panels on either side, as a fuselage carries most of
+ * a wing's lift across (Arets, 2026-12-21); without them each half would shed its own tip vortex at the gap.
+ */
+public final class WingAssembly {
+
+    private WingAssembly() {}
+
+    /** The most strips a craft may have (about 0.8 s and 25 MB to build at this size). */
+    public static final int STRIP_LIMIT = 1024;
+    /** Up as built: the plot's +Y. */
+    public static final Vector3D UP = Vector3D.PLUS_J;
+    /** The widest gap across the span (blocks) bridged with carry-through strips. */
+    public static final int BRIDGE = 3;
+    /** Intervals of the tabulated polar, the same nodes {@link Glide#solve} samples. */
+    static final int POLAR_INTERVALS = 240;
+
+    public enum Status { OK, NO_WING, TOO_LARGE }
+
+    /**
+     * What the snapshot gives, the expensive part (build it off the game thread).
+     *
+     * @param wake            nose to tail, the direction air flows past the craft in its nominal flight
+     * @param wing            each panel's wing number, or -1 for a panel left out (broadside to the flight)
+     * @param broadside       how many panels were left out as broadside
+     * @param reference       the main wing's number (the horizontal wing with the most projected area), or -1
+     * @param polar           the craft's lift and drag polar over {@code alphaLow..alphaHigh}, tabulated; null if
+     *                        the main wing has no stall to fly up to
+     * @param cleanBestAlpha  the angle of the best glide without universal drag (it needs no mass), or NaN
+     * @param referenceCentre the main wing's area-weighted quarter-chord centre: a stand-in centre of mass on the
+     *                        ground
+     * @param bridges         the carry-through surfaces across gaps, with their wing numbers
+     */
+    public record Geometry(Status status, Direction wake, int[] wing, int broadside, int reference, int strips,
+                           @Nullable LiftingSystem system, @Nullable WingFigures figures, @Nullable Glide.Polar polar,
+                           double alphaLow, double alphaHigh, double cleanBestAlpha, @Nullable Vector3D referenceCentre,
+                           List<Bridge> bridges) {
+        public boolean ok() {
+            return status == Status.OK;
+        }
+    }
+
+    /** A carry-through surface filling one block of a gap, as a patch in the snapshot's frame. */
+    public record Bridge(WingPatch patch, int wing) {}
+
+    /** The air a craft flies in: density (mass units per m^3), gravity (m/s^2), Sable's universal drag (1/s). */
+    public record Air(double density, double gravity, double universalDrag) {}
+
+    /**
+     * The figures that depend on the craft's mass and the air: glide with Sable's universal drag ({@code damped})
+     * and without it ({@code clean}), and the static margin at {@code stabilityAlpha} (where the craft's lift
+     * coefficient is {@code stabilityLift}). Null parts couldn't be worked out (no mass, no air, no stall).
+     */
+    public record Flight(@Nullable Glide.Result damped, @Nullable Glide.Result clean, double stabilityAlpha,
+                         double stabilityLift, @Nullable WingFigures.Stability stability) {}
+
+    // ---- flight direction ------------------------------------------------------------------------------------------
+
+    /**
+     * The craft's default wake, from its horizontal panels: the chord runs along the horizontal axis they reach less
+     * far on (on a tie, the axis most of their grids' u lies on, then the one their votes below agree on more), and
+     * downstream is the way most of them point along it, each panel by whichever of its u and v lies along it (a
+     * panel's leading edge is at i = 0, so u points downstream). All of it follows the panels through every rotation
+     * and mirror, so turns stored relative to this direction stay right when a craft is turned or copied; only a craft
+     * whose panels cancel out exactly falls back to X and positive. Null with no horizontal panel.
+     */
+    public static @Nullable Direction defaultWake(List<WingPanels.Panel> panels) {
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        int uAlongX = 0, uAlongZ = 0;
+        boolean any = false;
+        for (WingPanels.Panel p : panels) {
+            if (p.axes().facing().getAxis() != Direction.Axis.Y) {
+                continue;
+            }
+            any = true;
+            minX = Math.min(minX, p.rel().getX());
+            maxX = Math.max(maxX, p.rel().getX());
+            minZ = Math.min(minZ, p.rel().getZ());
+            maxZ = Math.max(maxZ, p.rel().getZ());
+            if (p.axes().u().getAxis() == Direction.Axis.X) {
+                uAlongX++;
+            } else {
+                uAlongZ++;
+            }
+        }
+        if (!any) {
+            return null;
+        }
+        int ex = maxX - minX, ez = maxZ - minZ;
+        int vx = votes(panels, Direction.Axis.X), vz = votes(panels, Direction.Axis.Z);
+        Direction.Axis chord = ex < ez ? Direction.Axis.X : ez < ex ? Direction.Axis.Z
+                : uAlongZ != uAlongX ? (uAlongZ > uAlongX ? Direction.Axis.Z : Direction.Axis.X)
+                : Math.abs(vz) > Math.abs(vx) ? Direction.Axis.Z : Direction.Axis.X;
+        int votes = chord == Direction.Axis.X ? vx : vz;
+        return Direction.fromAxisAndDirection(chord,
+                votes < 0 ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE);
+    }
+
+    // Each horizontal panel's say on the way downstream along a horizontal axis: its u or v, whichever lies along it.
+    private static int votes(List<WingPanels.Panel> panels, Direction.Axis axis) {
+        int votes = 0;
+        for (WingPanels.Panel p : panels) {
+            if (p.axes().facing().getAxis() == Direction.Axis.Y) {
+                Direction along = p.axes().u().getAxis() == axis ? p.axes().u() : p.axes().v();
+                votes += along.getAxisDirection().getStep();
+            }
+        }
+        return votes;
+    }
+
+    /** {@code wake} turned by {@code turns} quarter turns, clockwise seen from above. */
+    public static Direction turned(Direction wake, int turns) {
+        for (int k = 0; k < Math.floorMod(turns, 4); k++) {
+            wake = wake.getClockWise();
+        }
+        return wake;
+    }
+
+    // ---- geometry --------------------------------------------------------------------------------------------------
+
+    /** The craft's geometry for the flight direction {@code wake} (horizontal). */
+    public static Geometry build(List<WingPanels.Panel> panels, Direction wake) {
+        if (!wake.getAxis().isHorizontal()) {
+            throw new IllegalArgumentException("the flight direction must be horizontal: " + wake);
+        }
+        int n = panels.size();
+        int[] wing = new int[n];
+        java.util.Arrays.fill(wing, -1);
+
+        // layers, then pieces within a layer, then clusters (pieces overlapping chordwise)
+        Map<Long, List<Integer>> layers = new LinkedHashMap<>();
+        int broadside = 0;
+        for (int i = 0; i < n; i++) {
+            Direction.Axis axis = panels.get(i).axes().facing().getAxis();
+            if (axis == wake.getAxis()) {
+                broadside++;
+                continue;
+            }
+            layers.computeIfAbsent(layerKey(axis, panels.get(i).rel().get(axis)), k -> new ArrayList<>()).add(i);
+        }
+        List<Cluster> clusters = new ArrayList<>();
+        for (List<Integer> layer : layers.values()) {
+            clusters.addAll(clusters(panels, layer, wake));
+        }
+
+        // wing numbers: clusters in neighbouring layers that touch and overlap chordwise share one
+        int[] parent = new int[clusters.size()];
+        for (int k = 0; k < parent.length; k++) {
+            parent[k] = k;
+        }
+        Map<BlockPos, Integer> clusterAt = new HashMap<>();
+        for (int k = 0; k < clusters.size(); k++) {
+            for (int i : clusters.get(k).panels) {
+                clusterAt.put(panels.get(i).rel(), k);
+            }
+        }
+        for (int k = 0; k < clusters.size(); k++) {
+            Cluster a = clusters.get(k);
+            for (int i : a.panels) {
+                BlockPos p = panels.get(i).rel();
+                for (BlockPos q : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1))) {
+                    Integer other = clusterAt.get(q);
+                    if (other != null && other != k) {
+                        Cluster b = clusters.get(other);
+                        if (a.axis == b.axis && Math.abs(a.coordinate - b.coordinate) == 1
+                                && a.chordMin <= b.chordMax && b.chordMin <= a.chordMax) {
+                            parent[find(parent, k)] = find(parent, other);
+                        }
+                    }
+                }
+            }
+        }
+        Map<Integer, Integer> numbers = new HashMap<>();
+        for (int k = 0; k < clusters.size(); k++) {
+            int number = numbers.computeIfAbsent(find(parent, k), r -> numbers.size());
+            for (int i : clusters.get(k).panels) {
+                wing[i] = number;
+            }
+        }
+
+        // the places each wing's panels hold, in every layer, so a gap one layer covers isn't bridged in another
+        Map<Integer, java.util.Set<Long>> held = new HashMap<>();
+        for (Cluster c : clusters) {
+            Direction.Axis spanAxis = spanAxis(c.axis, wake.getAxis());
+            for (int i : c.panels) {
+                BlockPos p = panels.get(i).rel();
+                held.computeIfAbsent(wing[i], k -> new java.util.HashSet<>()).add(planeKey(chord(p, wake), p.get(spanAxis)));
+            }
+        }
+
+        // strips, one cut per cluster (a cut across layers could put two patches on one lattice cell), gaps bridged
+        List<Strip> strips = new ArrayList<>();
+        List<Bridge> bridges = new ArrayList<>();
+        Vector3D w = vector(wake);
+        for (Cluster c : clusters) {
+            Direction span = Direction.fromAxisAndDirection(spanAxis(c.axis, wake.getAxis()), Direction.AxisDirection.POSITIVE);
+            List<WingPatch> patches = new ArrayList<>();
+            for (int i : c.panels) {
+                patches.add(patch(panels.get(i), wake, span));
+            }
+            int number = wing[c.panels.get(0)];
+            java.util.Set<Long> heldByWing = held.get(number);
+            for (WingPatch b : bridges(patches, (chord, spanIndex) -> heldByWing.contains(planeKey(chord, spanIndex)))) {
+                patches.add(b);
+                bridges.add(new Bridge(b, number));
+            }
+            strips.addAll(Strips.cut(number, patches));
+            if (strips.size() > STRIP_LIMIT) {
+                return new Geometry(Status.TOO_LARGE, wake, wing, broadside, -1, strips.size(), null, null, null,
+                        Double.NaN, Double.NaN, Double.NaN, null, List.of());
+            }
+        }
+
+        normalForces(strips, clusters, wing, wake);
+
+        // the main wing: the horizontal wing number with the most area seen from above; on a tie the higher one, then
+        // the one further forward (never the order the panels were found in, which depends on where the diagram hangs)
+        Map<Integer, double[]> area = new HashMap<>(); // {area, area-weighted height, area-weighted forward}
+        for (Cluster c : clusters) {
+            if (c.axis == Direction.Axis.Y) {
+                area.putIfAbsent(wing[c.panels.get(0)], new double[3]);
+            }
+        }
+        for (Strip s : strips) {
+            double[] a = area.get(s.wing());
+            if (a != null) {
+                double projected = s.area() * Math.abs(s.normal().dotProduct(UP));
+                a[0] += projected;
+                a[1] += projected * s.quarterChord().dotProduct(UP);
+                a[2] -= projected * s.quarterChord().dotProduct(w);
+            }
+        }
+        int reference = area.entrySet().stream().filter(e -> e.getValue()[0] > 1e-9)
+                .max(Comparator.<Map.Entry<Integer, double[]>>comparingDouble(e -> Math.round(e.getValue()[0] * 1e6) / 1e6) // equal to 1e-6 m2
+                        .thenComparingDouble(e -> e.getValue()[1] / e.getValue()[0])
+                        .thenComparingDouble(e -> e.getValue()[2] / e.getValue()[0]))
+                .map(Map.Entry::getKey).orElse(-1);
+        if (reference < 0) {
+            return new Geometry(Status.NO_WING, wake, wing, broadside, -1, strips.size(), null, null, null,
+                    Double.NaN, Double.NaN, Double.NaN, null, List.of());
+        }
+
+        LiftingSystem system = LiftingSystem.of(strips, w);
+        WingFigures figures = new WingFigures(system, UP, reference);
+        Vector3D centre = Vector3D.ZERO;
+        double weight = 0;
+        for (Strip s : strips) {
+            if (s.wing() == reference) {
+                double a = s.area() * Math.abs(s.normal().dotProduct(UP));
+                centre = centre.add(a, s.quarterChord());
+                weight += a;
+            }
+        }
+        centre = centre.scalarMultiply(1 / weight);
+
+        double lo = figures.zeroLiftAngle() + 0.01, hi = figures.stallAngle();
+        Glide.Polar polar = null;
+        double cleanBest = Double.NaN;
+        if (figures.area() > 0 && Double.isFinite(hi) && hi > lo + 1e-3) {
+            polar = Glide.tabulate(figures.polar(), lo, hi, POLAR_INTERVALS);
+            // the clean best glide's angle doesn't depend on mass, density or gravity
+            Glide.Result unit = Glide.solve(polar, lo, hi, new Glide.Conditions(1, figures.area(), 1, 1, 0, 0));
+            if (unit.bestGlide() != null) {
+                cleanBest = unit.bestGlide().alpha();
+            }
+        }
+        return new Geometry(Status.OK, wake, wing, broadside, reference, strips.size(), system, figures, polar,
+                lo, hi, cleanBest, centre, List.copyOf(bridges));
+    }
+
+    /**
+     * Glide and stability for a mass (NaN or 0 for none: glide is then left out) and a centre of mass in the
+     * snapshot's frame (null: the main wing's centre stands in, so the neutral point still shows).
+     */
+    public static Flight fly(Geometry g, double mass, @Nullable Vector3D centreOfMass, Air air) {
+        if (!g.ok()) {
+            return new Flight(null, null, Double.NaN, Double.NaN, null);
+        }
+        WingFigures f = g.figures();
+        Glide.Result damped = null, clean = null;
+        if (g.polar() != null && mass > 0 && air.density() > 0 && air.gravity() > 0) {
+            Glide.Conditions k = new Glide.Conditions(air.density(), f.area(), mass, air.gravity(), air.universalDrag(), 0);
+            damped = Glide.solve(g.polar(), g.alphaLow(), g.alphaHigh(), k);
+            clean = Glide.solve(g.polar(), g.alphaLow(), g.alphaHigh(), k.withoutUniversalDrag());
+        }
+        // at the clean best glide, but well below the stall (plain panels glide best right at it, where the
+        // margin is meaningless)
+        double alpha = Double.NaN;
+        if (Double.isFinite(g.alphaHigh())) {
+            double belowStall = f.zeroLiftAngle() + 0.7 * (g.alphaHigh() - f.zeroLiftAngle());
+            alpha = Double.isFinite(g.cleanBestAlpha()) ? Math.min(g.cleanBestAlpha(), belowStall) : belowStall;
+        }
+        WingFigures.Stability stability = null;
+        double lift = Double.NaN;
+        if (Double.isFinite(alpha)) {
+            stability = f.stability(centreOfMass != null ? centreOfMass : g.referenceCentre(), alpha);
+            lift = g.polar() != null ? g.polar().at(alpha)[0] : f.runtimeCoefficients(alpha)[0];
+        }
+        return new Flight(damped, clean, alpha, lift, stability);
+    }
+
+    // ---- bridges and post-stall --------------------------------------------------------------------------------
+
+    /**
+     * Carry-through patches for one cluster: where whole columns across the span hold no panel, at most
+     * {@link #BRIDGE} wide, between two columns that do, each chordwise place held on both sides gets a patch per
+     * missing column, blended linearly from the one side's last grid line to the other's first (a notch in one row
+     * is no gap: the column holds a panel elsewhere along the chord). A gap the same wing covers in another layer at
+     * any of its places along that chord ({@code held}: a centre section raised over the fuselage) isn't bridged.
+     */
+    static List<WingPatch> bridges(List<WingPatch> patches, java.util.function.BiPredicate<Integer, Integer> held) {
+        Map<Integer, Map<Integer, WingPatch>> columns = new java.util.TreeMap<>();
+        for (WingPatch p : patches) {
+            columns.computeIfAbsent(p.spanIndex(), k -> new HashMap<>()).put(p.chordIndex(), p);
+        }
+        List<WingPatch> out = new ArrayList<>();
+        Integer previous = null;
+        for (int s : columns.keySet()) {
+            if (previous != null && s - previous - 1 >= 1 && s - previous - 1 <= BRIDGE) {
+                Map<Integer, WingPatch> left = columns.get(previous), right = columns.get(s);
+                for (Map.Entry<Integer, WingPatch> e : left.entrySet()) {
+                    WingPatch r = right.get(e.getKey());
+                    boolean covered = false;
+                    for (int g = previous + 1; g < s; g++) {
+                        covered |= held.test(e.getKey(), g);
+                    }
+                    if (r != null && !covered) {
+                        out.addAll(bridge(e.getValue(), r));
+                    }
+                }
+            }
+            previous = s;
+        }
+        return out;
+    }
+
+    private static List<WingPatch> bridge(WingPatch left, WingPatch right) {
+        if (right.normal().dotProduct(left.normal()) < 0) {
+            right = right.flipped();
+        }
+        int nc = left.chordPoints(), ns = left.spanPoints();
+        int gap = right.spanIndex() - left.spanIndex() - 1;
+        List<WingPatch> out = new ArrayList<>();
+        for (int k = 0; k < gap; k++) {
+            Vector3D[][] up = new Vector3D[nc][ns], lo = new Vector3D[nc][ns];
+            for (int b = 0; b < ns; b++) {
+                double t = (k + b / (double) (ns - 1)) / gap;
+                for (int a = 0; a < nc; a++) {
+                    up[a][b] = left.upper()[a][ns - 1].scalarMultiply(1 - t).add(t, right.upper()[a][0]);
+                    lo[a][b] = left.lower()[a][ns - 1].scalarMultiply(1 - t).add(t, right.lower()[a][0]);
+                }
+            }
+            out.add(new WingPatch(left.chordIndex(), left.spanIndex() + 1 + k, up, lo, left.normal(), left.span()));
+        }
+        return out;
+    }
+
+    // Strips.cut sets each cut's post-stall normal force from that cut's aspect ratio; a wing in several layers
+    // (dihedral in steps) is several cuts, so every strip gets its whole wing's instead: span along the wing's own
+    // span axis, whichever way its panels face.
+    private static void normalForces(List<Strip> strips, List<Cluster> clusters, int[] wing, Direction wake) {
+        Map<Integer, Vector3D> spanOf = new HashMap<>();
+        for (Cluster c : clusters) {
+            spanOf.put(wing[c.panels.get(0)], vector(Direction.fromAxisAndDirection(spanAxis(c.axis, wake.getAxis()),
+                    Direction.AxisDirection.POSITIVE)));
+        }
+        Map<Integer, double[]> extent = new HashMap<>(); // {area, min, max}
+        for (Strip s : strips) {
+            Vector3D axis = spanOf.get(s.wing());
+            double[] e = extent.computeIfAbsent(s.wing(), k -> new double[] {0, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY});
+            e[0] += s.area();
+            for (Vector3D p : new Vector3D[] {s.boundStart(), s.boundEnd()}) {
+                e[1] = Math.min(e[1], p.dotProduct(axis));
+                e[2] = Math.max(e[2], p.dotProduct(axis));
+            }
+        }
+        strips.replaceAll(s -> {
+            double[] e = extent.get(s.wing());
+            double ar = e[0] > 0 ? (e[2] - e[1]) * (e[2] - e[1]) / e[0] : 0;
+            return s.withSection(s.section().withNormalForce(Section.normalForceAt90(ar)));
+        });
+    }
+
+    // ---- helpers ---------------------------------------------------------------------------------------------------
+
+    private static final class Cluster {
+        final Direction.Axis axis;
+        final int coordinate;
+        final List<Integer> panels = new ArrayList<>();
+        /** Each spanwise column's chordwise range {min, max}. */
+        final Map<Integer, int[]> columns = new HashMap<>();
+        int chordMin = Integer.MAX_VALUE, chordMax = Integer.MIN_VALUE, spanMin = Integer.MAX_VALUE, spanMax = Integer.MIN_VALUE;
+
+        Cluster(Direction.Axis axis, int coordinate) {
+            this.axis = axis;
+            this.coordinate = coordinate;
+        }
+
+        void add(int panel, int chord, int span) {
+            panels.add(panel);
+            chordMin = Math.min(chordMin, chord);
+            chordMax = Math.max(chordMax, chord);
+            spanMin = Math.min(spanMin, span);
+            spanMax = Math.max(spanMax, span);
+            int[] r = columns.computeIfAbsent(span, k -> new int[] {chord, chord});
+            r[0] = Math.min(r[0], chord);
+            r[1] = Math.max(r[1], chord);
+        }
+
+        void addAll(Cluster other) {
+            panels.addAll(other.panels);
+            chordMin = Math.min(chordMin, other.chordMin);
+            chordMax = Math.max(chordMax, other.chordMax);
+            spanMin = Math.min(spanMin, other.spanMin);
+            spanMax = Math.max(spanMax, other.spanMax);
+            other.columns.forEach((span, r) -> columns.merge(span, r.clone(), (a, b) -> new int[] {Math.min(a[0], b[0]), Math.max(a[1], b[1])}));
+        }
+
+        /** Side by side across the span: apart along it, the columns facing each other at overlapping chordwise places. */
+        boolean besides(Cluster other) {
+            int[] mine, theirs;
+            if (spanMax < other.spanMin) {
+                mine = columns.get(spanMax);
+                theirs = other.columns.get(other.spanMin);
+            } else if (other.spanMax < spanMin) {
+                mine = columns.get(spanMin);
+                theirs = other.columns.get(other.spanMax);
+            } else {
+                return false;
+            }
+            return mine[0] <= theirs[1] && theirs[0] <= mine[1];
+        }
+    }
+
+    // One layer's pieces (touching in the plane), joined where they lie side by side across the span (wing halves across
+    // a fuselage); a tail behind them, split by the fuselage or behind a swept wing's tips, faces nothing of theirs.
+    private static List<Cluster> clusters(List<WingPanels.Panel> panels, List<Integer> layer, Direction wake) {
+        Direction.Axis axis = panels.get(layer.get(0)).axes().facing().getAxis();
+        int coordinate = panels.get(layer.get(0)).rel().get(axis);
+        Direction.Axis spanAxis = spanAxis(axis, wake.getAxis());
+        Map<Long, Integer> at = new HashMap<>();
+        for (int i : layer) {
+            BlockPos p = panels.get(i).rel();
+            at.put(planeKey(chord(p, wake), p.get(spanAxis)), i);
+        }
+        List<Cluster> pieces = new ArrayList<>();
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int start : layer) {
+            if (!seen.add(start)) {
+                continue;
+            }
+            Cluster piece = new Cluster(axis, coordinate);
+            ArrayDeque<Integer> queue = new ArrayDeque<>(List.of(start));
+            while (!queue.isEmpty()) {
+                int i = queue.poll();
+                BlockPos p = panels.get(i).rel();
+                int c = chord(p, wake), s = p.get(spanAxis);
+                piece.add(i, c, s);
+                for (int dc = -1; dc <= 1; dc++) {
+                    for (int ds = -1; ds <= 1; ds++) {
+                        Integer j = at.get(planeKey(c + dc, s + ds));
+                        if (j != null && seen.add(j)) {
+                            queue.add(j);
+                        }
+                    }
+                }
+            }
+            pieces.add(piece);
+        }
+        int[] parent = new int[pieces.size()];
+        for (int k = 0; k < parent.length; k++) {
+            parent[k] = k;
+        }
+        for (int a = 0; a < pieces.size(); a++) {
+            for (int b = a + 1; b < pieces.size(); b++) {
+                if (pieces.get(a).besides(pieces.get(b))) {
+                    parent[find(parent, a)] = find(parent, b);
+                }
+            }
+        }
+        Map<Integer, Cluster> joined = new LinkedHashMap<>();
+        for (int k = 0; k < pieces.size(); k++) {
+            Cluster root = joined.get(find(parent, k));
+            if (root == null) {
+                joined.put(find(parent, k), pieces.get(k));
+            } else {
+                root.addAll(pieces.get(k));
+            }
+        }
+        return new ArrayList<>(joined.values());
+    }
+
+    private static WingPatch patch(WingPanels.Panel panel, Direction wake, Direction span) {
+        AeroPanelFrame.Axes axes = panel.axes();
+        boolean chordAlongV = axes.v().getAxis() == wake.getAxis();
+        Direction chordDir = chordAlongV ? axes.v() : axes.u();
+        Direction spanDir = chordAlongV ? axes.u() : axes.v();
+        BlockPos p = panel.rel();
+        Vec3 c = AeroPanelFrame.position(axes, 0, 0, 0);
+        Vector3D corner = new Vector3D(p.getX() + c.x, p.getY() + c.y, p.getZ() + c.z);
+        return AeroPanelPatch.of(panel.data().shape(), chord(p, wake), p.get(span.getAxis()), corner,
+                vector(axes.u()), vector(axes.v()), vector(axes.facing()), chordAlongV, chordDir != wake, spanDir != span);
+    }
+
+    private static int chord(BlockPos p, Direction wake) {
+        return p.get(wake.getAxis()) * wake.getAxisDirection().getStep();
+    }
+
+    private static Direction.Axis spanAxis(Direction.Axis facing, Direction.Axis chord) {
+        for (Direction.Axis a : Direction.Axis.values()) {
+            if (a != facing && a != chord) {
+                return a;
+            }
+        }
+        throw new IllegalArgumentException("a layer facing along the flight has no span");
+    }
+
+    private static long layerKey(Direction.Axis axis, int coordinate) {
+        return ((long) axis.ordinal() << 32) | (coordinate & 0xffffffffL);
+    }
+
+    private static long planeKey(int chord, int span) {
+        return ((long) chord << 32) | (span & 0xffffffffL);
+    }
+
+    private static int find(int[] parent, int k) {
+        while (parent[k] != k) {
+            parent[k] = parent[parent[k]];
+            k = parent[k];
+        }
+        return k;
+    }
+
+    public static Vector3D vector(Direction d) {
+        return new Vector3D(d.getStepX(), d.getStepY(), d.getStepZ());
+    }
+}
