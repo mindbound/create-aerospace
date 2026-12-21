@@ -315,6 +315,32 @@ public final class WingSurfaceGameTests {
         v2.putUUID("UUID", UUID.randomUUID());
         WingDiagramEntity migrated = (WingDiagramEntity) EntityType.loadEntityRecursive(v2, level, e -> e);
         helper.assertTrue(WingAssembly.MAIN.equals(migrated.surface()) && d.equals(migrated.design()), "a format 2 design stays the main wing's");
+        // a sheet saved with the first marker, which the stream codec can't carry, reads with the one it can
+        CompoundTag first = new CompoundTag();
+        old.save(first);
+        first.getCompound("Diagram").putIntArray("Surface", new int[] {0, WingAssembly.OLD_MAIN.getY(), 0});
+        first.putUUID("UUID", UUID.randomUUID());
+        WingDiagramEntity firstMarker = (WingDiagramEntity) EntityType.loadEntityRecursive(first, level, e -> e);
+        helper.assertTrue(WingAssembly.MAIN.equals(firstMarker.surface()), "the first marker reads as the main wing's: " + firstMarker.surface());
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void theMainWingsMarkerSurvivesTheWire(GameTestHelper helper) {
+        // payloads and synced data carry a surface with BlockPos.STREAM_CODEC, which packs y into 12 bits
+        io.netty.buffer.ByteBuf buf = io.netty.buffer.Unpooled.buffer();
+        WingDiagramNetwork.Design sent = new WingDiagramNetwork.Design(7, WingDesign.of(2, 0, 1, 0, 1).write(), true, 1, Optional.of(WingAssembly.MAIN));
+        WingDiagramNetwork.Design.STREAM_CODEC.encode(buf, sent);
+        WingDiagramNetwork.Design got = WingDiagramNetwork.Design.STREAM_CODEC.decode(buf);
+        helper.assertTrue(got.surface().equals(Optional.of(WingAssembly.MAIN)), "a design payload keeps the marker: " + got.surface());
+        var synced = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), helper.getLevel().registryAccess(),
+                net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE);
+        net.minecraft.network.syncher.EntityDataSerializers.OPTIONAL_BLOCK_POS.codec().encode(synced, Optional.of(WingAssembly.MAIN));
+        helper.assertTrue(net.minecraft.network.syncher.EntityDataSerializers.OPTIONAL_BLOCK_POS.codec().decode(synced).equals(Optional.of(WingAssembly.MAIN)),
+                "synced data keeps the marker");
+        io.netty.buffer.ByteBuf clear = io.netty.buffer.Unpooled.buffer();
+        WingDiagramNetwork.ClearHeights.STREAM_CODEC.encode(clear, new WingDiagramNetwork.ClearHeights(3, 2, Optional.of(WingAssembly.MAIN)));
+        helper.assertTrue(WingDiagramNetwork.ClearHeights.STREAM_CODEC.decode(clear).surface().equals(Optional.of(WingAssembly.MAIN)), "so does Clear heights");
         helper.succeed();
     }
 }

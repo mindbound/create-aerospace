@@ -4,7 +4,15 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-21 (18:35): picking another surface in the wing design diagram (a tailplane, a canard; Arets's
+Last updated: 2026-12-21 (22:50): wings step 6 part 3, the Chord and NACA tabs (Arets: "I think we're good to go
+for that"): a design's section (`aero/Airfoil`, the NACA library) laid onto the panels' heights with the planform,
+Clear heights; built in `aerospace-build-4`, a plan critique and two review rounds (30, 20 and 7 real problems, all
+fixed), 100 game tests, 78 unit tests, 141 mutation checks, dev client with and without Sodium; copied into this
+clone uncommitted on top of d5cfe77; commit draft `claude-tmp\claude\aerospace-diagram\COMMIT_MSG-part3.txt`. It
+also fixes surface picking's main-wing marker (it didn't survive the network codec). Claude's choice, told to Arets
+(not confirmed): hand-shaped heights stay on top of a laid section, and a Clear heights button removes them.
+Before that, 18:40: surface picking committed and pushed by Arets as d5cfe77. Before that, 18:35: picking
+another surface in the wing design diagram (a tailplane, a canard; Arets's
 ask after checking part 2, the approach approved: "No, that sounds exactly right"; Arets watched it work in the dev
 client): built in `aerospace-build-4`, reviewed (16 findings fixed), 85 game tests, 96 mutation checks, dev client
 with and without Sodium; copied into this clone uncommitted on top of 9ac47fb (a fresh copy builds and passes);
@@ -144,6 +152,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `p` select it, others `ScratchDiagram`; tags starting with `pq` run its surface scene: the tail picked by a click,
   tapered, applied, the main wing picked back), `screenshots-part2\`, `COMMIT_MSG-part2.txt`. Surfaces:
   `review-surfaces.md`, `COMMIT_MSG-surfaces.txt`; `mutate2.py` has 96 breaks now (S* are the surfaces').
+  Part 3 (sections): `PLAN-part3.md` (its revisions at the end win), `critique-3.md`, `review-part3.md` and
+  `review-part3-round2.md`, `mutate3.py` (every part's breaks, C* part 3's: 141 in all; `python mutate3.py [ids]`
+  without `-I`), `screenshots-part3\`, `COMMIT_MSG-part3.txt`; `ScratchPlanform.java` runs the chord scene for tags
+  starting with `pc` (handles dragged, nose, tail, incidence, a library pick, Apply and Undo, a side view of the laid
+  section, the same on a craft). Unit tests for the section: `src/test/.../aero/AirfoilTest.java`.
 - `/aerospace_client panel remesh [runs]` times a re-mesh of the looked-at block's chunk section the vanilla way
   (also how Sable builds its crafts' sections under Sodium).
 - Render checks without anyone at the PC: `claude-tmp\claude\aerospace-spike\ScratchScene.java` (scratch copy
@@ -205,19 +218,25 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   lifting system, figures and the polar table; `fly` for mass, centre of mass and air), `WingSolver` (one daemon
   thread, newest job per slot wins; `surfaceWing`, `sameSurface` and `MAIN`: which wing a sheet's surface offset
   picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingDesign` (part 2: stations y,
-  LE, TE; presets, split, merge; NBT),
+  LE, TE; presets, split, merge; NBT; part 3: a section and incidence, `meanChord`),
   `WingDesignSampler` (part 2: a design laid onto the main wing's panels: new design layers, marks, the anchor, the
-  cells to fill, refusals; `asBuilt`; `point`/`coords` map design and snapshot coordinates).
+  cells to fill, refusals; `asBuilt`; `point`/`coords` map design and snapshot coordinates; part 3: the heights pass
+  laying a section, `reachRefusal`).
+- `src/main/java/.../aero/Airfoil.java` (part 3): a wing section as designed: camber and thickness at six stations,
+  nose radius, trailing edge, all in 1/65536 of the chord; monotone cubics; `moved` (the handles' drags), the NACA
+  library (`LIBRARY`, `naca`, `entryOf`), `section(points)` for the estimates.
 - `src/main/java/.../diagram/`: the wing design diagram. `WingDiagramItem` (hangs the sheet), `WingDiagramEntity`
   (a `HangingEntity` on any of six faces; the craft's flight turns, the design and the surface offset as synced
-  data; other surfaces' designs (at most 8) on the server; saved `Diagram` compound, version 3 with `Design`,
+  data; other surfaces' designs (at most 8) on the server; saved `Diagram` compound, version 4 with `Design`,
   `Surface`, `Others`; newer data kept (its offsets turned); rotate and mirror; Create schematic item requirement),
-  `WingDiagramNetwork` (version 3: craft mass and centre-of-mass request and reply, flight settings, the design
-  (save or Apply, for the surface it was made for), the surface, undo and redo, the outcome reply; `mayChange` the
-  shared checks). `client/`: `WingDiagramScreen`
-  (tabs Wing and Planform: top view, figures, the design's outline and handles, presets, segments, Apply, Undo, the
+  `WingDiagramNetwork` (version 4: craft mass and centre-of-mass request and reply, flight settings, the design
+  (save or Apply, for the surface it was made for; an empty save leaves none), the surface, undo and redo, Clear
+  heights, the outcome reply; `mayChange` the shared checks). `client/`: `WingDiagramScreen`
+  (tabs Wing, Planform, Chord and NACA: top view, figures, the design's outline and handles, presets, segments, the
+  section's outline and handles, nose and incidence buttons, the library, Apply, Undo, Clear heights, the
   preview on a second solver slot), `WingDiagramRenderer` (the sheet), `WingDiagramClient` (renderer, opening,
-  replies). `aeropanel/AeroPanelEdits.SetDesigns`: many panels' design layers at once, checked, all or nothing.
+  replies). `aeropanel/AeroPanelEdits.SetDesigns`: many panels' design layers at once, checked (edges and heights),
+  all or nothing; `ClearHeights`: many panels' hand-shaped heights cleared at once.
 - Resources: the diagram's item and entity textures (ours, `textures/item`, `textures/entity`), item model, lang, and
   `data/sable/tags/entity_type/retain_in_sub_level.json` (else Sable throws the sheet out of a craft's plot).
 - `src/gametest/`: game tests (`SetupGameTests`: the hard dependencies load and resolve; `OrekitGameTests`:
@@ -228,8 +247,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `WingDiagramGameTests`: wing finding and figures against the core, the flight direction under every turn and
   mirror, the sheet, its payloads and a ride on a craft; `WingDesignGameTests`: designs, as built, the sampler in
   every frame and shape, SetDesigns, Apply and undo through the payloads on the ground and on a craft, sheet
-  formats). Tests that gather from the level use their own structure's panels (`gatherHere`) or build their wing
-  high above the field (y 30, 50, 70: apart from each other's reach).
+  formats; `WingSurfaceGameTests`: picking a surface; `WingSectionGameTests`: sections saved and refused, laid in every
+  frame, read back by the strips, taper steps, slots, flaps, dihedral, what keeps its heights, hand edits, height
+  checks, Apply, Clear heights). Tests that gather from the level use their own structure's panels (`gatherHere`) or
+  build their wing high above the field (y 30, 50, 70, 90, 110, 130, 150, 170, 190, 210: apart from each other's
+  reach).
 
 ## Status
 
@@ -313,12 +335,48 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   (`claude-tmp\claude\aerospace-diagram\screenshots-part2\`). Arets checked it in game (17:18:
   "everything is working"). Next: picking another surface (the tailplane); then Chord and the NACA library, then Span.
 - 2026-12-21, picking a surface (a tailplane or canard: click it on the Wing tab; its own figures; Planform and Apply
-  on it; the sheet keeps each surface's design), uncommitted in this clone on top of 9ac47fb: 85 game tests and the
+  on it; the sheet keeps each surface's design), committed by Arets as d5cfe77: 85 game tests and the
   unit tests pass, `gradlew build` clean with -Xlint:all; each of 96 deliberate breaks fails a test; a review (6
   readers) found 16 real problems, all fixed. Dev client with and without Sodium: the tail picked, tapered, applied,
   the main wing picked back. Next: Chord and the NACA library, then Span (fins, with a side view).
+- 2026-12-21, wings step 6 part 3 (the Chord and NACA tabs: a section laid with the planform, Clear heights), built
+  in `aerospace-build-4` and copied into this clone uncommitted on top of d5cfe77: 100 game tests and 78 unit
+  tests pass, `gradlew build` clean with -Xlint:all; each of 141 deliberate breaks fails a test; a plan critique
+  (3 readers) and two code reviews (6 and 4 readers, each finding checked by a second) found 30, 20 and 7 real
+  problems, all fixed. Dev client with and without Sodium: the Chord tab's handles, the nose, tail and incidence, a
+  NACA pick, Apply and Undo on the ground and on a craft, a laid NACA 4415 seen side on
+  (`claude-tmp\claude\aerospace-diagram\screenshots-part3\`). Next: Span (dihedral, twist, fins with a side view).
 
 ## Wing design diagram (step 6): what was learned (2026-12-21)
+
+Sections (part 3):
+
+- A section is laid the way `Strips` reads it back: each run of panels along the chord in one layer and column is one
+  element and takes the whole section over its own chord, measured on the planform as shown (design and hand edits);
+  the chord line goes through the block's middle at the quarter chord (the bound vortex's line stays level), tilted
+  by the incidence, and heights are stretched by 1 + tan^2 so that, read square to the tilted chord over its longer
+  length, they are exactly the designed thickness and camber (only the stations shift, by camber x tan, under 1 %).
+- Where two runs share a point (a taper step, a staircase) the run nearer its own end wins, a leading edge before a
+  trailing one, then the shorter chord, then the run's place (never snapshot order: two sheets on one craft must lay
+  the same). Every nose stays closed; a crease where the winner switches is accepted.
+- A run is kept whole when the section takes it out of the height limits on its own or with its hand edits, or when
+  one of its panels is outside the design (Strips would still read it as one element). Points keep their heights
+  next to a panel that isn't a holder of the same facing, a FOREIGN cell, or where holders' hand edits differ; design
+  layers alone differing (a printed schematic) are joined. The surfaces may cross with a hand edit on top: the shape
+  takes no thickness there.
+- Values on a lattice: every section value and every limit is a whole number of 1/65536, and clamps round toward the
+  allowed side, or a value at a limit (10 % nose, 0.5 % thickness, x t_TE) rounds just outside and is refused.
+  Evaluation uses only + - * / and sqrt, so client and server agree bit for bit. Monotone cubics move a station's
+  change two stations either way, not one.
+- The 0.2 % cut to sharp or closed applies only to a drag that lowers the value (or starts at none): NACA 0006's and
+  0009's trailing edges (0.13 and 0.19 %) sit below it. A chord drag starts only after the mouse moves 2 pixels, or a
+  click would edit (and install 0012 on a design without a section).
+- BlockPos.STREAM_CODEC packs y into 12 bits: the main wing's marker (0, -2^20, 0) reached clients as (0, 0, 0), so
+  older sheets showed another surface; it is (0, -2048, 0) now, the old one migrated on load.
+- Undo on the screen must carry `untouched`; going back to the untouched as-built design sends an empty save, which
+  leaves the sheet with no design (else the sheet's copy comes back by adoption).
+- The estimates notice the nose radius only from about a 4-block chord (the first grid point past the nose): on 1- and
+  2-block chords a sharp and a round nose read the same.
 
 Picking a surface (after part 2):
 

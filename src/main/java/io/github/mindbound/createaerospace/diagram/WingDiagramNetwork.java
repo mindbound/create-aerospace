@@ -50,7 +50,7 @@ public final class WingDiagramNetwork {
 
     private WingDiagramNetwork() {}
 
-    private static final String VERSION = "3";
+    private static final String VERSION = "4";
     /**
      * At most one Apply per player in this many ticks (it lays the design out before it knows the work); the work
      * itself, and undo, are charged to the shaping bucket ({@link AeroPanelNetwork#chargeWork}).
@@ -140,6 +140,22 @@ public final class WingDiagramNetwork {
         }
     }
 
+    /**
+     * Clear the heights shaped by hand on the surface diagram {@code entity} shows ({@code surface}, as the sheet held
+     * it), for the craft's flight {@code turns}.
+     */
+    public record ClearHeights(int entity, int turns, Optional<BlockPos> surface) implements CustomPacketPayload {
+        public static final Type<ClearHeights> TYPE = new Type<>(CreateAerospace.id("diagram_clear_heights"));
+        public static final StreamCodec<ByteBuf, ClearHeights> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, ClearHeights::entity, ByteBufCodecs.VAR_INT, ClearHeights::turns,
+                ByteBufCodecs.optional(BlockPos.STREAM_CODEC), ClearHeights::surface, ClearHeights::new);
+
+        @Override
+        public Type<ClearHeights> type() {
+            return TYPE;
+        }
+    }
+
     /** Show another surface on diagram {@code entity}: a panel of it, relative to the block the sheet hangs on (empty: the default). */
     public record Surface(int entity, Optional<BlockPos> surface) implements CustomPacketPayload {
         public static final Type<Surface> TYPE = new Type<>(CreateAerospace.id("diagram_surface"));
@@ -177,13 +193,14 @@ public final class WingDiagramNetwork {
                 .playToServer(Design.TYPE, Design.STREAM_CODEC, (payload, context) -> reply(context, handleDesign((ServerPlayer) context.player(), payload)))
                 .playToServer(Undo.TYPE, Undo.STREAM_CODEC, (payload, context) -> reply(context, handleUndo((ServerPlayer) context.player(), payload)))
                 .playToServer(Surface.TYPE, Surface.STREAM_CODEC, (payload, context) -> reply(context, handleSurface((ServerPlayer) context.player(), payload)))
+                .playToServer(ClearHeights.TYPE, ClearHeights.STREAM_CODEC, (payload, context) -> reply(context, handleClearHeights((ServerPlayer) context.player(), payload)))
                 .playToClient(Outcome.TYPE, Outcome.STREAM_CODEC, (payload, context) -> WingDiagramClient.onOutcome(payload))
                 // a lambda, so a dedicated server never loads the client class
                 .playToClient(CraftInfo.TYPE, CraftInfo.STREAM_CODEC, (payload, context) -> WingDiagramClient.onCraftInfo(payload));
     }
 
     private static final Map<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<>(), LAST_APPLY = new ConcurrentHashMap<>(),
-            LAST_SURFACE = new ConcurrentHashMap<>();
+            LAST_SURFACE = new ConcurrentHashMap<>(), LAST_CLEAR = new ConcurrentHashMap<>();
 
     private static void reply(IPayloadContext context, @Nullable Outcome outcome) {
         if (outcome != null) {
@@ -204,10 +221,19 @@ public final class WingDiagramNetwork {
 
     /**
      * Keeps a sheet's design and, asked to, lays it onto the wing (also called by tests). The design is kept even when
-     * the Apply is then refused, so the screen never loses it. The reply says what an Apply did; null for a save.
+     * the Apply is then refused, so the screen never loses it; an empty one saved (not applied) leaves the sheet with
+     * none. The reply says what an Apply did; null for a save.
      */
     public static @Nullable Outcome handleDesign(ServerPlayer player, Design payload) {
         String refusal = mayChange(player, payload.entity());
+        if (refusal == null && payload.design().isEmpty() && !payload.apply()) {
+            // an empty save: no design for the surface shown (a screen undone back to the wing as built)
+            WingDiagramEntity diagram = diagramInReach(player, payload.entity());
+            if (Objects.equals(payload.surface().orElse(null), diagram.surface())) {
+                diagram.setDesign(null);
+            }
+            return null;
+        }
         WingDesign design = refusal == null ? WingDesign.read(payload.design()) : null;
         if (refusal == null && design == null) {
             refusal = "that isn't a wing design";
@@ -256,7 +282,9 @@ public final class WingDiagramNetwork {
             return new Outcome(payload.entity(), false, result.refusal());
         }
         if (result.designs().isEmpty()) {
-            return new Outcome(payload.entity(), true, "the wing already has this design");
+            return result.heightsKept() > 0
+                    ? new Outcome(payload.entity(), false, "the section can't be laid on " + result.heightsKept() + " panels")
+                    : new Outcome(payload.entity(), true, "the wing already has this design");
         }
         if (!AeroPanelNetwork.chargeWork(player, result.designs().size())) {
             return new Outcome(payload.entity(), false, "too soon after the last one");
@@ -271,7 +299,63 @@ public final class WingDiagramNetwork {
         AeroPanelHistory.of(player.getUUID()).record(level.dimension(), AeroPanelHistory.NO_STROKE, edits.changes());
         int held = result.count(WingDesignSampler.Mark.HELD) + result.count(WingDesignSampler.Mark.PINNED);
         return new Outcome(payload.entity(), true, "applied to " + edits.changes().size() + " panels"
-                + (held > 0 ? ", " + held + " held short" : ""));
+                + (held > 0 ? ", " + held + " held short" : "")
+                + (result.heightsKept() > 0 ? ", section not laid on " + result.heightsKept() : ""));
+    }
+
+    /**
+     * Clears the heights shaped by hand (the wrench's; the edges stay) on the surface the sheet shows, as one step undo
+     * takes back (also called by tests), so a section laid on it isn't shaped twice.
+     */
+    public static Outcome handleClearHeights(ServerPlayer player, ClearHeights payload) {
+        String refusal = mayChange(player, payload.entity());
+        if (refusal != null) {
+            return new Outcome(payload.entity(), false, refusal);
+        }
+        WingDiagramEntity diagram = diagramInReach(player, payload.entity());
+        if (!take(LAST_CLEAR, player, APPLY_TICKS)) {
+            return new Outcome(payload.entity(), false, "too soon after the last one");
+        }
+        ServerLevel level = player.serverLevel();
+        if (WingDiagramEntity.craftTurns(level, diagram.getPos()) != payload.turns()) {
+            return new Outcome(payload.entity(), false, "the flight direction changed meanwhile");
+        }
+        Surfaces here = surfaces(level, diagram);
+        if (here == null) {
+            return new Outcome(payload.entity(), false, "there is no wing here");
+        }
+        // made for the surface shown before another player switched it: never cleared on this one
+        if (!here.same(payload.surface().orElse(null), diagram.surface())) {
+            return new Outcome(payload.entity(), false, "the surface shown changed meanwhile");
+        }
+        int surface = WingAssembly.surfaceWing(here.layout(), here.snapshot().panels(), diagram.surface());
+        if (surface < 0) {
+            return new Outcome(payload.entity(), false, "the surface this sheet shows is gone: pick one");
+        }
+        String cut = WingDesignSampler.reachRefusal(here.snapshot(), here.layout().withReference(surface));
+        if (cut != null) {
+            return new Outcome(payload.entity(), false, cut);
+        }
+        List<BlockPos> panels = new java.util.ArrayList<>();
+        for (int i = 0; i < here.snapshot().panels().size(); i++) {
+            WingPanels.Panel p = here.snapshot().panels().get(i);
+            if (here.layout().wing()[i] == surface && p.data().offset().hasHeights()) {
+                panels.add(p.rel().offset(here.snapshot().origin()));
+            }
+        }
+        if (panels.isEmpty()) {
+            return new Outcome(payload.entity(), true, "no heights here were shaped by hand");
+        }
+        if (!AeroPanelNetwork.chargeWork(player, panels.size())) {
+            return new Outcome(payload.entity(), false, "too soon after the last one");
+        }
+        AeroPanelEdits.Result edits = AeroPanelEdits.apply(level, List.of(new AeroPanelEdits.ClearHeights(diagram.getPos(), panels)),
+                pos -> level.mayInteract(player, pos));
+        if (!edits.refused().isEmpty()) {
+            return new Outcome(payload.entity(), false, edits.refused().getFirst());
+        }
+        AeroPanelHistory.of(player.getUUID()).record(level.dimension(), AeroPanelHistory.NO_STROKE, edits.changes());
+        return new Outcome(payload.entity(), true, "cleared the hand-shaped heights of " + edits.changes().size() + " panels");
     }
 
     /**
@@ -423,6 +507,7 @@ public final class WingDiagramNetwork {
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         LAST_REQUEST.remove(event.getEntity().getUUID());
         LAST_APPLY.remove(event.getEntity().getUUID());
+        LAST_CLEAR.remove(event.getEntity().getUUID());
         LAST_SURFACE.remove(event.getEntity().getUUID());
     }
 }

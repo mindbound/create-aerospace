@@ -100,6 +100,16 @@ public final class AeroPanelLayer {
         return equals(ZERO);
     }
 
+    /** True if any height of either surface isn't zero. */
+    public boolean hasHeights() {
+        for (int k = 0; k < upper.length; k++) {
+            if (upper[k] != 0 || lower[k] != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public Builder toBuilder() {
         return new Builder(this);
     }

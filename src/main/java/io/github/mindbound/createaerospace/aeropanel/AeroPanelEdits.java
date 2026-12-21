@@ -37,7 +37,7 @@ public final class AeroPanelEdits {
     public enum EdgeAxis { U, V }
 
     /** One edit. Positions are in the level's coordinates (a Sable craft's plot for panels on a craft). */
-    public sealed interface Op permits SetHeight, SetEdge, ClearPanel, ClearGroup, SetDesign, SetDesigns {
+    public sealed interface Op permits SetHeight, SetEdge, ClearPanel, ClearGroup, SetDesign, SetDesigns, ClearHeights {
         BlockPos pos();
     }
 
@@ -71,9 +71,16 @@ public final class AeroPanelEdits {
      * the diagram's). It only checks, it moves nothing on its own: at every point whose design moves, the panels that
      * held the same design there before must hold the same again (the caller works the layers out for the whole wing),
      * the point stays within the limits on design + hand edit and reaches no further out of its cell into one that
-     * isn't free; no panel folds or narrows. All or nothing.
+     * isn't free; no panel folds or narrows. Heights the same way: held the same by the panels that held them the
+     * same, and within the height limits with the hand edit on top. All or nothing.
      */
     public record SetDesigns(BlockPos pos, java.util.Map<BlockPos, AeroPanelLayer> designs) implements Op {}
+
+    /**
+     * Clears the heights shaped by hand (the hand edits' heights; their edges stay) of these panels at once (the wing
+     * diagram's; {@code pos} is the diagram's): refused if a panel left out holds one of their points the same now.
+     */
+    public record ClearHeights(BlockPos pos, List<BlockPos> panels) implements Op {}
 
     /** What happened to one panel: its block state and its data before and after the batch. */
     public record Change(BlockPos pos, BlockState state, AeroPanelData before, AeroPanelData after) {}
@@ -200,6 +207,7 @@ public final class AeroPanelEdits {
                 case ClearGroup g -> clearGroup(g.pos(), g.limit());
                 case SetDesign d -> setDesign(d);
                 case SetDesigns d -> setDesigns(d);
+                case ClearHeights c -> clearHeights(c);
             };
         }
 
@@ -550,21 +558,37 @@ public final class AeroPanelEdits {
                 AeroPanelShape was = dataWas.shape(), now = data.shape();
                 for (int j = 0; j < AeroPanelShape.GRID; j++) {
                     for (int i = 0; i < AeroPanelShape.GRID; i++) {
-                        if (!AeroPanelSharing.isOnEdge(i, j)) {
+                        AeroPanelSharing.PointValues mineAll = AeroPanelSharing.read(data, axes, i, j);
+                        AeroPanelSharing.PointValues mineAllWas = AeroPanelSharing.read(dataWas, axes, i, j);
+                        Vec3i mine = mineAll.designEdge(), mineWas = mineAllWas.designEdge();
+                        boolean heights = !sameHeights(mineAll, mineAllWas);
+                        if (mine.equals(mineWas) && !heights) {
                             continue;
                         }
-                        Vec3i mine = AeroPanelSharing.read(data, axes, i, j).designEdge();
-                        Vec3i mineWas = AeroPanelSharing.read(dataWas, axes, i, j).designEdge();
-                        if (mine.equals(mineWas)) {
+                        if (heights) {
+                            // the design on its own and with the hand edit on top within the limits on each surface
+                            // (crossing is allowed: the shape takes no thickness there)
+                            long up = (long) mineAll.designUpper() + mineAll.offsetUpper();
+                            long lo = (long) mineAll.designLower() + mineAll.offsetLower();
+                            if (!withinHeights(up) || !withinHeights(lo) || !withinHeights(mineAll.designUpper()) || !withinHeights(mineAll.designLower())) {
+                                throw new Refused("the design would put a height of " + pos.toShortString() + " out of range");
+                            }
+                        }
+                        if (!AeroPanelSharing.isOnEdge(i, j)) {
                             continue;
                         }
                         List<AeroPanelSharing.Holder> holders = holdersOf(pos, i, j);
                         for (AeroPanelSharing.Holder h : holders) {
-                            Vec3i theirs = AeroPanelSharing.read(working.get(h.pos()), h.axes(), h.i(), h.j()).designEdge();
-                            Vec3i theirsWas = AeroPanelSharing.read(before.get(h.pos()), h.axes(), h.i(), h.j()).designEdge();
-                            if (theirsWas.equals(mineWas) && !theirs.equals(mine)) {
+                            AeroPanelSharing.PointValues theirs = AeroPanelSharing.read(working.get(h.pos()), h.axes(), h.i(), h.j());
+                            AeroPanelSharing.PointValues theirsWas = AeroPanelSharing.read(before.get(h.pos()), h.axes(), h.i(), h.j());
+                            // edges and heights each: a seam where the holders agreed before and wouldn't now
+                            if (theirsWas.designEdge().equals(mineWas) && !theirs.designEdge().equals(mine)
+                                    || sameHeights(theirsWas, mineAllWas) && !sameHeights(theirs, mineAll)) {
                                 throw new Refused("the design would open a seam at " + pos.toShortString());
                             }
+                        }
+                        if (mine.equals(mineWas)) {
+                            continue; // heights alone: an edge already out of range isn't this change's
                         }
                         for (boolean alongU : new boolean[] {true, false}) {
                             boolean onEdge = alongU ? AeroPanelLayer.edgeUIndex(i, j) >= 0 : AeroPanelLayer.edgeVIndex(i, j) >= 0;
@@ -591,6 +615,51 @@ public final class AeroPanelEdits {
                 }
             }
             return null;
+        }
+
+        String clearHeights(ClearHeights op) {
+            for (BlockPos pos : op.panels()) {
+                AeroPanelData data = data(pos);
+                AeroPanelLayer.Builder b = data.offset().toBuilder();
+                for (int j = 0; j < AeroPanelShape.GRID; j++) {
+                    for (int i = 0; i < AeroPanelShape.GRID; i++) {
+                        b.upper(i, j, 0).lower(i, j, 0);
+                    }
+                }
+                working.put(pos.immutable(), data.withOffset(b.build()));
+            }
+            for (BlockPos pos : op.panels()) {
+                AeroPanelFrame.Axes axes = AeroPanelFrame.axes(state(pos));
+                for (int j = 0; j < AeroPanelShape.GRID; j++) {
+                    for (int i = 0; i < AeroPanelShape.GRID; i++) {
+                        AeroPanelSharing.PointValues mine = AeroPanelSharing.read(working.get(pos.immutable()), axes, i, j);
+                        AeroPanelSharing.PointValues mineWas = AeroPanelSharing.read(before.get(pos.immutable()), axes, i, j);
+                        if (!AeroPanelSharing.isOnEdge(i, j) || sameHandHeights(mine, mineWas)) {
+                            continue;
+                        }
+                        for (AeroPanelSharing.Holder h : holdersOf(pos, i, j)) {
+                            AeroPanelSharing.PointValues theirs = AeroPanelSharing.read(working.get(h.pos()), h.axes(), h.i(), h.j());
+                            AeroPanelSharing.PointValues theirsWas = AeroPanelSharing.read(before.get(h.pos()), h.axes(), h.i(), h.j());
+                            if (sameHandHeights(theirsWas, mineWas) && !sameHandHeights(theirs, mine)) {
+                                throw new Refused("clearing would open a seam at " + pos.toShortString());
+                            }
+                        }
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static boolean withinHeights(long raw) {
+            return raw >= AeroPanelShape.MIN_RAW && raw <= AeroPanelShape.MAX_RAW;
+        }
+
+        private static boolean sameHandHeights(AeroPanelSharing.PointValues a, AeroPanelSharing.PointValues b) {
+            return a.offsetUpper() == b.offsetUpper() && a.offsetLower() == b.offsetLower();
+        }
+
+        private static boolean sameHeights(AeroPanelSharing.PointValues a, AeroPanelSharing.PointValues b) {
+            return a.designUpper() == b.designUpper() && a.designLower() == b.designLower();
         }
 
         /** Gives every point on the panel's edges to the panels sharing it. */

@@ -55,10 +55,11 @@ import java.util.Optional;
 public final class WingDiagramEntity extends HangingEntity implements SpecialEntityItemRequirement {
 
     /**
-     * The saved format's version (2: a design; 3: the surface it shows and the designs of others shown before); data
-     * from a newer one is kept and written back unchanged.
+     * The saved format's version (2: a design; 3: the surface it shows and the designs of others shown before; 4: a
+     * design's section and incidence, which a version 3 reader would drop); data from a newer one is kept and
+     * written back unchanged.
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
     /** At most this many other surfaces' designs are kept on a sheet. */
     static final int OTHER_DESIGNS = 8;
 
@@ -377,8 +378,8 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
             return null;
         }
         BlockPos p = new BlockPos(v[0], v[1], v[2]);
-        if (p.equals(WingAssembly.MAIN)) {
-            return p;
+        if (p.equals(WingAssembly.MAIN) || p.equals(WingAssembly.OLD_MAIN)) {
+            return WingAssembly.MAIN;
         }
         return Math.abs(v[0]) > 4096 || Math.abs(v[1]) > 4096 || Math.abs(v[2]) > 4096 ? null : p;
     }

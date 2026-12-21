@@ -57,23 +57,23 @@ public final class WingDesignGameTests {
 
     private WingDesignGameTests() {}
 
-    private static final String EMPTY = "empty";
-    private static final String FIELD = "panel_field";
-    private static final double RAW = 1.0 / AeroPanelShape.SCALE;
-    private static final BlockState UP = frame(Direction.UP, 0, false);
+    static final String EMPTY = "empty";
+    static final String FIELD = "panel_field";
+    static final double RAW = 1.0 / AeroPanelShape.SCALE;
+    static final BlockState UP = frame(Direction.UP, 0, false);
     /** Panel frames whose grids run every way against the wing (rolled, mirrored, facing down). */
-    private static final BlockState[] FRAMES = {frame(Direction.UP, 0, false), frame(Direction.UP, 2, false),
+    static final BlockState[] FRAMES = {frame(Direction.UP, 0, false), frame(Direction.UP, 2, false),
             frame(Direction.UP, 1, true), frame(Direction.DOWN, 0, false), frame(Direction.DOWN, 3, true)};
 
     // ---- helpers ---------------------------------------------------------------------------------------------
 
-    private record Placed(BlockPos pos, BlockState state, AeroPanelData data) {
+    record Placed(BlockPos pos, BlockState state, AeroPanelData data) {
         Placed(BlockPos pos, BlockState state) {
             this(pos, state, AeroPanelData.DEFAULT);
         }
     }
 
-    private static WingPanels.Snapshot snapshot(List<Placed> placed, Map<BlockPos, WingPanels.Cell> cells) {
+    static WingPanels.Snapshot snapshot(List<Placed> placed, Map<BlockPos, WingPanels.Cell> cells) {
         List<WingPanels.Panel> panels = new ArrayList<>();
         for (Placed p : placed) {
             panels.add(new WingPanels.Panel(p.pos(), AeroPanelFrame.axes(p.state()), p.data()));
@@ -82,7 +82,7 @@ public final class WingDesignGameTests {
     }
 
     /** A wing flying east (x downstream), span along z: depth panels deep from x = 0, columns z from - to +. */
-    private static List<Placed> wing(int depth, int fromZ, int toZ, BlockState state) {
+    static List<Placed> wing(int depth, int fromZ, int toZ, BlockState state) {
         List<Placed> out = new ArrayList<>();
         for (int z = fromZ; z <= toZ; z++) {
             for (int x = 0; x < depth; x++) {
@@ -92,14 +92,14 @@ public final class WingDesignGameTests {
         return out;
     }
 
-    private static void assertTrue(GameTestHelper helper, boolean ok, String what) {
+    static void assertTrue(GameTestHelper helper, boolean ok, String what) {
         helper.assertTrue(ok, what);
     }
 
     /** An edge grid point of a panel: where it is nominally and where it is shown, in the snapshot's frame. */
-    private record GridPoint(int panel, int i, int j, Vec3 nominal, Vec3 shown) {}
+    record GridPoint(int panel, int i, int j, Vec3 nominal, Vec3 shown) {}
 
-    private static List<GridPoint> gridPoints(WingPanels.Snapshot s) {
+    static List<GridPoint> gridPoints(WingPanels.Snapshot s) {
         List<GridPoint> out = new ArrayList<>();
         for (int k = 0; k < s.panels().size(); k++) {
             WingPanels.Panel p = s.panels().get(k);
@@ -121,7 +121,7 @@ public final class WingDesignGameTests {
      * No panel folds or narrows, and every grid point of a layer's horizontal panels nominally in one place is shown in
      * one place by all of them (panels facing up and down included, whose grids lie at the block's bottom and top).
      */
-    private static void assertWhole(GameTestHelper helper, WingPanels.Snapshot s, String what) {
+    static void assertWhole(GameTestHelper helper, WingPanels.Snapshot s, String what) {
         for (WingPanels.Panel p : s.panels()) {
             AeroPanelShape shape = p.data().shape();
             assertTrue(helper, shape.isPlanformValid() && !shape.areExtentsHeld(), what + ": the panel at " + p.rel() + " folds or narrows");
@@ -145,7 +145,7 @@ public final class WingDesignGameTests {
     }
 
     /** Every panel's grid point nominally at (x, z) in layer y is shown there still. */
-    private static void assertUnmoved(GameTestHelper helper, WingPanels.Snapshot s, double x, double z, int y, String what) {
+    static void assertUnmoved(GameTestHelper helper, WingPanels.Snapshot s, double x, double z, int y, String what) {
         int found = 0;
         for (GridPoint g : gridPoints(s)) {
             if (s.panels().get(g.panel()).rel().getY() == y && Math.abs(g.nominal().x - x) < 1e-9 && Math.abs(g.nominal().z - z) < 1e-9) {
@@ -158,7 +158,7 @@ public final class WingDesignGameTests {
     }
 
     /** Where the point nominally at (x, z) in layer y is shown (the first panel holding it). */
-    private static Vec3 shownAt(WingPanels.Snapshot s, double x, double z, int y) {
+    static Vec3 shownAt(WingPanels.Snapshot s, double x, double z, int y) {
         for (GridPoint g : gridPoints(s)) {
             if (s.panels().get(g.panel()).rel().getY() == y && Math.abs(g.nominal().x - x) < 1e-9 && Math.abs(g.nominal().z - z) < 1e-9) {
                 return g.shown();
@@ -218,7 +218,7 @@ public final class WingDesignGameTests {
         }
     }
 
-    private static WingDesignSampler.Result sample(WingPanels.Snapshot s, WingDesign design) {
+    static WingDesignSampler.Result sample(WingPanels.Snapshot s, WingDesign design) {
         return WingDesignSampler.sample(s, WingAssembly.layout(s.panels(), Direction.EAST), design);
     }
 
@@ -678,11 +678,11 @@ public final class WingDesignGameTests {
 
     // ---- the edit service --------------------------------------------------------------------------------------
 
-    private static AeroPanelData dataAt(GameTestHelper helper, BlockPos relative) {
+    static AeroPanelData dataAt(GameTestHelper helper, BlockPos relative) {
         return ((AeroPanelBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(relative))).getData();
     }
 
-    private static AeroPanelEdits.Result setDesigns(GameTestHelper helper, Map<BlockPos, AeroPanelLayer> designs) {
+    static AeroPanelEdits.Result setDesigns(GameTestHelper helper, Map<BlockPos, AeroPanelLayer> designs) {
         Map<BlockPos, AeroPanelLayer> absolute = new HashMap<>();
         designs.forEach((p, layer) -> absolute.put(helper.absolutePos(p), layer));
         return AeroPanelEdits.apply(helper.getLevel(), List.of(new AeroPanelEdits.SetDesigns(BlockPos.ZERO, absolute)), p -> true);
@@ -757,14 +757,14 @@ public final class WingDesignGameTests {
 
     // ---- the sheet's payloads ----------------------------------------------------------------------------------
 
-    private static ServerPlayer player(GameTestHelper helper, BlockPos absolute) {
+    static ServerPlayer player(GameTestHelper helper, BlockPos absolute) {
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "aerospace_test"));
         Vec3 at = Vec3.atBottomCenterOf(absolute).add(0, 0, -2);
         player.moveTo(at.x, at.y, at.z, 0, 30);
         return player;
     }
 
-    private static WingDiagramNetwork.Outcome design(ServerPlayer player, WingDiagramEntity diagram, WingDesign d, boolean apply, int turns) {
+    static WingDiagramNetwork.Outcome design(ServerPlayer player, WingDiagramEntity diagram, WingDesign d, boolean apply, int turns) {
         return WingDiagramNetwork.handleDesign(player, new WingDiagramNetwork.Design(diagram.getId(), d.write(), apply, turns,
                 java.util.Optional.ofNullable(diagram.surface())));
     }

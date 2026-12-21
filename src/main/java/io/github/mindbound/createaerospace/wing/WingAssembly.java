@@ -174,8 +174,14 @@ public final class WingAssembly {
         }
     }
 
-    /** A surface offset that names the main wing itself (a sheet saved before surfaces could be picked). */
-    public static final BlockPos MAIN = new BlockPos(0, -(1 << 20), 0);
+    /**
+     * A surface offset that names the main wing itself (a sheet saved before surfaces could be picked): further down
+     * than any snapshot reaches, and within what {@link BlockPos#STREAM_CODEC} carries (y 12 bits), so payloads and
+     * synced data take it as it is.
+     */
+    public static final BlockPos MAIN = new BlockPos(0, -2048, 0);
+    /** The marker sheets saved before it was {@link #MAIN} (it doesn't survive the stream codec). */
+    public static final BlockPos OLD_MAIN = new BlockPos(0, -(1 << 20), 0);
 
     /**
      * The surface a diagram shows: the horizontal wing holding the panel at {@code surface} (relative to the

@@ -130,7 +130,7 @@ final class SectionData {
         return naca(Math.max(0, x)) / naca(0.3);
     }
 
-    private static double naca(double x) {
+    static double naca(double x) {
         return 0.2969 * Math.sqrt(x) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1015 * x * x * x * x;
     }
 
