@@ -2,11 +2,13 @@ package io.github.mindbound.createaerospace.aeropanel.client;
 
 import com.copycatsplus.copycats.foundation.copycat.model.CopycatModelCore;
 import com.copycatsplus.copycats.foundation.copycat.model.neoforge.CopycatModelNeoForge;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelLayer;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelShape;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelTestShapes;
 import net.minecraft.client.Minecraft;
@@ -16,15 +18,19 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,11 +43,28 @@ import java.util.Map;
  *   {@code -Dcreate_aerospace.panelTiming=true} the client logs it once the title screen is up and quits.</li>
  *   <li>{@code /aerospace_client panel normals face|source} switches the panels' vertex normals and re-meshes, to
  *   compare their shading ({@link AeroPanelModel.Normals}).</li>
+ *   <li>{@code /aerospace_client panel remesh [runs]} times a re-mesh of the chunk section of the block under the
+ *   crosshair ({@link SectionRemeshTimer}), for the cost of shaping: every edit re-meshes the sections of the panels
+ *   it changes.</li>
  * </ul>
  */
 public final class AeroPanelDevTools {
 
     private static final String UNATTENDED = "create_aerospace.panelTiming";
+
+    /** The camber_twist section with every edge moved in its plane: swept leading edge, tapered trailing edge, tips out. */
+    static final AeroPanelShape SWEPT = swept();
+
+    private static AeroPanelShape swept() {
+        AeroPanelLayer.Builder offset = AeroPanelLayer.ZERO.toBuilder();
+        for (int k = 0; k <= AeroPanelShape.CELLS; k++) {
+            offset.edgeU(0, k, (int) (0.3 * AeroPanelShape.SCALE * k / AeroPanelShape.CELLS));
+            offset.edgeU(AeroPanelShape.CELLS, k, (int) (-0.2 * AeroPanelShape.SCALE * k / AeroPanelShape.CELLS));
+            offset.edgeV(k, AeroPanelShape.CELLS, (int) (0.25 * AeroPanelShape.SCALE));
+            offset.edgeV(k, 0, (int) (-0.1 * AeroPanelShape.SCALE));
+        }
+        return AeroPanelShape.resolve(AeroPanelLayer.heightsOf(AeroPanelTestShapes.CAMBER_TWIST), offset.build());
+    }
     private static final int WARM_UP = 500;
     private static final int RUNS = 5000;
     private static boolean unattendedDone;
@@ -59,7 +82,24 @@ public final class AeroPanelDevTools {
                         }))
                         .then(Commands.literal("normals")
                                 .then(normalsMode(AeroPanelModel.Normals.FACE))
-                                .then(normalsMode(AeroPanelModel.Normals.SOURCE)))));
+                                .then(normalsMode(AeroPanelModel.Normals.SOURCE)))
+                        .then(Commands.literal("remesh")
+                                .executes(context -> remesh(context.getSource(), 200))
+                                .then(Commands.argument("runs", IntegerArgumentType.integer(1, 10000))
+                                        .executes(context -> remesh(context.getSource(), IntegerArgumentType.getInteger(context, "runs")))))));
+    }
+
+    private static int remesh(CommandSourceStack source, int runs) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!(minecraft.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+            source.sendFailure(Component.literal("Look at a block: its chunk section is timed"));
+            return 0;
+        }
+        SectionPos section = SectionPos.of(hit.getBlockPos());
+        SectionRemeshTimer.Stats stats = SectionRemeshTimer.time(section, runs, Math.min(50, runs));
+        source.sendSuccess(() -> Component.literal("Section " + section.x() + " " + section.y() + " " + section.z() + ": " + stats), false);
+        CreateAerospace.LOGGER.info("[aero panel remesh] section {} {} {}: {}", section.x(), section.y(), section.z(), stats);
+        return 1;
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> normalsMode(AeroPanelModel.Normals mode) {
@@ -96,7 +136,9 @@ public final class AeroPanelDevTools {
             String frame = state.getValue(AeroPanelBlock.FACING) + " roll " + state.getValue(AeroPanelBlock.ROLL)
                     + (state.getValue(AeroPanelBlock.MIRRORED) ? " mirrored" : "");
             BakedModel model = minecraft.getBlockRenderer().getBlockModel(state);
-            for (Map.Entry<String, AeroPanelShape> entry : AeroPanelTestShapes.BY_NAME.entrySet()) {
+            Map<String, AeroPanelShape> shapes = new LinkedHashMap<>(AeroPanelTestShapes.BY_NAME);
+            shapes.put("camber_twist_swept", SWEPT);
+            for (Map.Entry<String, AeroPanelShape> entry : shapes.entrySet()) {
                 int quads = 0;
                 for (int n = 0; n < WARM_UP; n++) {
                     quads = build(model, state, material, entry.getValue(), random);

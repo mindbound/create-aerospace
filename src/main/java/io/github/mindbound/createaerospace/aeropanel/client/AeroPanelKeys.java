@@ -1,0 +1,63 @@
+package io.github.mindbound.createaerospace.aeropanel.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.settings.IKeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyModifier;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * The shaping mode's keys, rebindable under "Create: Aerospace". They act only while the mode is on, so they share
+ * keys with other mods' bindings without conflicts (Create's tool menu and toolbelt are on Left Alt too). Shift is
+ * left alone: sneaking changes the eye height in the middle of a drag.
+ */
+public final class AeroPanelKeys {
+
+    private AeroPanelKeys() {}
+
+    public static final String CATEGORY = "key.categories.create_aerospace";
+
+    /** Active only in the shaping mode with no screen open. */
+    public static final IKeyConflictContext SHAPING = new IKeyConflictContext() {
+        @Override
+        public boolean isActive() {
+            return AeroPanelShapingMode.isOn() && Minecraft.getInstance().screen == null;
+        }
+
+        @Override
+        public boolean conflicts(IKeyConflictContext other) {
+            return other == this;
+        }
+    };
+
+    /** Held while dragging: only the surface you look at moves (the thickness lock off). */
+    public static final KeyMapping ONE_SURFACE = key("one_surface", KeyModifier.NONE, GLFW.GLFW_KEY_LEFT_ALT);
+    /** Held when a drag starts on an edge point: the point moves in the panel's plane, across its edge. */
+    public static final KeyMapping IN_PLANE = key("in_plane", KeyModifier.NONE, GLFW.GLFW_KEY_X);
+    /** Held while dragging: whole pixels (1/16 block) instead of 1/128. */
+    public static final KeyMapping SNAP = key("snap", KeyModifier.NONE, GLFW.GLFW_KEY_C);
+    public static final KeyMapping UNDO = key("undo", KeyModifier.CONTROL, GLFW.GLFW_KEY_Z);
+    public static final KeyMapping REDO = key("redo", KeyModifier.CONTROL, GLFW.GLFW_KEY_Y);
+
+    private static KeyMapping key(String name, KeyModifier modifier, int key) {
+        return new KeyMapping("key.create_aerospace." + name, SHAPING, modifier, InputConstants.Type.KEYSYM, key, CATEGORY);
+    }
+
+    static void register(RegisterKeyMappingsEvent event) {
+        event.register(ONE_SURFACE);
+        event.register(IN_PLANE);
+        event.register(SNAP);
+        event.register(UNDO);
+        event.register(REDO);
+    }
+
+    /** Whether a key is held now (works for modifier keys such as Left Alt, which never register a click). */
+    static boolean held(KeyMapping key) {
+        InputConstants.Key bound = key.getKey();
+        long window = Minecraft.getInstance().getWindow().getWindow();
+        return bound.getType() == InputConstants.Type.KEYSYM && bound.getValue() != InputConstants.UNKNOWN.getValue()
+                && InputConstants.isKeyDown(window, bound.getValue());
+    }
+}

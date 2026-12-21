@@ -12,6 +12,7 @@ import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelData;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelShape;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelShapeNbt;
@@ -96,10 +97,13 @@ public final class AeroPanelGameTests {
 
         CompoundTag tag = panel.saveWithFullMetadata(registries(helper));
         CompoundTag data = tag.getCompound(AeroPanelShapeNbt.TAG);
-        helper.assertTrue(data.getInt("Version") == 1, "the saved shape should say Version 1: " + data);
+        helper.assertTrue(data.getInt("Version") == 2, "the saved shape should say Version 2: " + data);
         helper.assertTrue(data.getInt("Grid") == 9, "the saved shape should say Grid 9: " + data);
-        helper.assertTrue(data.getByteArray("Upper").length == 162 && data.getByteArray("Lower").length == 162,
-                "Upper and Lower should hold 81 16-bit values each");
+        CompoundTag design = data.getCompound("Design");
+        helper.assertTrue(design.getByteArray("Upper").length == 162 && design.getByteArray("Lower").length == 162,
+                "the design should hold 81 16-bit heights per surface: " + design.getAllKeys());
+        helper.assertTrue(!data.contains("Offset") && !design.contains("EdgeU") && !design.contains("EdgeV"),
+                "parts that are all zero (no hand edits, no in-plane offsets) are left out: " + data.getAllKeys());
 
         AeroPanelBlockEntity loaded = load(helper, panel.getBlockState(), tag);
         helper.assertTrue(loaded.getShape().equals(AeroPanelTestShapes.CAMBER_TWIST), "the shape should survive a reload");
@@ -398,7 +402,7 @@ public final class AeroPanelGameTests {
                 "isInsideCell should tell the flat shape from the tall one");
         for (AeroPanelShape shape : AeroPanelTestShapes.BY_NAME.values()) {
             CompoundTag tag = new CompoundTag();
-            AeroPanelShapeNbt.write(tag, shape, null);
+            AeroPanelShapeNbt.write(tag, AeroPanelData.ofDesign(shape), null);
             helper.assertTrue(AeroPanelShapeNbt.read(tag).shape().equals(shape), "every test shape should round-trip");
         }
         helper.succeed();

@@ -1,3 +1,9 @@
 {
-  "block.create_aerospace.aero_panel": "Aero Panel"
+  "block.create_aerospace.aero_panel": "Aero Panel",
+  "key.categories.create_aerospace": "Create: Aerospace",
+  "key.create_aerospace.one_surface": "Shaping: move one surface only",
+  "key.create_aerospace.in_plane": "Shaping: move an edge point in its plane",
+  "key.create_aerospace.snap": "Shaping: snap to whole pixels",
+  "key.create_aerospace.undo": "Shaping: undo",
+  "key.create_aerospace.redo": "Shaping: redo"
 }

@@ -26,9 +26,10 @@ import static com.copycatsplus.copycats.foundation.copycat.model.assembly.Mutabl
 /**
  * Builds an aero panel from the copied material. Each non-empty grid cell (2 x 2 pixels) takes two slices of the
  * material: its top slice (with the top face) as the cell's upper half and its bottom slice (with the bottom face)
- * as the lower half, side faces only on the panel's edge. {@link Deform} then moves every vertex onto the shape's
- * upper surface, lower surface or the middle between them. Written once in the UP-facing frame; the assembly
- * transform turns it to the panel's FACING, roll and mirror.
+ * as the lower half, side faces only on the panel's edge. {@link Deform} then moves every vertex to its grid point's
+ * place in the plane (edges can move in-plane) and onto the shape's upper surface, lower surface or the middle
+ * between them. The texture coordinates stay, so the material stretches with the shape, as on Copycats+'s slopes.
+ * Written once in the UP-facing frame; the assembly transform turns it to the panel's FACING, roll and mirror.
  */
 public class AeroPanelModelCore extends CopycatModelCore.WithData<AeroPanelShape> {
 
@@ -54,7 +55,8 @@ public class AeroPanelModelCore extends CopycatModelCore.WithData<AeroPanelShape
 
     /**
      * Moves each vertex of a piece (in the UP-facing frame, where the pieces sit at y = 7, 8 and 9 pixels on grid
-     * nodes) to the shape: 9 px to the upper surface, 7 px to the lower one, 8 px halfway.
+     * nodes, u along x and v along z) to the shape: x and z to its grid point's place in the plane, 9 px to the
+     * upper surface, 7 px to the lower one, 8 px halfway.
      */
     private record Deform(AeroPanelShape shape) implements QuadTransform {
 
@@ -68,6 +70,8 @@ public class AeroPanelModelCore extends CopycatModelCore.WithData<AeroPanelShape
                 double lower = shape.lower(i, j);
                 double pixels = p.y * 16;
                 p.y = pixels > 8.5 ? upper : pixels < 7.5 ? lower : (upper + lower) / 2;
+                p.x = shape.u(i, j);
+                p.z = shape.v(i, j);
             }
             // Deformed faces can leave the cell and don't lie on its faces, so nothing may cull them.
             quad.cullFace = null;

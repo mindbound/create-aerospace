@@ -13,7 +13,7 @@ import net.neoforged.neoforge.common.NeoForge;
 
 import java.util.Map;
 
-/** The aero panel's client side: its model in place of the placeholder, tints, and the dev tools. */
+/** The aero panel's client side: its model in place of the placeholder, tints, the wrench's shaping mode and the dev tools. */
 public final class AeroPanelClient {
 
     private AeroPanelClient() {}
@@ -24,6 +24,11 @@ public final class AeroPanelClient {
         NeoForge.EVENT_BUS.addListener(SubLevelRemesh::onClientTick);
         NeoForge.EVENT_BUS.addListener(AeroPanelDevTools::registerCommand);
         NeoForge.EVENT_BUS.addListener(AeroPanelDevTools::onClientTick);
+        modBus.addListener(AeroPanelKeys::register);
+        NeoForge.EVENT_BUS.addListener(AeroPanelShapingMode::onInteraction);
+        NeoForge.EVENT_BUS.addListener(AeroPanelShapingMode::onClientTick);
+        NeoForge.EVENT_BUS.addListener(AeroPanelShapingMode::onLoggingOut);
+        NeoForge.EVENT_BUS.addListener(AeroPanelMarkers::onRenderLevel);
     }
 
     // Every state's model (the blockstate file points them all at air, as Copycats+ does) becomes an AeroPanelModel.

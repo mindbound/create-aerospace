@@ -2,6 +2,7 @@ package io.github.mindbound.createaerospace;
 
 import com.mojang.logging.LogUtils;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelCommands;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
@@ -35,7 +36,10 @@ public final class CreateAerospace {
         this.container = container;
         modBus.addListener(this::commonSetup);
         AerospaceRegistry.register(modBus);
+        modBus.addListener(AeroPanelNetwork::register);
         NeoForge.EVENT_BUS.addListener(AeroPanelCommands::register);
+        NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onLogout);
+        NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onServerStopped);
         if (FMLEnvironment.dist.isClient()) {
             AeroPanelClient.init(modBus);
         }

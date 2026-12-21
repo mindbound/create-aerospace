@@ -4,9 +4,14 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-21 (02:10): the aero panel's grid turn moved into the block state (roll and mirror, Arets's
-choice of 2026-12-20), built and tested in `claude-tmp\claude\aerospace-build-2`, uncommitted on top of 8fa41d0
-(the spike, committed by the user; draft message in `claude-tmp\claude\aerospace-spike\COMMIT_MSG.txt`). Before
+Last updated: 2026-12-21 (04:40): wings step 3, shaping, written in two parts (the coordinator's brief; Arets
+chose "aim and hold right-click" for dragging): part 1, the data and the server side (format v2 with design and
+offsets, in-plane edges, shared edges, placement, the edit service, undo, payloads, dev commands); part 2, the wrench's
+shaping mode. Built and tested in `claude-tmp\claude\aerospace-build-2`; uncommitted on top of ac3a93a, with two
+commit drafts and patches in `claude-tmp\claude\aerospace-shaping\` (the notes of 03:23 below go with part 1).
+Before that, 03:23: the turn change is committed (ac3a93a, by the user); the blank-copycat finding
+is fixed in the pack by packfixes 1.46.0 (`copycat_blank_redraw`), nothing changed in Aerospace. Before that, 02:10: the aero panel's grid turn moved into the block state (roll and mirror, Arets's
+choice of 2026-12-20), built and tested in `claude-tmp\claude\aerospace-build-2`. Before
 that, 2026-12-20 (23:40): the aero panel spike (wings step 1) written, built and tested on the PC. Before that, 17:30:
 Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b62a, Orekit as ff9cce7.
 
@@ -64,6 +69,19 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   The scratch copy has the pack's Sodium in `runmods\client\`, which only the client run gets (it crashes the
   dedicated test server); move it to `runmods-off\` for a client run without it. Dev clients
   log a Veil shader error (`veil:light/indirect_sphere`, 'readonly'): Veil 4.3.2 nested in Sable, not Aerospace's.
+- Game tests use two templates: `empty` (1 x 1 x 1) and `panel_field` (24 x 6 x 24, empty), for tests that place
+  several panels or a copy of them. Panel tests that need a player use `FakePlayerFactory` with a fresh profile:
+  `makeMockServerPlayerInLevel` gets other mods' payloads (Simulated's), which its test connection refuses.
+- Mutation checks (scratch only): `claude-tmp\claude\aerospace-shaping\mutate.py` breaks one rule at a time in the
+  scratch copy's sources and runs the game tests; every mutation must fail a test. Don't sync the scratch copy while
+  it runs (about a minute a mutation).
+- Shaping harnesses (scratch only, in `claude-tmp\claude\aerospace-spike\`): `ScratchShaping.java` (two hand-shaped
+  8 x 8 wings, one on a craft; screenshots and section re-mesh timing) and `ScratchShapingMode.java` (clicks and holds
+  the use key itself: enters the shaping mode, drags a height, an edge in the plane, undo and redo, then on a craft;
+  frame time, re-meshed sections, screenshots). Register them in the scratch `AeroPanelClient` and run the client with
+  `-PshapingTag=<tag>` (the scratch `build.gradle` sets `create_aerospace.shapingTag` and 1600 x 900).
+- `/aerospace_client panel remesh [runs]` times a re-mesh of the looked-at block's chunk section the vanilla way
+  (also how Sable builds its crafts' sections under Sodium).
 - Render checks without anyone at the PC: `claude-tmp\claude\aerospace-spike\ScratchScene.java` (scratch copy
   only, never in this clone) builds a flat creative world, places panels, assembles a Sable craft, takes
   screenshots and quits; register it in the scratch `AeroPanelClient` and add `-PpanelScene=<tag>` to the client
@@ -88,19 +106,28 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
 - `src/main/templates/META-INF/neoforge.mods.toml`: filled in from `gradle.properties` (`generateModMetadata`).
 - `src/main/java/.../AerospaceRegistry.java`: blocks, items, block entity types (DeferredRegister); the aero
   panel goes into the vanilla Building Blocks tab (no tab of our own yet).
-- `src/main/java/.../aeropanel/`: the aero panel (wings step 1, a spike). `AeroPanelBlock` (extends Copycats+'s
-  `CCWaterloggedCopycatBlock`), `AeroPanelBlockEntity` (extends `CCCopycatBlockEntity`), `AeroPanelShape` (the
-  9 x 9 grid, pure data), `AeroPanelFrame` (the one table of grid axes for FACING, roll and mirror, the model's
-  assembly transform, the block state's transform), `AeroPanelShapeNbt` (saved form, versioned), `AeroPanelTestShapes`,
-  `AeroPanelCommands` (`/aerospace panel shape <pos> <shape>`, dev tool). `client/`: `AeroPanelModel` (extends
-  `CopycatModelNeoForge`; writes face normals), `AeroPanelModelCore` (`CopycatModelCore.WithData`), `AeroPanelClient`
-  (model swap, tint, listeners), `AeroPanelDevTools` (`/aerospace_client panel timing|normals`, the unattended
-  timing), `SubLevelRemesh` (re-mesh on Sable sub-levels after load).
+- `src/main/java/.../aeropanel/`: the aero panel (wings steps 1 and 3). `AeroPanelBlock` (extends Copycats+'s
+  `CCWaterloggedCopycatBlock`; placement and adoption; the wrench), `AeroPanelBlockEntity` (extends
+  `CCCopycatBlockEntity`; the data, and on the client the shaping prediction), `AeroPanelLayer` (one layer: heights
+  and edge offsets), `AeroPanelData` (design + offsets), `AeroPanelShape` (the resolved shape: limits, Coons
+  places, fold and extent checks), `AeroPanelFrame` (the one table of grid axes for FACING, roll and mirror, the
+  model's assembly transform, the block state's transform), `AeroPanelShapeNbt` (saved form, v2, reads v1),
+  `AeroPanelSharing` (shared points, groups, the invariant check, placement adoption), `AeroPanelEdits` (the edit
+  service, server and client prediction), `AeroPanelHistory` (undo and redo), `AeroPanelNetwork` (payloads, checks,
+  rate limit), `AeroPanelGizmo` (ray-to-axis, picking, snapping), `AeroPanelTestShapes`, `AeroPanelCommands`
+  (`/aerospace panel shape|height|edge|clear|cleargroup|undo|redo|check`, dev tools). `client/`: `AeroPanelModel`
+  (extends `CopycatModelNeoForge`; writes face normals), `AeroPanelModelCore` (`CopycatModelCore.WithData`; moves
+  vertices in the plane too), `AeroPanelClient` (model swap, tint, listeners), `AeroPanelShapingMode` (the wrench's
+  mode: entering, picking, dragging, prediction, leaving), `AeroPanelMarkers` (the grid points drawn),
+  `AeroPanelKeys` (the mode's keys), `AeroPanelDevTools` (`/aerospace_client panel timing|normals|remesh`, the
+  unattended timing), `SectionRemeshTimer`, `SubLevelRemesh` (re-mesh on Sable sub-levels after load).
 - Data: `physics_block_properties/aero_panel.json` (Sable mass and volume 0.125, placeholders), mineable axe and
   pickaxe tags (as Copycats+), `sable:always_chunk_rendering` (a one-block craft otherwise loses the material).
 - `src/gametest/`: game tests (`SetupGameTests`: the hard dependencies load and resolve; `OrekitGameTests`:
   Orekit propagates an orbit with no data files; `AeroPanelGameTests`: the panel's data, every way of turning it
-  (Create, vanilla, Sable with Simulated), placement, light, mass).
+  (Create, vanilla, Sable with Simulated), placement, light, mass; `AeroPanelShapingGameTests`: format v2, Coons,
+  limits, shared points in every frame, random edits, placement, undo, the hand-shaped wing through saving,
+  schematics and a craft; `AeroPanelNetworkGameTests`: the payload checks; `AeroPanelGizmoGameTests`: the drag maths).
 
 ## Status
 
@@ -121,8 +148,53 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   valid. The block entity no longer remaps anything. Floor and ceiling panels point the chord along the look.
   Build clean, 15 of 15 game tests (13 for the panel; the new ones fail on deliberately broken code); timing
   unchanged for unturned panels, turned ones 40 to 58 us; screenshots of rolled and mirrored panels, flat,
-  upright and on a craft, with and without Sodium. Uncommitted on top of 8fa41d0. Waiting: Arets's eye check,
-  then the commit.
+  upright and on a craft, with and without Sodium. Committed by the user as ac3a93a (2026-12-21 02:24).
+- Arets's eye checks, 2026-12-21, with Sodium: in the first copy (8fa41d0), static panels, a panel on a turning
+  Create bearing and a craft with two propellers all rendered right. In the second copy (the turn change, world
+  test2): a schematic placed rotated and mirrored, a craft turned and partly taken apart (each wing kept its
+  bulge on the same side, Arets), a world reload; all right except blank Copycats+ copycats vanishing after the
+  craft was taken apart (not Aerospace's, see below). Not yet checked: floor and ceiling placement following the
+  look, the old-version panels of world test1 (copied into the second copy's saves), a run without Sodium, the
+  normals comparison (the commit came before these, Arets's call).
+- 2026-12-21, wings step 3 part 1 (shape data and the server side), uncommitted: format v2 (design + offsets,
+  in-plane edge offsets, zero parts left out), Coons places, limits, shared edges in every frame, placement
+  adoption, the edit service, undo and redo, payloads with their checks, dev commands. A design critique and a
+  review by fresh readers found real problems (folded cells, a step at adopted edges, undo gaps, diagonal cells,
+  joins drawing edges apart, ...), all fixed. Game tests: 51 of 51 for part 1 alone; mutation checks: every rule
+  broken on purpose fails a test (31 mutations, all caught). Measured: a corner edit with four holders 60 to 75 us,
+  an inner point 3 us; model build unchanged with in-plane offsets (38 to 55 us); a section holding a 64-panel wing
+  re-meshes in about 7 ms (one flat panel's section 1 ms).
+- 2026-12-21, wings step 3 part 2 (the wrench's shaping mode), uncommitted: works in a dev client with Sodium
+  (entering, markers, hover, a height drag with the lock, an edge in the plane, undo and redo, the same on a Sable
+  craft); 53 of 53 game tests. Markers for a 64-panel group (4225 points) cost about 0.5 ms a frame; a 20 Hz drag
+  re-meshes about 13 sections a second on the ground, up to about 40 on a craft (points near section corners).
+  Eye check by Arets next (steps in the report of 2026-12-21).
+
+## Shaping (wings step 3): what was learned (2026-12-21)
+
+- With each edge's points spread evenly between its corners, the Coons patch reduces to straight interpolation
+  along rows and columns, so rows never fold while the chord is positive. Cells can still fold: a corner moved in
+  along both axes, or two edge points next to a corner moved in (a rounded tip). So edits search for the furthest
+  value that folds nothing (each cell's turn is linear in the value), and a folded planform from data is drawn flat.
+- Shared points are kept as identical copies in every holder (schematics, contraptions and crafts carry them), and
+  the check compares the stored values; but a value the shape has to move (a chord below 1/16) is drawn elsewhere
+  though stored equal, so edits that would do that are refused (`areExtentsHeld`).
+- Placement: free edges sloping straight between their corners and blending the middle and thickness keeps a new
+  panel from a step or a hole; two neighbours reaching into the same cell from two sides can still fold it, and their
+  reach is taken back. Placed against a panel's side (a face in its plane), a panel copies its frame; otherwise
+  wings built in the air would get a perpendicular panel and share nothing.
+- Copycats+ takes the material back on a plain wrench click (`ICopycatBlock.onWrenched`), and sneak + wrench calls
+  that and then picks the block up; the panel overrides both, so the click is the mode's and sneak still returns the
+  material. The client takes the click first (`InputEvent.InteractionKeyMappingTriggered`, cancelled).
+- Sable: `player.canInteractWithBlock` is sub-level aware (Sable's mixin), so it is the reach check; on the client
+  `Sable.HELPER.getContainingClient(pos).renderPose()` takes plot positions to the world for drawing, and its
+  inverse takes the view ray into plot space for picking and dragging.
+- A blank flat panel moved by Sable needs a redraw on its first data from the server, as Copycats+ redraws only for
+  a new material (packfixes' `copycat_blank_redraw` does the same in the pack).
+- NeoForge payload handlers run on the server thread by default; a payload the other side lacks refuses the login.
+- Undo per panel: a step is undone only in its dimension and only for panels the player may change; joins after an
+  undo keep edges closed but never fold or narrow a neighbour; a stroke merges into its step only if no one changed
+  its panels in between. History is lost on logout and server stop (by design, in memory).
 
 ## Aero panel: what was learned (2026-12-20)
 
@@ -150,6 +222,16 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   it (light and colour can wrap). Sable meshes sub-levels with vanilla's renderer even under Sodium, so a `tall`
   panel's out-of-cell part came out black on a craft. Fixed: no ambient occlusion for a shape that leaves its
   cell (`AeroPanelModel.useAmbientOcclusion`); Sodium's own lighter clamps and was fine.
+- Blank copycats (no material) vanish when Sable moves them: onto a craft (assembly) or back into the world
+  (taking it apart), until something re-meshes their section; a reload brings them back. Reproduced 2026-12-21
+  with and without Sodium, also with no aero panels anywhere, so it is Copycats+ with Sable, not Aerospace: the
+  client meshes the section before the new block entity has model data, NeoForge's model-data refresh doesn't
+  re-mesh, and Copycats+ redraws on data only when the material changes. Aero panels redraw when their shape
+  arrives, and on a craft `SubLevelRemesh` re-meshes their section, which also brings back copycats beside them.
+  Fixed in the pack by packfixes 1.46.0's `copycat_blank_redraw` (2026-12-21, installed); upstream is Copycats+
+  #419, our comment posted by the user (draft in `packfixes\reports\`); nothing in Aerospace. Probe and reproduction harnesses in
+  `claude-tmp\claude\aerospace-spike\` (`ScratchProbe`, `ScratchRepro`, which also covers Create's, multi-state and
+  Additions' copycats; it is registered in a scratch copy only).
 - A game test that ends right after Sable takes a craft apart makes the server's shutdown save fail ("Body has
   been removed"): Sable drops the emptied craft a few ticks later. The test waits 25 ticks; in play it doesn't
   arise.
