@@ -4,7 +4,9 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-21 (04:40): wings step 3, shaping, written in two parts (the coordinator's brief; Arets
+Last updated: 2026-12-21 (05:54): wings step 3 committed by the user as 8a3d6d2 (both parts in one commit), and
+Arets's eye check passed with Sodium (every step; drags smooth, undo and redo keys work, Sable crafts fine); the run
+without Sodium comes later. Before that, 04:40: wings step 3, shaping, written in two parts (the coordinator's brief; Arets
 chose "aim and hold right-click" for dragging): part 1, the data and the server side (format v2 with design and
 offsets, in-plane edges, shared edges, placement, the edit service, undo, payloads, dev commands); part 2, the wrench's
 shaping mode. Built and tested in `claude-tmp\claude\aerospace-build-2`; uncommitted on top of ac3a93a, with two
@@ -156,7 +158,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   craft was taken apart (not Aerospace's, see below). Not yet checked: floor and ceiling placement following the
   look, the old-version panels of world test1 (copied into the second copy's saves), a run without Sodium, the
   normals comparison (the commit came before these, Arets's call).
-- 2026-12-21, wings step 3 part 1 (shape data and the server side), uncommitted: format v2 (design + offsets,
+- 2026-12-21, wings step 3 part 1 (shape data and the server side), committed as 8a3d6d2: format v2 (design + offsets,
   in-plane edge offsets, zero parts left out), Coons places, limits, shared edges in every frame, placement
   adoption, the edit service, undo and redo, payloads with their checks, dev commands. A design critique and a
   review by fresh readers found real problems (folded cells, a step at adopted edges, undo gaps, diagonal cells,
@@ -164,11 +166,16 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   broken on purpose fails a test (31 mutations, all caught). Measured: a corner edit with four holders 60 to 75 us,
   an inner point 3 us; model build unchanged with in-plane offsets (38 to 55 us); a section holding a 64-panel wing
   re-meshes in about 7 ms (one flat panel's section 1 ms).
-- 2026-12-21, wings step 3 part 2 (the wrench's shaping mode), uncommitted: works in a dev client with Sodium
+- 2026-12-21, wings step 3 part 2 (the wrench's shaping mode), committed as 8a3d6d2: works in a dev client with Sodium
   (entering, markers, hover, a height drag with the lock, an edge in the plane, undo and redo, the same on a Sable
   craft); 53 of 53 game tests. Markers for a 64-panel group (4225 points) cost about 0.5 ms a frame; a 20 Hz drag
   re-meshes about 13 sections a second on the ground, up to about 40 on a craft (points near section corners).
-  Eye check by Arets next (steps in the report of 2026-12-21).
+  Arets's eye check, 2026-12-21, with Sodium: every step passed (drags smooth and responsive, the undo and redo
+  keys work, no problems on assembled Sable crafts); the run without Sodium is still to do. Then, for comparison
+  only, markers faded by their angle from the view ray (full within 12 degrees, 18 % beyond 35) in the scratch copy
+  (harness `claude-tmp\claude\aerospace-spike\ScratchMarkerFade.java`, the change as `marker-fade.diff` beside it);
+  about 0.15 ms a frame more for 4225 markers. Arets's decision: the markers stay as they are, no fade; a config
+  toggle for it maybe later. The scratch copy is back to the clone's sources.
 
 ## Shaping (wings step 3): what was learned (2026-12-21)
 
