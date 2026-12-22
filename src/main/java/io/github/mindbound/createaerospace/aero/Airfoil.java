@@ -112,6 +112,26 @@ public final class Airfoil {
         return a;
     }
 
+    /**
+     * The section a share {@code w} (0 to 1) of the way from {@code a} to {@code b}, every value between theirs: always
+     * valid, as every limit is a straight one (rounding a thickness under its floor is made up).
+     */
+    public static Airfoil blend(Airfoil a, Airfoil b, double w) {
+        if (w <= 0 || a.equals(b)) {
+            return a;
+        }
+        if (w >= 1) {
+            return b;
+        }
+        int[] z = new int[STATIONS], t = new int[STATIONS];
+        int e = (int) Math.floor(a.tail + w * (b.tail - a.tail));
+        for (int k = 0; k < STATIONS; k++) {
+            z[k] = (int) Math.round(a.camber[k] + w * (b.camber[k] - a.camber[k]));
+            t[k] = (int) Math.max(minThickness(k, e), Math.round(a.thickness[k] + w * (b.thickness[k] - a.thickness[k])));
+        }
+        return new Airfoil(z, t, (int) Math.round(a.nose + w * (b.nose - a.nose)), e);
+    }
+
     private static boolean small(double v) {
         return Double.isFinite(v) && Math.abs(v) <= 1;
     }

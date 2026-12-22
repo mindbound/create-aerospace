@@ -4,7 +4,15 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-21 (22:50): wings step 6 part 3, the Chord and NACA tabs (Arets: "I think we're good to go
+Last updated: 2026-12-22 (05:25): wings step 6 part 4, the Span tab (dihedral, twist, sections along the span; Arets's
+go-ahead after part 3): built in `aerospace-build-4`, three plans judged, a plan critique and three review rounds (37,
+16, 7 and 3 real problems, all fixed), 111 game tests, 89 unit tests, 231 mutation checks, dev client with and
+without Sodium; copied into this clone uncommitted on top of 143519a; commit draft
+`claude-tmp\claude\aerospace-diagram\COMMIT_MSG-part4.txt`. It also fixes the lifting line for deep chords at an angle
+(wrong stall and span efficiency since part 3's incidence, on wings 3 or more blocks deep) and the figures of tapers
+built in blocks at an angle. Fins with a side view are their own part, next. Before that, 2026-12-21 (23:50): part 3
+committed and pushed by Arets as 143519a, after checking it in the dev client ("so far everything is looking very
+good"). Before that, 22:50: wings step 6 part 3, the Chord and NACA tabs (Arets: "I think we're good to go
 for that"): a design's section (`aero/Airfoil`, the NACA library) laid onto the panels' heights with the planform,
 Clear heights; built in `aerospace-build-4`, a plan critique and two review rounds (30, 20 and 7 real problems, all
 fixed), 100 game tests, 78 unit tests, 141 mutation checks, dev client with and without Sodium; copied into this
@@ -157,6 +165,15 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   without `-I`), `screenshots-part3\`, `COMMIT_MSG-part3.txt`; `ScratchPlanform.java` runs the chord scene for tags
   starting with `pc` (handles dragged, nose, tail, incidence, a library pick, Apply and Undo, a side view of the laid
   section, the same on a craft). Unit tests for the section: `src/test/.../aero/AirfoilTest.java`.
+  Part 4 (the span): `PLAN-part4.md` (its revisions at the end win), `critique-4.md`, `review-part4.md`,
+  `review-part4-round2.md` and `-round3.md`, `mutate4.py` (every part's breaks, D*, E* and F* part 4's: 231 in all) run by
+  `mutate_par.py` (`python mutate_par.py mutate4 8 [ids or prefixes]`: eight worker copies in
+  `claude-tmp\claude\aerospace-mut\`, so the build copy is never broken; all of them take about half an hour. It runs Gradle with
+  `--no-watch-fs`: with eight copies building at once file watching missed a change, and a break "survived" unbuilt),
+  `copy_part4.py <target>` (copies the sources without the scratch-only parts), `screenshots-part4\`,
+  `COMMIT_MSG-part4.txt`, `steps\` (a driver that lays designs on wings and prints their figures without the game:
+  `Steps.java` with its class path in `new.args`); `ScratchPlanform.java` runs the span scenes for tags starting with `ps` (a flat glider) and
+  `pst` (a wing built in steps), `pn` for one with many notes at once. Unit tests: `src/test/.../aero/SpanTest.java`.
 - `/aerospace_client panel remesh [runs]` times a re-mesh of the looked-at block's chunk section the vanilla way
   (also how Sable builds its crafts' sections under Sodium).
 - Render checks without anyone at the PC: `claude-tmp\claude\aerospace-spike\ScratchScene.java` (scratch copy
@@ -218,21 +235,23 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   lifting system, figures and the polar table; `fly` for mass, centre of mass and air), `WingSolver` (one daemon
   thread, newest job per slot wins; `surfaceWing`, `sameSurface` and `MAIN`: which wing a sheet's surface offset
   picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingDesign` (part 2: stations y,
-  LE, TE; presets, split, merge; NBT; part 3: a section and incidence, `meanChord`),
+  LE, TE; presets, split, merge; NBT; part 3: a section and incidence, `meanChord`; part 4: a station's dihedral,
+  twist and own section, `smooth`, `rise`, `angleAt`, `sectionAt`, the edits that keep them),
   `WingDesignSampler` (part 2: a design laid onto the main wing's panels: new design layers, marks, the anchor, the
   cells to fill, refusals; `asBuilt`; `point`/`coords` map design and snapshot coordinates; part 3: the heights pass
-  laying a section, `reachRefusal`).
+  laying a section, `reachRefusal`; part 4: `Levels`, the steps and the one dihedral that fits them, each line at its
+  own height, angle and section, the refusal of a torn wing).
 - `src/main/java/.../aero/Airfoil.java` (part 3): a wing section as designed: camber and thickness at six stations,
   nose radius, trailing edge, all in 1/65536 of the chord; monotone cubics; `moved` (the handles' drags), the NACA
   library (`LIBRARY`, `naca`, `entryOf`), `section(points)` for the estimates.
 - `src/main/java/.../diagram/`: the wing design diagram. `WingDiagramItem` (hangs the sheet), `WingDiagramEntity`
   (a `HangingEntity` on any of six faces; the craft's flight turns, the design and the surface offset as synced
-  data; other surfaces' designs (at most 8) on the server; saved `Diagram` compound, version 4 with `Design`,
+  data; other surfaces' designs (at most 8) on the server; saved `Diagram` compound, version 5 with `Design`,
   `Surface`, `Others`; newer data kept (its offsets turned); rotate and mirror; Create schematic item requirement),
-  `WingDiagramNetwork` (version 4: craft mass and centre-of-mass request and reply, flight settings, the design
+  `WingDiagramNetwork` (version 5: craft mass and centre-of-mass request and reply, flight settings, the design
   (save or Apply, for the surface it was made for; an empty save leaves none), the surface, undo and redo, Clear
   heights, the outcome reply; `mayChange` the shared checks). `client/`: `WingDiagramScreen`
-  (tabs Wing, Planform, Chord and NACA: top view, figures, the design's outline and handles, presets, segments, the
+  (tabs Wing, Planform, Span, Chord and NACA: top view, the wing from behind, figures, the design's outline and handles, presets, segments, the
   section's outline and handles, nose and incidence buttons, the library, Apply, Undo, Clear heights, the
   preview on a second solver slot), `WingDiagramRenderer` (the sheet), `WingDiagramClient` (renderer, opening,
   replies). `aeropanel/AeroPanelEdits.SetDesigns`: many panels' design layers at once, checked (edges and heights),
@@ -249,7 +268,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   every frame and shape, SetDesigns, Apply and undo through the payloads on the ground and on a craft, sheet
   formats; `WingSurfaceGameTests`: picking a surface; `WingSectionGameTests`: sections saved and refused, laid in every
   frame, read back by the strips, taper steps, slots, flaps, dihedral, what keeps its heights, hand edits, height
-  checks, Apply, Clear heights). Tests that gather from the level use their own structure's panels (`gatherHere`) or
+  checks, Apply, Clear heights; `WingSpanGameTests`: the span's data and edits, laying it, steps, flaps, limits,
+  refusals, figures, Apply). Tests that gather from the level use their own structure's panels (`gatherHere`) or
   build their wing high above the field (y 30, 50, 70, 90, 110, 130, 150, 170, 190, 210: apart from each other's
   reach).
 
@@ -340,14 +360,59 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   readers) found 16 real problems, all fixed. Dev client with and without Sodium: the tail picked, tapered, applied,
   the main wing picked back. Next: Chord and the NACA library, then Span (fins, with a side view).
 - 2026-12-21, wings step 6 part 3 (the Chord and NACA tabs: a section laid with the planform, Clear heights), built
-  in `aerospace-build-4` and copied into this clone uncommitted on top of d5cfe77: 100 game tests and 78 unit
+  in `aerospace-build-4`, committed by Arets as 143519a (Arets checked it in the dev client): 100 game tests and 78 unit
   tests pass, `gradlew build` clean with -Xlint:all; each of 141 deliberate breaks fails a test; a plan critique
   (3 readers) and two code reviews (6 and 4 readers, each finding checked by a second) found 30, 20 and 7 real
   problems, all fixed. Dev client with and without Sodium: the Chord tab's handles, the nose, tail and incidence, a
   NACA pick, Apply and Undo on the ground and on a craft, a laid NACA 4415 seen side on
   (`claude-tmp\claude\aerospace-diagram\screenshots-part3\`). Next: Span (dihedral, twist, fins with a side view).
+- 2026-12-22, wings step 6 part 4 (the Span tab: dihedral, twist, sections along the span), built in
+  `aerospace-build-4` and copied into this clone uncommitted on top of 143519a: 111 game tests and 89 unit tests
+  pass, `gradlew build` clean with -Xlint:all; each of 231 deliberate breaks fails a test; a plan critique (3 readers) and
+  three code reviews (4, 3 and 2 readers, each finding checked by a second) found 37, 16, 7 and 3 real problems,
+  all fixed.
+  Dev client with and without Sodium: a flat glider given dihedral, washout and a tip section, on the ground and on a
+  craft; a wing built in steps joined on one line (span efficiency 0.29 to about 1.00)
+  (`claude-tmp\claude\aerospace-diagram\screenshots-part4\`). Next: fins, with a side view.
 
 ## Wing design diagram (step 6): what was learned (2026-12-21)
+
+The span (part 4, 2026-12-22):
+
+- The lifting line's control point must lie along the wake, not along the tilted chord: half a deep chord behind the
+  bound vortex, a few degrees of tilt take it more than a strip's width off the sheet of trailing legs, the matrix goes
+  bad and neighbouring strips' lifts alternate (4 blocks deep at 10 degrees: stall 2.7 degrees, e 0.16; right: 14 and
+  1.0). Finer strips make it worse. The tilt acts through the zero-lift normal alone, as AVL's section incidence does.
+- Where the chord steps with one edge straight (a taper built in blocks), the two runs share a line whose nose or tail is
+  the shorter one's. Read as it stands, the longer strip's quarter-chord point there lies off its neighbour's once the
+  wing has incidence, their trailing legs don't cancel and the wing has a slit (4 to 2 blocks, 5 degrees: e 0.99 to
+  0.85): `Strips.joinColumns` gives it the neighbour's height where the surfaces meet. The shared line goes to the run whose
+  end is nearer in blocks; as a part of the chord the deeper run had all but the edge point, a spike that took a
+  stall from 16 to 4 degrees at 10 degrees of incidence.
+- Two runs that touch in one corner only (a flap behind a slot beside a deeper column, a 1-block staircase): the corner
+  belongs to one of them, and the other's last strip read a nose or tail turned up to it (5 degrees: stall 15 degrees to
+  0). `Strips` reads such a strip from its other line alone. A column standing off its neighbour as a whole (tilted by
+  hand, or held by a height limit) is brought to it over its whole width: put into the last strip it banked up to 60
+  degrees and stalled first.
+- Panels can't show a wing's height by themselves: a wing built a layer up every few blocks is one design with steps.
+  Stepped lays dihedral on top of the steps; Smooth lays one line, each panel taking its layer off it. The best single
+  dihedral is the one whose worst miss is least (least squares rejected ordinary staircases), if that is under 0.85
+  block.
+- Which run is the wing in each column: the longest, then the one that best carries the last column's chord on (both ends,
+  then the leading edge), before layers count. Layers first, a flap lying in the inner wing's layer hid a step; the
+  chord first, a swept wing's slats were taken for the wing. A flap deeper than the wing's own chord is still taken
+  for it (known, a `shortcut:` in `levels`).
+- Heights are stretched so the strips, which cut square to the chord and the bound vortex, read the designed section
+  (`Strips.layStretch`): by the dihedral's cosine and the incidence's, with a term for sweep.
+- A run that keeps its heights beside a lifted one is a wall in the wing: refused. Its chord line is compared, never its
+  middle at the quarter chord (camber alone puts that over an eighth of a block off on a 4-block chord), and hand edits
+  on top are the player's.
+- The two stations of a chord step stand 1/64 block apart: a dihedral over that gap alone moves nothing and reads 45
+  degrees, and a knee in the twist there is within rounding of straight. The gap bends with the segment inboard, and a
+  straight run is judged over its whole length.
+- Everything the design keeps through a change of planform (height, angle, the tip's section) is read from the old
+  design at the new stations, never copied station by station.
+- Span efficiency is that of the lift that grows with the angle of attack; twist isn't in it (the glide figures have it).
 
 Sections (part 3):
 
@@ -356,7 +421,7 @@ Sections (part 3):
   the chord line goes through the block's middle at the quarter chord (the bound vortex's line stays level), tilted
   by the incidence, and heights are stretched by 1 + tan^2 so that, read square to the tilted chord over its longer
   length, they are exactly the designed thickness and camber (only the stations shift, by camber x tan, under 1 %).
-- Where two runs share a point (a taper step, a staircase) the run nearer its own end wins, a leading edge before a
+- Where two runs share a point (a taper step, a staircase) the run nearer its own end (in blocks, part 4) wins, a leading edge before a
   trailing one, then the shorter chord, then the run's place (never snapshot order: two sheets on one craft must lay
   the same). Every nose stays closed; a crease where the winner switches is accepted.
 - A run is kept whole when the section takes it out of the height limits on its own or with its hand edits, or when

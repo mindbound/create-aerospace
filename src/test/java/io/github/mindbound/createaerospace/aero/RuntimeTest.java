@@ -161,7 +161,7 @@ class RuntimeTest {
         for (Strip t : tail) {
             Vector3D w = Vector3D.ZERO;
             for (int j = 0; j < wing.size(); j++) {
-                w = w.add(g[j], wingAlone.influence(t.controlPoint(), j));
+                w = w.add(g[j], wingAlone.influence(t.controlPoint(TestWings.WAKE), j));
             }
             downwash -= w.getZ() / tail.size();
         }

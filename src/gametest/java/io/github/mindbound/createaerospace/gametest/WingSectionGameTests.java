@@ -70,15 +70,17 @@ public final class WingSectionGameTests {
     private WingSectionGameTests() {}
 
     private static final int SCALE = AeroPanelShape.SCALE;
+    /** A section 40 % thick: over eight blocks, taller than a panel's reach. */
+    static final Airfoil TALL = Airfoil.naca("0021").moved(Airfoil.Handle.UPPER, 2, 1, true, false);
 
     // ---- helpers ---------------------------------------------------------------------------------------------
 
-    private static WingDesign asBuilt(WingPanels.Snapshot s) {
+    static WingDesign asBuilt(WingPanels.Snapshot s) {
         return WingDesignSampler.asBuilt(s, WingAssembly.layout(s.panels(), Direction.EAST));
     }
 
     /** {top, bottom} of the world surfaces (block-relative to the panel's layer) of panel k's point (i, j), and its shown x and z. */
-    private static double[] surfaceAt(WingPanels.Snapshot s, int k, int i, int j) {
+    static double[] surfaceAt(WingPanels.Snapshot s, int k, int i, int j) {
         WingPanels.Panel p = s.panels().get(k);
         AeroPanelShape shape = p.data().shape();
         Vec3 o = Vec3.atLowerCornerOf(p.rel());
@@ -98,7 +100,7 @@ public final class WingSectionGameTests {
      * Every grid point's world surfaces by its nominal place (x and z in eighths, the layer), checking that every
      * panel holding a point shows it the same (panels facing up and down included).
      */
-    private static Map<String, double[]> surfaces(GameTestHelper helper, WingPanels.Snapshot s, String what) {
+    static Map<String, double[]> surfaces(GameTestHelper helper, WingPanels.Snapshot s, String what) {
         Map<String, double[]> out = new HashMap<>();
         for (int k = 0; k < s.panels().size(); k++) {
             if (s.panels().get(k).axes().facing().getAxis() != Direction.Axis.Y) {
@@ -119,7 +121,7 @@ public final class WingSectionGameTests {
     }
 
     /** The world surfaces at nominal (x, z) in layer y. */
-    private static double[] at(Map<String, double[]> surfaces, double x, double z, int y) {
+    static double[] at(Map<String, double[]> surfaces, double x, double z, int y) {
         double[] v = surfaces.get(Math.round(x * 8) + "," + Math.round(z * 8) + "," + y);
         if (v == null) {
             throw new IllegalArgumentException("no point at " + x + ", " + z + ", " + y);
@@ -139,7 +141,7 @@ public final class WingSectionGameTests {
         return Math.abs(got[0] - want[0]) <= raws / (double) SCALE + 1e-12 && Math.abs(got[1] - want[1]) <= raws / (double) SCALE + 1e-12;
     }
 
-    private static String show(double[] v) {
+    static String show(double[] v) {
         return String.format("%.5f/%.5f", v[0], v[1]);
     }
 
@@ -199,7 +201,7 @@ public final class WingSectionGameTests {
         WingDesign split = d.split(0);
         assertTrue(helper, d.section().equals(split.section()) && split.incidence() == 2.5, "split keeps it");
         assertTrue(helper, d.section().equals(split.merge(0).section()), "merge keeps it");
-        assertTrue(helper, d.section().equals(d.with(1, new WingDesign.Station(6, 0.4, 1.4)).section()), "an edit keeps it");
+        assertTrue(helper, d.section().equals(d.withEdges(1, 6, 0.4, 1.4).section()), "an edit keeps it");
         assertTrue(helper, Math.abs(plain.meanChord() - 1.5) < 1e-12, "the mean chord: " + plain.meanChord());
         helper.succeed();
     }
@@ -321,7 +323,7 @@ public final class WingSectionGameTests {
             double[] le = at(surf, 0, z, 0), te = at(surf, 2, z, 0), mid = at(surf, 1, z, 0);
             assertTrue(helper, le[0] == le[1], "both noses closed on the step line: " + show(le));
             assertTrue(helper, near(te, laid(a, 1, 2, 0), 1), "the shorter run's trailing edge on the step line: " + show(te));
-            assertTrue(helper, near(mid, laid(a, 1 / 3.0, 3, 0), 1), "inside both, the run nearer its end: " + show(mid));
+            assertTrue(helper, near(mid, laid(a, 1 / 2.0, 2, 0), 1), "all along its chord, the shorter run's: " + show(mid));
         }
         // a 1-deep staircase touching at corners: each corner is one's nose and another's tail, and the nose wins
         List<Placed> stairs = new ArrayList<>();
@@ -458,7 +460,7 @@ public final class WingSectionGameTests {
         WingDesignSampler.Result rs = sample(sm, asBuilt(sm).withSection(a, 0));
         Map<String, double[]> healed = surfaces(helper, WingDesignSampler.applied(sm, rs), "joined");
         assertTrue(helper, rs.pointsKept() == 0 && near(at(healed, 0.5, 0, 0), laid(a, 0.5, 1, 0), 1), "the seam is joined: " + show(at(healed, 0.5, 0, 0)));
-        // hand edits that differ at shared points keep those points as they are, and say so
+        // hand edits that differ at shared points stay as they are, on top of one section under all of them
         List<Placed> handSeam = new ArrayList<>(wing(1, -4, 3, UP));
         AeroPanelLayer.Builder lifted = AeroPanelLayer.ZERO.toBuilder();
         for (int j = 0; j <= 8; j++) {
@@ -470,27 +472,24 @@ public final class WingSectionGameTests {
         WingPanels.Snapshot hs = snapshot(handSeam, Map.of());
         WingDesignSampler.Result rh = sample(hs, asBuilt(hs).withSection(a, 0));
         WingPanels.Snapshot hsAfter = WingDesignSampler.applied(hs, rh);
-        for (int i = 0; i <= 8; i++) {
-            for (int j : new int[] {0, 8}) {
-                assertTrue(helper, hsAfter.panels().get(middle).data().design().upperRaw(i, j) == 4608, "the hand seam's points keep their heights");
-            }
+        for (int j : new int[] {0, 4, 8}) {
+            double[] lifted0 = surfaceAt(hsAfter, middle, 4, j), beside = surfaceAt(hsAfter, middle + (j == 0 ? -1 : 1), 4, 8 - j);
+            assertTrue(helper, rh.pointsKept() == 0 && near(new double[] {lifted0[0] - 100.0 / SCALE, lifted0[1]}, laid(a, 0.5, 1, 0), 1)
+                    && (j == 4 || near(beside, laid(a, 0.5, 1, 0), 1)), "the section under the hand seam: " + rh.pointsKept() + ", " + show(lifted0) + ", " + show(beside));
         }
-        double[] inside = surfaceAt(hsAfter, middle, 4, 4);
-        assertTrue(helper, rh.pointsKept() == 3 && near(new double[] {inside[0] - 100.0 / SCALE, inside[1]}, laid(a, 0.5, 1, 0), 1),
-                "the panel's own points take it, the three panels with kept points counted: " + rh.pointsKept() + ", " + show(inside));
         // a fin beside the tip is no reason to keep the tip's heights
         List<Placed> finned = new ArrayList<>(wing(1, -4, 3, UP));
         finned.add(new Placed(new BlockPos(0, 0, 4), frame(Direction.SOUTH, 0, false)));
         WingPanels.Snapshot fs = snapshot(finned, Map.of());
         Map<String, double[]> fsurf = surfaces(helper, WingDesignSampler.applied(fs, sample(fs, asBuilt(fs).withSection(a, 0))), "finned");
         assertTrue(helper, near(at(fsurf, 0.5, 4, 0), laid(a, 0.5, 1, 0), 1), "the tip beside the fin takes the section: " + show(at(fsurf, 0.5, 4, 0)));
-        // a deep section at a steep incidence leaves the height limits: kept whole, nothing changed
+        // a section taller than a panel's reach fits at no height: kept whole, nothing changed
         WingPanels.Snapshot big = snapshot(wing(8, -2, 1, UP), Map.of());
-        WingDesignSampler.Result rb = sample(big, asBuilt(big).withSection(Airfoil.naca("0021"), 10));
+        WingDesignSampler.Result rb = sample(big, asBuilt(big).withSection(TALL, 0));
         assertTrue(helper, rb.refusal() == null && rb.designs().isEmpty() && rb.heightsKept() == 32,
-                "an 8-block chord at 10 degrees keeps its heights: " + rb.designs().size() + ", kept " + rb.heightsKept());
-        // a hand edit bringing an out-of-range trailing edge back in range doesn't let it be laid: clearing the edit would
-        // leave a clamped section
+                "an 8-block chord 40 % thick keeps its heights: " + rb.designs().size() + ", kept " + rb.heightsKept());
+        // a hand edit bringing an out-of-range trailing edge back in range doesn't count: the section is laid where it fits
+        // on its own, or clearing the edit would leave a clamped one
         List<Placed> raisedTail = new ArrayList<>();
         AeroPanelLayer.Builder up = AeroPanelLayer.ZERO.toBuilder();
         for (int j = 0; j <= 8; j++) {
@@ -505,7 +504,14 @@ public final class WingSectionGameTests {
         }
         WingPanels.Snapshot rt = snapshot(raisedTail, Map.of());
         WingDesignSampler.Result rr = sample(rt, asBuilt(rt).withSection(a, 10));
-        assertTrue(helper, rr.designs().isEmpty() && rr.heightsKept() == 16, "held though the hand edit brings it in range: " + rr.heightsKept());
+        int lowest = Integer.MAX_VALUE;
+        for (AeroPanelLayer l : rr.designs().values()) {
+            for (short v : l.rawLower()) {
+                lowest = Math.min(lowest, v);
+            }
+        }
+        assertTrue(helper, rr.heightsKept() == 0 && rr.designs().size() == 16 && rr.count(WingDesignSampler.Mark.HELD) == 16
+                && Math.abs(lowest - AeroPanelShape.MIN_RAW) <= 1 && lowest >= AeroPanelShape.MIN_RAW, "laid just inside the limit, and marked: " + lowest);
         // a taper to the shortest tip chord: no cell without thickness anywhere
         WingPanels.Snapshot tp = snapshot(wing(1, -6, 5, UP), Map.of());
         WingPanels.Snapshot tpAfter = WingDesignSampler.applied(tp, sample(tp, WingDesign.of(6, 0, 1, 15 / 32.0, 17 / 32.0).withSection(a, 0)));
@@ -701,7 +707,7 @@ public final class WingSectionGameTests {
             level.addFreshEntity(sheet);
             WingPanels.Snapshot ds = WingPanels.gather(level, on);
             WingDesign steep = WingDesignSampler.asBuilt(ds, WingAssembly.layout(ds.panels(), WingAssembly.defaultWake(ds.panels())))
-                    .withSection(Airfoil.naca("0021"), 10);
+                    .withSection(TALL, 0);
             WingDiagramNetwork.Outcome refused = design(player(helper, on), sheet, steep, true, 0);
             assertTrue(helper, refused != null && !refused.done() && refused.message().contains("can't be laid"), "out of the limits: " + refused);
             helper.succeed();
@@ -924,11 +930,12 @@ public final class WingSectionGameTests {
         assertTrue(helper, WingDiagramNetwork.handleDesign(player, new WingDiagramNetwork.Design(diagram.getId(), new CompoundTag(), false, 0, Optional.empty())) == null
                 && diagram.design() == null, "an empty save leaves none");
         assertTrue(helper, design(player, diagram, d, false, 0) == null && d.equals(diagram.design()), "saved again");
-        // format 4 saved with it, format 3 read without one, format 5 kept as it is
+        // saved with it, format 3 read without one, a newer format kept as it is
         CompoundTag tag = new CompoundTag();
         diagram.save(tag);
-        assertTrue(helper, tag.getCompound("Diagram").getInt("Version") == 4 && tag.getCompound("Diagram").getCompound("Design").contains("Section"),
-                "saved as format 4 with its section: " + tag.getCompound("Diagram"));
+        assertTrue(helper, WingDiagramEntity.VERSION == 5, "a new form of the sheet needs a new version, and a test that the last one loads");
+        assertTrue(helper, tag.getCompound("Diagram").getInt("Version") == WingDiagramEntity.VERSION && tag.getCompound("Diagram").getCompound("Design").contains("Section"),
+                "saved with its section: " + tag.getCompound("Diagram"));
         CompoundTag copy = tag.copy();
         copy.putUUID("UUID", UUID.randomUUID());
         WingDiagramEntity loaded = (WingDiagramEntity) EntityType.loadEntityRecursive(copy, level, e -> e);
@@ -941,11 +948,11 @@ public final class WingSectionGameTests {
         WingDiagramEntity three = (WingDiagramEntity) EntityType.loadEntityRecursive(v3, level, e -> e);
         assertTrue(helper, three != null && !three.hasKeptData() && three.design() != null && three.design().section() == null
                 && three.design().stations().equals(d.stations()), "a format 3 sheet reads its planform");
-        CompoundTag v5 = tag.copy();
-        v5.getCompound("Diagram").putInt("Version", 5);
-        v5.putUUID("UUID", UUID.randomUUID());
-        WingDiagramEntity five = (WingDiagramEntity) EntityType.loadEntityRecursive(v5, level, e -> e);
-        assertTrue(helper, five != null && five.hasKeptData() && five.design() == null, "a format 5 sheet is read only");
+        CompoundTag next = tag.copy();
+        next.getCompound("Diagram").putInt("Version", WingDiagramEntity.VERSION + 1);
+        next.putUUID("UUID", UUID.randomUUID());
+        WingDiagramEntity later = (WingDiagramEntity) EntityType.loadEntityRecursive(next, level, e -> e);
+        assertTrue(helper, later != null && later.hasKeptData() && later.design() == null, "a newer format's sheet is read only");
         helper.succeed();
     }
 }

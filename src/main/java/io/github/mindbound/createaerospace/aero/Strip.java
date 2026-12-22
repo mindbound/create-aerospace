@@ -36,10 +36,15 @@ public record Strip(int wing, Vector3D leadingEdge, Vector3D trailingEdge, Vecto
      * Where the lifting line enforces flow along the zero-lift line: Weissinger's three-quarter-chord point, moved so
      * that an unbounded strip of this section would have its own lift slope a0: a0 c/(4 pi) streamwise behind the
      * middle of the bound vortex (half a chord, the 3/4-chord point, for a0 = 2 pi; it follows from DeYoung and
-     * Harper's correction, NACA Report 921, pp. 6-7, and AVL's CLAF moves the control point the same way).
+     * Harper's correction, NACA Report 921, pp. 6-7, and AVL's CLAF moves the control point the same way). It lies
+     * along the wake, not along a tilted chord: once incidence or twist takes it more than a strip's width off the
+     * sheet of trailing legs, the matrix goes bad and neighbouring strips' lifts alternate. The tilt acts through
+     * {@link #zeroLiftNormal()} alone, as AVL's section incidence does.
+     *
+     * @param wake unit, the direction the trailing legs run
      */
-    public Vector3D controlPoint() {
-        return quarterChord().add(section.liftSlope() / (4 * Math.PI) * chord, chordDir);
+    public Vector3D controlPoint(Vector3D wake) {
+        return quarterChord().add(section.liftSlope() / (4 * Math.PI) * chord, wake);
     }
 
     /** Unit normal of the zero-lift line: air along it gives no lift. */

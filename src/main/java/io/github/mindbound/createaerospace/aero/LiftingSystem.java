@@ -13,7 +13,7 @@ import java.util.List;
  * Every strip of a craft's wings in one lifting line, built once per shape change: a horseshoe vortex per strip, its
  * bound part on the quarter-chord line and its trailing legs running downstream along {@code wake}, with flow along
  * the zero-lift line enforced at each strip's control point (Weissinger's three-quarter-chord method, the control
- * point moved for the section's lift slope; see {@link Strip#controlPoint()}). Wings, tails and fins solved together
+ * point moved for the section's lift slope; see {@link Strip#controlPoint}). Wings, tails and fins solved together
  * feel one another's downwash.
  *
  * <p>The solve is linear: {@link #circulation} gives the attached-flow circulation for any local air velocities.
@@ -70,7 +70,7 @@ public final class LiftingSystem {
         for (int i = 0; i < n; i++) {
             Vector3D bound = strips[i].bound();
             active[i] = bound.crossProduct(wake).getNorm() >= MIN_CROSS * bound.getNorm();
-            controlPoints[i] = strips[i].controlPoint();
+            controlPoints[i] = strips[i].controlPoint(this.wake);
             zeroLiftNormals[i] = strips[i].zeroLiftNormal();
             narrowest = Math.min(narrowest, strips[i].width());
         }

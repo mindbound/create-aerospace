@@ -31,6 +31,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.phys.Vec3;
@@ -54,10 +55,11 @@ import java.util.Optional;
  * the main wing's figures beside them. Everything is worked out here from the panels the client already has (on the
  * wing solver's thread); only the craft's mass and centre of mass come from the server.
  *
- * <p>Four tabs: Wing (the wing as built and its figures), Planform (the sheet's design: an outline with handles on
+ * <p>Five tabs: Wing (the wing as built and its figures), Planform (the sheet's design: an outline with handles on
  * its stations, presets, segments, and Apply, which lays it onto the main wing's panels; the view and figures show
- * the panels as Apply would leave them), Chord (the design's section: its outline with handles on it, the nose, the
- * incidence) and NACA (a library of sections to start from). The design is edited here, saved to the sheet at once and
+ * the panels as Apply would leave them), Span (the wing from behind: dihedral, the section's angle along the span and
+ * how near each strip is to its stall), Chord (the section at the station picked on the Span tab: its outline with
+ * handles on it, the nose, its angle) and NACA (a library of sections to start from). The design is edited here, saved to the sheet at once and
  * then at most once a second, and applied by the server through the same sampler.
  */
 public class WingDiagramScreen extends Screen {
@@ -66,7 +68,7 @@ public class WingDiagramScreen extends Screen {
     private static final int VIEW_X = 6, VIEW_Y = 22, VIEW_W = 168, VIEW_H = 164;
     private static final int FIG_X = 180, FIG_Y = 24, FIG_W = 130, ROW = 8;
     /** Each tab's width, in {@link Tab} order, 2 pixels apart. */
-    private static final int[] TAB_W = {40, 52, 36, 32};
+    private static final int[] TAB_W = {40, 52, 32, 36, 32};
     /** The chord view, in the view's pixels: the chord CHORD_LEN long from CHORD_X, on line CHORD_Y; drawn above CHORD_FOOT. */
     private static final int CHORD_X = 8, CHORD_Y = 60, CHORD_LEN = 144, CHORD_FOOT = 122;
     /** Where the incidence handle sits along the chord, past the trailing edge. */
@@ -75,11 +77,13 @@ public class WingDiagramScreen extends Screen {
     private static final Airfoil PROPOSAL = Airfoil.naca("0012");
     /** The NACA tab's rows and columns, in the view's pixels. */
     private static final int LIB_ROW = 11, LIB_COL = 82, LIB_W = 78;
+    /** The Span view, in the view's pixels: its middle, the front view's and the angles' middle lines, the lift's zero line. */
+    private static final int SPAN_X = VIEW_W / 2, FRONT_Y = 37, ANGLE_Y = 83, LIFT_Y = 129;
+    /** Half the front view's height, half the angle band's, the lift band's. */
+    private static final int FRONT_HALF = 25, ANGLE_HALF = 12, LIFT_H = 24;
     private static final float TEXT = 0.75F;
     /** Handles are picked within PICK pixels; a drag starts once the mouse has moved DRAG_START. */
     private static final double PICK = 4, DRAG_START = 2;
-    /** The closest two stations may come, in blocks. */
-    private static final double MIN_GAP = 1.0 / 64;
     private static final int UNDO_LIMIT = 64, SAVE_TICKS = 20, ADOPT_TICKS = 40, OUTCOME_TICKS = 160;
     /** Room kept free at the foot of the Planform tab's view for its notes, in pixels. */
     private static final int PLANFORM_NOTES = 18;
@@ -92,7 +96,7 @@ public class WingDiagramScreen extends Screen {
             SELECT_FILL = 0x402F6FA8, HELD_FILL = 0x50D9A33A, HELD_EDGE = 0xFFC98A1E, OUT_FILL = 0x50B23A34,
             OUT_EDGE = 0xFFB23A34, PLACE = 0xFF2F6FA8;
 
-    enum Tab { WING, PLANFORM, CHORD, NACA }
+    enum Tab { WING, PLANFORM, SPAN, CHORD, NACA }
 
     /** The preset button's choices: the design's presets and the wing as it is built now. */
     enum Choice { RECTANGULAR, TAPERED, DELTA, ELLIPTIC, AS_BUILT }
@@ -139,6 +143,15 @@ public class WingDiagramScreen extends Screen {
     private @Nullable CycleButton<Boolean> noseButton;
     private @Nullable Button incidenceDown, incidenceUp, clearButton;
     private @Nullable ChordDrag chordDrag;
+    /** The station picked on the Span tab: the Chord and NACA tabs work on its section. */
+    private int spanStation;
+    private @Nullable SpanDrag spanDrag;
+    /** The last frame's Span view, for picking (frozen while dragging). */
+    private @Nullable SpanAxis spanAxis;
+    private @Nullable CycleButton<Boolean> stepsButton;
+    private @Nullable Button dihedralDown, dihedralUp;
+    /** The design a preset was made from and what it made: the next preset clicked starts from the same one. */
+    private @Nullable WingDesign presetFrom, presetMade;
     /** The NACA tab's row under the mouse: an entry, or {@link #hoverKeep} for the row that keeps the heights. */
     private Airfoil.@Nullable Entry hovered;
     private boolean hoverKeep;
@@ -222,6 +235,8 @@ public class WingDiagramScreen extends Screen {
     private static final class ChordDrag {
         final Kind kind;
         final int station;
+        /** The design's station the section belongs to. */
+        final int at;
         final double mx, my, scale;
         /** True once the mouse has moved {@link #DRAG_START} from the press: a click alone changes nothing. */
         boolean started;
@@ -231,15 +246,55 @@ public class WingDiagramScreen extends Screen {
         boolean pushed;
         @Nullable WingDesign last;
 
-        ChordDrag(ChordHandle h, double mx, double my, double scale, Airfoil origin, double incidence, boolean symmetric) {
+        ChordDrag(ChordHandle h, int at, double mx, double my, double scale, Airfoil origin, double incidence, boolean symmetric) {
             this.kind = h.kind();
             this.station = h.station();
+            this.at = at;
             this.mx = mx;
             this.my = my;
             this.scale = scale;
             this.origin = origin;
             this.incidence = incidence;
             this.symmetric = symmetric;
+        }
+    }
+
+    /** A Span view handle: a station's height in the front view, or its section's angle below, on one half. */
+    private record SpanHandle(boolean angle, int station, float x, float y) {}
+
+    /**
+     * The Span view's transform, the wing seen from behind: {@code scale} pixels a block both ways, {@code sign} +1 when
+     * the span axis runs to the craft's right; heights are blocks above the middle of the root's layer.
+     */
+    private record SpanAxis(float scale, int sign, double middle, double angleScale, WingDesignSampler.Anchor anchor,
+                            Direction wake, WingDesignSampler.Levels levels) {
+        /** How far across the wing's own span axis, from its centreline. */
+        double across(Vector3D q) {
+            return WingDesignSampler.coords(anchor, wake, q)[0];
+        }
+
+        /** The height the design draws the wing at, {@code y} out on one half. */
+        double line(WingDesign d, int half, double y) {
+            return d.rise(y) + (d.smooth() ? 0 : levels.at(anchor.centre() + half * y, anchor.centre()));
+        }
+    }
+
+    private static final class SpanDrag {
+        final SpanHandle handle;
+        final SpanAxis axis;
+        final double my;
+        /** The design at the press, with the section a design without one starts from. */
+        final WingDesign origin;
+        final boolean alone;
+        boolean started, pushed;
+        @Nullable WingDesign last;
+
+        SpanDrag(SpanHandle handle, SpanAxis axis, double my, WingDesign origin, boolean alone) {
+            this.handle = handle;
+            this.axis = axis;
+            this.my = my;
+            this.origin = origin;
+            this.alone = alone;
         }
     }
 
@@ -292,6 +347,14 @@ public class WingDiagramScreen extends Screen {
                 .bounds(bx + 74, by, 14, 18).tooltip(Tooltip.create(Component.translatable(KEY + "incidence.tip"))).build());
         clearButton = addRenderableWidget(Button.builder(Component.translatable(KEY + "clear"), b -> clearHeights())
                 .bounds(bx, by, 88, 18).tooltip(Tooltip.create(Component.translatable(KEY + "clear.tip"))).build());
+        stepsButton = addRenderableWidget(CycleButton.<Boolean>builder(smooth -> Component.translatable(KEY + (smooth ? "steps.smooth" : "steps.stepped")))
+                .withValues(List.of(false, true)).withInitialValue(false).displayOnlyValue()
+                .withTooltip(smooth -> Tooltip.create(Component.translatable(KEY + "steps.tip")))
+                .create(bx, by, 56, 18, Component.translatable(KEY + "steps"), (b, smooth) -> setSmooth(smooth)));
+        dihedralDown = addRenderableWidget(Button.builder(Component.literal("\u2212"), b -> dihedral(-1))
+                .bounds(bx + 58, by, 14, 18).tooltip(Tooltip.create(Component.translatable(KEY + "dihedral.tip"))).build());
+        dihedralUp = addRenderableWidget(Button.builder(Component.literal("+"), b -> dihedral(1))
+                .bounds(bx + 74, by, 14, 18).tooltip(Tooltip.create(Component.translatable(KEY + "dihedral.tip"))).build());
         applyTip = "";
         refresh();
         updateButtons();
@@ -321,7 +384,7 @@ public class WingDiagramScreen extends Screen {
             switchTab(Tab.values()[(tab.ordinal() + 1) % Tab.values().length]);
             return true;
         }
-        if (drag != null || chordDrag != null) {
+        if (dragging()) {
             // nothing changes the design under a drag (a focused button's Space, a shortcut); Escape still closes
             return key == GLFW.GLFW_KEY_ESCAPE && super.keyPressed(key, scan, modifiers);
         }
@@ -361,19 +424,18 @@ public class WingDiagramScreen extends Screen {
         }
         // save a change at once, then at most once a second (and what is left when the screen closes); take the
         // sheet's design (another player's) when nothing here is waiting to go out, the old one kept for Ctrl+Z
-        if (unsent && drag == null && chordDrag == null && ticks - sentTick >= SAVE_TICKS && editable()) {
+        if (unsent && !dragging() && ticks - sentTick >= SAVE_TICKS && editable()) {
             send(false);
         }
-        if (!unsent && drag == null && chordDrag == null && ticks - sentTick >= ADOPT_TICKS) {
+        if (!unsent && !dragging() && ticks - sentTick >= ADOPT_TICKS) {
             WingDesign synced = diagram.design();
             if (synced != null && !synced.equals(design)) {
                 if (design != null) {
                     push(undo, new Step(design, untouched));
                 }
                 redo.clear();
-                design = synced;
+                show(synced);
                 untouched = false;
-                selected = Math.clamp(selected, 0, design.stations().size() - 2);
                 submitPreview();
             }
         }
@@ -396,8 +458,8 @@ public class WingDiagramScreen extends Screen {
         unsent = false;
         untouched = false;
         selected = 0;
-        drag = null;
-        chordDrag = null;
+        spanStation = 0;
+        endDrag();
         appliedOn = null;
         submitted = null;
         previewSnapshot = null;
@@ -586,6 +648,37 @@ public class WingDiagramScreen extends Screen {
                 && !minecraft.player.isSpectator() && minecraft.player.mayBuild();
     }
 
+    private boolean dragging() {
+        return drag != null || chordDrag != null || spanDrag != null;
+    }
+
+    private void endDrag() {
+        drag = null;
+        chordDrag = null;
+        spanDrag = null;
+    }
+
+    // Another design on the screen: the selected segment and station stay where they were as nearly as they can.
+    private void show(WingDesign next) {
+        spanStation = design == null ? 0 : next.stationNear(design, spanStation);
+        selected = Math.clamp(selected, 0, next.stations().size() - 2);
+        design = next;
+    }
+
+    // A drag's next design: its first change makes an undo step ({@code pushed} from then on), the rest replace it.
+    private boolean dragTo(@Nullable WingDesign next, boolean pushed) {
+        if (next == null || next.equals(design)) {
+            return pushed;
+        }
+        if (pushed) {
+            show(next);
+            dirty();
+        } else {
+            change(next);
+        }
+        return true;
+    }
+
     /** A new edit: the old design goes on the undo stack. */
     private void change(@Nullable WingDesign next) {
         if (next == null || next.equals(design)) {
@@ -595,14 +688,13 @@ public class WingDiagramScreen extends Screen {
             push(undo, new Step(design, untouched));
         }
         redo.clear();
-        design = next;
+        show(next);
         untouched = false;
         dirty();
     }
 
     private void dirty() {
         unsent = true;
-        selected = Math.clamp(selected, 0, design.stations().size() - 2);
         submitPreview();
     }
 
@@ -630,14 +722,13 @@ public class WingDiagramScreen extends Screen {
     // Back to an earlier design. The wing as built on a sheet that had none is untouched again (Apply off): the sheet
     // drops what this screen saved meanwhile (an empty save), so it isn't taken back from the sheet either.
     private void restored(Step step) {
-        design = step.design();
+        show(step.design());
         untouched = step.untouched();
         if (untouched) {
             unsent = false;
             PacketDistributor.sendToServer(new WingDiagramNetwork.Design(diagram.getId(), new CompoundTag(), false, turns(),
                     Optional.ofNullable(shownSurface)));
             sentTick = ticks;
-            selected = Math.clamp(selected, 0, design.stations().size() - 2);
             submitPreview();
         } else {
             dirty();
@@ -648,13 +739,14 @@ public class WingDiagramScreen extends Screen {
         if (diagram.hasKeptData() || minecraft == null || minecraft.player == null || !minecraft.player.mayBuild()) {
             return;
         }
-        WingDesign base = design != null ? design : asBuilt();
-        if (c == Choice.AS_BUILT) {
-            WingDesign built = asBuilt();
-            change(built == null || design == null ? built : built.withSection(design.section(), design.incidence()));
-        } else if (base != null) {
-            change(base.preset(WingDesign.Preset.valueOf(c.name())));
+        WingDesign base = design == null ? asBuilt() : design == presetMade ? presetFrom : design;
+        if (base == null) {
+            return;
         }
+        WingDesign built = c == Choice.AS_BUILT ? asBuilt() : null;
+        change(c != Choice.AS_BUILT ? base.preset(WingDesign.Preset.valueOf(c.name())) : built == null ? null : base.respanned(built.stations()));
+        presetFrom = base;
+        presetMade = design;
     }
 
     private void split() {
@@ -695,15 +787,62 @@ public class WingDiagramScreen extends Screen {
 
     private void setNose(boolean round) {
         if (editable() && design.section() != null) {
-            Airfoil a = design.section();
-            change(design.withSection(round ? a.withRoundNose() : a.withNose(0), design.incidence()));
+            Airfoil a = shownSection();
+            change(design.withStationSection(editStation(), round ? a.withRoundNose() : a.withNose(0)));
         }
     }
 
     private void incidence(int direction) {
         if (editable() && design.section() != null) {
-            change(design.withSection(design.section(), design.incidence() + direction * (hasShiftDown() ? 0.1 : 0.5)));
+            change(turned(direction * (hasShiftDown() ? 0.1 : 0.5)));
         }
+    }
+
+    // The section shown on the Chord tab turned by some degrees, at its station alone.
+    private WingDesign turned(double degrees) {
+        return design.withAngle(editStation(), shownIncidence() + degrees, true);
+    }
+
+    // The design's dihedral, twist and station sections are laid with a section: one without starts from the proposal.
+    private static WingDesign sectioned(WingDesign d) {
+        return d.section() == null ? d.withSection(PROPOSAL, 0) : d;
+    }
+
+    // A design given dihedral on a wing without steps is smooth, so steps built for it later are joined.
+    private static WingDesign joined(WingDesign d, WingDesignSampler.@Nullable Levels levels) {
+        return levels == null || levels.stepped() ? d : d.withSmooth(true);
+    }
+
+    private WingDesignSampler.@Nullable Levels levels() {
+        Preview p = shownPreview();
+        return p == null || p.result() == null ? null : p.result().levels();
+    }
+
+    // Dihedral a step up or down: the picked station's segment and the ones in line with it, every segment's at the root.
+    private void dihedral(int direction) {
+        if (!editable()) {
+            return;
+        }
+        WingDesign next = joined(sectioned(design), levels());
+        double by = direction * (hasShiftDown() ? 0.1 : 0.5);
+        change(spanStation > 0 ? next.withDihedral(spanStation, next.dihedralAt(spanStation) + by, false)
+                : next.withDihedralChanged(by));
+    }
+
+    // Steps joined on one line, or kept. Joining a wing with no dihedral takes the one that fits its steps best, and
+    // parting it again gives that back.
+    private void setSmooth(boolean smooth) {
+        WingDesignSampler.Levels levels = levels();
+        if (!editable() || levels == null) {
+            return;
+        }
+        WingDesign next = sectioned(design).withSmooth(smooth);
+        int tip = next.stations().size() - 1;
+        double from = smooth ? 0 : levels.fit(), to = smooth ? levels.fit() : 0;
+        if (Double.isFinite(levels.fit()) && next.stations().stream().skip(1).allMatch(s -> Math.abs(s.dihedral() - from) < 1e-3)) {
+            next = next.withDihedral(tip, to, false);
+        }
+        change(next);
     }
 
     private void clearHeights() {
@@ -717,8 +856,7 @@ public class WingDiagramScreen extends Screen {
     private void switchTab(Tab to) {
         if (tab != to) {
             tab = to;
-            drag = null;
-            chordDrag = null;
+            endDrag();
             if (minecraft != null) {
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1));
             }
@@ -740,13 +878,20 @@ public class WingDiagramScreen extends Screen {
         applyButton.visible = undoButton.visible = tab != Tab.WING;
         noseButton.visible = incidenceDown.visible = incidenceUp.visible = tab == Tab.CHORD;
         clearButton.visible = tab == Tab.NACA;
-        Airfoil section = design == null ? null : design.section();
+        stepsButton.visible = dihedralDown.visible = dihedralUp.visible = tab == Tab.SPAN;
+        WingDesignSampler.Levels levels = levels();
+        stepsButton.active = editable() && levels != null && levels.stepped();
+        if (stepsButton.getValue() != (design != null && design.smooth())) {
+            stepsButton.setValue(design != null && design.smooth());
+        }
+        dihedralDown.active = dihedralUp.active = editable();
+        Airfoil section = design == null || design.section() == null ? null : shownSection();
         noseButton.active = editable() && section != null;
         if (noseButton.getValue() != (section == null || section.nose() > 0)) {
             noseButton.setValue(section == null || section.nose() > 0);
         }
-        incidenceDown.active = noseButton.active && design.incidence() > -WingDesign.MAX_INCIDENCE;
-        incidenceUp.active = noseButton.active && design.incidence() < WingDesign.MAX_INCIDENCE;
+        incidenceDown.active = noseButton.active && !turned(-0.1).equals(design);
+        incidenceUp.active = noseButton.active && !turned(0.1).equals(design);
         presetButton.active = !kept && submitted != null;
         splitButton.active = editable() && design.stations().size() < WingDesign.MAX_STATIONS;
         mergeButton.active = editable() && design.stations().size() > WingDesign.MIN_STATIONS;
@@ -806,7 +951,22 @@ public class WingDiagramScreen extends Screen {
             double scale = chordScale();
             ChordHandle h = chordHandleAt(mx, my, scale);
             if (h != null) {
-                chordDrag = new ChordDrag(h, mx, my, scale, shownSection(), design.incidence(), hasShiftDown());
+                spanStation = editStation(); // a first section is the root's, and so are the edits after it
+                chordDrag = new ChordDrag(h, editStation(), mx, my, scale, shownSection(), shownIncidence(), hasShiftDown());
+            }
+            return true;
+        }
+        if (tab == Tab.SPAN && editable() && inView && spanAxis != null) {
+            SpanHandle h = spanHandleAt(spanAxis, mx, my);
+            if (h != null) {
+                spanDrag = new SpanDrag(h, spanAxis, my, sectioned(design), hasShiftDown());
+                spanStation = h.station();
+            } else {
+                double y = Math.abs(mx - x0 - VIEW_X - SPAN_X) / spanAxis.scale();
+                List<WingDesign.Station> st = design.stations();
+                for (int k = 0; k < st.size(); k++) {
+                    spanStation = Math.abs(st.get(k).y() - y) < Math.abs(st.get(spanStation).y() - y) ? k : spanStation;
+                }
             }
             return true;
         }
@@ -814,7 +974,8 @@ public class WingDiagramScreen extends Screen {
             for (int n = -1; n < Airfoil.LIBRARY.size() && editable(); n++) {
                 int[] r = libraryRow(n);
                 if (mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + LIB_ROW) {
-                    change(design.withSection(n < 0 ? null : Airfoil.LIBRARY.get(n).airfoil(), design.incidence()));
+                    spanStation = editStation();
+                    change(design.withStationSection(spanStation, n < 0 ? null : Airfoil.LIBRARY.get(n).airfoil()));
                 }
             }
             return true;
@@ -842,6 +1003,10 @@ public class WingDiagramScreen extends Screen {
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (chordDrag != null && button == 0) {
             dragChord(chordDrag, mx, my);
+            return true;
+        }
+        if (spanDrag != null && button == 0) {
+            dragSpan(spanDrag, my);
             return true;
         }
         Drag d = drag;
@@ -884,42 +1049,114 @@ public class WingDiagramScreen extends Screen {
             double out = o.y() + h.half() * (now[0] - d.start[0]);
             double centre = d.view.anchor().centre();
             out = whole ? h.half() * (Math.round(centre + h.half() * out) - centre) : snap(out, false);
-            double lo = st.get(k - 1).y() + MIN_GAP, hi = k + 1 < st.size() ? st.get(k + 1).y() - MIN_GAP : WingDesign.LIMIT;
+            double lo = st.get(k - 1).y() + WingDesign.STEP_GAP, hi = k + 1 < st.size() ? st.get(k + 1).y() - WingDesign.STEP_GAP : WingDesign.LIMIT;
             y = Math.clamp(out, lo, Math.max(lo, hi));
         }
-        WingDesign next = design.with(k, new WingDesign.Station(y, le, te));
-        if (next != null && !next.equals(design)) {
-            if (!d.pushed) {
-                d.pushed = true;
-                change(next);
-            } else {
-                design = next;
-                dirty();
-            }
-            d.last = design;
-        }
+        d.pushed = dragTo(design.withEdges(k, y, le, te), d.pushed);
+        d.last = design;
         return true;
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        if ((drag != null || chordDrag != null) && button == 0) {
-            drag = null;
-            chordDrag = null;
+        if (dragging() && button == 0) {
+            endDrag();
             return true;
         }
         return super.mouseReleased(mx, my, button);
     }
 
+    // ---- the span view -----------------------------------------------------------------------------------------------
+
+    // Where the Span view stands: the whole wing across it, at one scale both ways, so an angle drawn is the angle laid.
+    private @Nullable SpanAxis spanAxis(Preview p) {
+        WingDesignSampler.Levels levels = p.result().levels();
+        WingDesignSampler.Anchor anchor = p.result().anchor();
+        if (levels == null || anchor == null || levels.steps().isEmpty()) {
+            return null;
+        }
+        Vector3D across = WingDesignSampler.point(anchor, p.wake(), 1, 1, 0).subtract(WingDesignSampler.point(anchor, p.wake(), 1, 0, 0));
+        int sign = across.dotProduct(p.after().drawing().right()) < 0 ? -1 : 1;
+        SpanAxis flat = new SpanAxis(1, sign, 0, 1, anchor, p.wake(), levels);
+        double reach = Math.max(design.halfSpan(), Math.max(levels.steps().lastKey() + 1 - anchor.centre(), anchor.centre() - levels.steps().firstKey()));
+        double low = java.util.Collections.min(levels.steps().values()) - 0.5, high = java.util.Collections.max(levels.steps().values()) + 0.5, angle = 4;
+        for (WingDesign.Station s : design.stations()) {
+            for (int half : new int[] {-1, 1}) {
+                low = Math.min(low, flat.line(design, half, s.y()));
+                high = Math.max(high, flat.line(design, half, s.y()));
+            }
+            angle = Math.max(angle, Math.abs(design.angleAt(s.y())));
+        }
+        float scale = (float) Math.min(Math.min((SPAN_X - 6) / reach, 24), 2 * FRONT_HALF / (high - low));
+        return new SpanAxis(scale, sign, 0.5 * (low + high), ANGLE_HALF / (angle + 1), anchor, p.wake(), levels);
+    }
+
+    private float spanX(SpanAxis a, double across) {
+        return x0 + VIEW_X + SPAN_X + (float) (a.sign() * across * a.scale());
+    }
+
+    private float frontY(SpanAxis a, double height) {
+        return y0 + VIEW_Y + FRONT_Y - (float) ((height - a.middle()) * a.scale());
+    }
+
+    private float angleY(SpanAxis a, double degrees) {
+        return y0 + VIEW_Y + ANGLE_Y - (float) (Math.clamp(degrees * a.angleScale(), -ANGLE_HALF, ANGLE_HALF));
+    }
+
+    private List<SpanHandle> spanHandles(SpanAxis a) {
+        List<SpanHandle> out = new ArrayList<>();
+        for (int k = design.stations().size() - 1; k >= 0; k--) {
+            double y = design.stations().get(k).y();
+            for (int half : k == 0 ? new int[] {1} : new int[] {-1, 1}) {
+                out.add(new SpanHandle(true, k, spanX(a, half * y), angleY(a, design.angleAt(y))));
+                if (k > 0) {
+                    out.add(new SpanHandle(false, k, spanX(a, half * y), frontY(a, a.line(design, half, y))));
+                }
+            }
+        }
+        return out;
+    }
+
+    // The nearest handle within PICK pixels, the outermost of those as near within 2 (they come outermost first).
+    private @Nullable SpanHandle spanHandleAt(SpanAxis a, double mx, double my) {
+        List<SpanHandle> near = spanHandles(a).stream().filter(h -> Math.hypot(h.x() - mx, h.y() - my) <= PICK).toList();
+        double nearest = near.stream().mapToDouble(h -> Math.hypot(h.x() - mx, h.y() - my)).min().orElse(0);
+        return near.stream().filter(h -> Math.hypot(h.x() - mx, h.y() - my) <= nearest + 2).findFirst().orElse(null);
+    }
+
+    // Each drag starts from the design at the press; only the way up and down counts.
+    private void dragSpan(SpanDrag d, double my) {
+        if (!editable() || d.last != null && d.last != design) {
+            spanDrag = null;
+            return;
+        }
+        if (!d.started && Math.abs(my - d.my) < DRAG_START) {
+            return;
+        }
+        d.started = true;
+        double up = d.my - my, y = d.origin.stations().get(d.handle.station()).y();
+        double degrees = d.handle.angle() ? d.origin.angleAt(y) + up / d.axis.angleScale()
+                : d.origin.dihedralTo(d.handle.station(), d.origin.rise(y) + up / d.axis.scale(), d.alone);
+        degrees = AeroPanelKeys.held(AeroPanelKeys.SNAP) ? Math.round(degrees * 2) / 2.0 : degrees;
+        d.pushed = dragTo(d.handle.angle() ? d.origin.withAngle(d.handle.station(), degrees, d.alone)
+                : joined(d.origin, d.axis.levels()).withDihedral(d.handle.station(), degrees, d.alone), d.pushed);
+        d.last = design;
+    }
+
     // ---- the chord view ----------------------------------------------------------------------------------------------
 
-    /** The section shown on the Chord tab: the design's, or the proposal while it has none. */
+    /** The design's station whose section the Chord and NACA tabs work on: the Span tab's, the root without a section. */
+    private int editStation() {
+        return design == null || design.section() == null ? 0 : spanStation;
+    }
+
+    /** The section shown on the Chord tab: the design's at that station, or the proposal while it has none. */
     private Airfoil shownSection() {
-        return design != null && design.section() != null ? design.section() : PROPOSAL;
+        return design != null && design.section() != null ? design.sectionAt(design.stations().get(editStation()).y()) : PROPOSAL;
     }
 
     private double shownIncidence() {
-        return design == null ? 0 : design.incidence();
+        return design == null ? 0 : design.angleAt(design.stations().get(editStation()).y());
     }
 
     /** The chord view's pixels per unit of height over chord: twice the chord's while everything fits (frozen in a drag). */
@@ -997,25 +1234,17 @@ public class WingDiagramScreen extends Screen {
         d.started = true;
         double delta = (d.my - my) / d.scale;
         boolean snap = AeroPanelKeys.held(AeroPanelKeys.SNAP);
-        WingDesign next;
+        WingDesign next, base = design.section() == null ? design.withSection(d.origin, 0) : design;
         if (d.kind == Kind.INCIDENCE) {
             double arm = INCIDENCE_AT - 0.25;
             double degrees = Math.toDegrees(Math.atan((arm * Math.tan(Math.toRadians(d.incidence)) + delta) / arm));
-            next = design.withSection(d.origin, snap ? Math.round(degrees * 2) / 2.0 : degrees);
+            next = base.withAngle(d.at, snap ? Math.round(degrees * 2) / 2.0 : degrees, true);
         } else {
             Airfoil.Handle h = Airfoil.Handle.valueOf(d.kind.name());
-            next = design.withSection(d.origin.moved(h, d.station, delta, d.symmetric, snap), d.incidence);
+            next = base.withStationSection(d.at, d.origin.moved(h, d.station, delta, d.symmetric, snap));
         }
-        if (!next.equals(design)) {
-            if (!d.pushed) {
-                d.pushed = true;
-                change(next);
-            } else {
-                design = next;
-                dirty();
-            }
-            d.last = design;
-        }
+        d.pushed = dragTo(next, d.pushed);
+        d.last = design;
     }
 
     /** The NACA tab's rows: the row keeping the heights first, then the library's, in two columns. */
@@ -1032,9 +1261,10 @@ public class WingDiagramScreen extends Screen {
         return e.id().startsWith("reflex") ? Component.translatable(KEY + "naca." + e.id()) : Component.literal("NACA " + e.id());
     }
 
-    /** The design's mean chord in whole blocks, 1 to 8: the grid a section is estimated on (8 points a block). */
+    /** The mean chord (a station's own past the root) in whole blocks, 1 to 8: the grid a section is estimated on (8 points a block). */
     private int chordBlocks() {
-        return design == null ? 1 : Math.clamp(Math.round(design.meanChord()), 1, 8);
+        int k = editStation();
+        return design == null ? 1 : Math.clamp(Math.round(k > 0 ? design.stations().get(k).chord() : design.meanChord()), 1, 8);
     }
 
     private Section estimate(Airfoil a, int points) {
@@ -1283,6 +1513,8 @@ public class WingDiagramScreen extends Screen {
         }
         if (tab == Tab.PLANFORM) {
             planformNotes(p);
+        } else if (tab == Tab.SPAN) {
+            spanNotes(p);
         } else if (tab != Tab.WING) {
             chordNotes(p);
         } else if (built != null && built.geometry() != null && built.geometry().ok() && horizontalWings(built) > 1) {
@@ -1339,11 +1571,8 @@ public class WingDiagramScreen extends Screen {
         }
     }
 
-    private void chordNotes(@Nullable Preview p) {
-        if (noDesignNotes()) {
-            return;
-        }
-        markNotes(p);
+    // What laying a section leaves: the panels keeping their heights, whole or in part, and the hand-shaped ones.
+    private void heightNotes(@Nullable Preview p) {
         WingDesignSampler.Result r = p == null ? null : p.result();
         List<String> parts = new ArrayList<>();
         if (r != null && r.refusal() == null && r.heightsKept() > 0) {
@@ -1358,17 +1587,60 @@ public class WingDiagramScreen extends Screen {
         if (!parts.isEmpty()) {
             notes.add(new Row(String.join(", ", parts), "", INK_SOFT, Component.translatable(KEY + "marks.section_tip"), false));
         }
-        Airfoil a = design.section();
+    }
+
+    // A station by its number and place, and whose section it has.
+    private Component stationName(int k) {
+        WingDesign.Station s = design.stations().get(k);
+        return k == 0 ? Component.translatable(KEY + "station.root") : Component.translatable(KEY + (s.section() == null ? "station.blended" : "station.own"),
+                k, design.stations().size() - 1, fmt("%.2f", s.y()));
+    }
+
+    private static String sectionName(Airfoil a) {
+        Airfoil.Entry e = Airfoil.entryOf(a);
+        return (e == null ? Component.translatable(KEY + "chord.custom") : libraryName(e)).getString();
+    }
+
+    private void spanNotes(@Nullable Preview p) {
+        if (noDesignNotes()) {
+            return;
+        }
+        markNotes(p);
+        heightNotes(p);
+        if (design.section() == null) {
+            notes.add(new Row(Component.translatable(KEY + "span.none").getString(), "", INK_SOFT, null, false));
+            return;
+        }
+        WingDesignSampler.Levels levels = levels();
+        if (design.smooth() && levels != null && Double.isNaN(levels.fit()) && design.stations().stream().allMatch(s -> s.dihedral() == 0)) {
+            notes.add(new Row(Component.translatable(KEY + "span.no_fit").getString(), "", INK_SOFT, null, false));
+        }
+        WingDesign.Station s = design.stations().get(spanStation);
+        String angle = fmt("%+.1f", design.angleAt(s.y())), name = sectionName(design.sectionAt(s.y()));
+        // the values first: where notes are cut the station's name goes
+        notes.add(new Row((spanStation == 0 ? Component.translatable(KEY + "span.readout.root", angle, name)
+                : Component.translatable(KEY + "span.readout", fmt("%+.1f", design.dihedralAt(spanStation)), angle, name, stationName(spanStation))).getString(), "", INK,
+                Component.translatable(KEY + "span.readout.tip", AeroPanelKeys.SNAP.getTranslatedKeyMessage()), false));
+    }
+
+    private void chordNotes(@Nullable Preview p) {
+        if (noDesignNotes()) {
+            return;
+        }
+        markNotes(p);
+        heightNotes(p);
+        if (editStation() > 0) {
+            notes.add(new Row(stationName(editStation()).getString(), "", INK, Component.translatable(KEY + "station.tip"), false));
+        }
+        Airfoil a = design.section() == null ? null : shownSection();
         if (tab == Tab.NACA) {
             notes.add(new Row(Component.translatable(KEY + "naca.hint").getString(), "", INK_SOFT, null, false));
         } else if (a == null) {
             notes.add(new Row(Component.translatable(KEY + "chord.none").getString(), "", INK_SOFT, null, false));
         } else {
-            Airfoil.Entry e = Airfoil.entryOf(a);
             double[] t = a.largestThickness(), c = a.largestCamber();
-            String name = e == null ? Component.translatable(KEY + "chord.custom").getString() : libraryName(e).getString();
-            notes.add(new Row(Component.translatable(KEY + "chord.readout", name, fmt("%.1f", 100 * t[0]), fmt("%.1f", 100 * c[0]),
-                    fmt("%+.1f", design.incidence())).getString(), "", INK,
+            notes.add(new Row(Component.translatable(KEY + "chord.readout", sectionName(a), fmt("%.1f", 100 * t[0]), fmt("%.1f", 100 * c[0]),
+                    fmt("%+.1f", shownIncidence())).getString(), "", INK,
                     Component.translatable(KEY + "chord.readout.tip", fmt("%.0f", 100 * t[1]), fmt("%.0f", 100 * c[1]),
                             a.nose() == 0 ? Component.translatable(KEY + "chord.sharp").getString() : fmt("%.2f %%", 100 * a.nose()),
                             a.tail() == 0 ? Component.translatable(KEY + "chord.closed").getString() : fmt("%.2f %%", 100 * a.tail()),
@@ -1411,10 +1683,12 @@ public class WingDiagramScreen extends Screen {
         viewTip = null;
         hovered = null;
         hoverKeep = false;
-        if (tab == Tab.CHORD || tab == Tab.NACA) {
+        if (tab == Tab.SPAN || tab == Tab.CHORD || tab == Tab.NACA) {
             g.enableScissor(vx, vy, vx + VIEW_W, vy + (tab == Tab.CHORD ? CHORD_FOOT : VIEW_H));
             if (tab == Tab.CHORD) {
                 drawChord(g, mouseX, mouseY);
+            } else if (tab == Tab.SPAN) {
+                drawSpan(g, mouseX, mouseY);
             } else {
                 drawLibrary(g, mouseX, mouseY);
             }
@@ -1427,6 +1701,153 @@ public class WingDiagramScreen extends Screen {
             g.enableScissor(vx, vy, vx + VIEW_W, vy + VIEW_H);
             drawView(g, built, vx, vy, mouseX, mouseY);
             g.disableScissor();
+        }
+    }
+
+    // The wing from behind: its panels' cells, the lifting line as Apply would lay it (as it is now, faint) and the
+    // design's; below it the section's angle along the span; and below that how much each strip lifts where the wing
+    // stalls, against the most its section can.
+    private void drawSpan(GuiGraphics g, int mouseX, int mouseY) {
+        int vx = x0 + VIEW_X, vy = y0 + VIEW_Y;
+        Preview p = shownPreview();
+        WingAssembly.Geometry after = p == null || p.after() == null ? null : p.after().geometry();
+        if (spanDrag == null) {
+            spanAxis = design == null || p == null || p.result() == null || after == null ? null : spanAxis(p);
+        }
+        SpanAxis a = spanAxis;
+        if (a != null && design != null && p != null && after != null) {
+            Matrix4f pose = g.pose().last().pose();
+            VertexConsumer out = g.bufferSource().getBuffer(RenderType.gui());
+            boolean none = design.section() == null;
+            int ink = none ? DIM : DESIGN_LINE;
+            // the selected station through every band
+            for (int half : new int[] {-1, 1}) {
+                float x = spanX(a, half * design.stations().get(spanStation).y());
+                rect(out, pose, x - 0.5F, vy + FRONT_Y - FRONT_HALF, x + 0.5F, vy + LIFT_Y, SELECT_FILL);
+            }
+            drawCells(out, pose, a, p, after);
+            WingSolver.Result<Built> now = solver.latest();
+            WingFigures was = now == null || now.value() == null || now.value().geometry() == null ? null : now.value().geometry().surfaceFigures();
+            WingFigures laid = after.surfaceFigures();
+            drawLiftingLine(out, pose, a, was, DIM);
+            drawLiftingLine(out, pose, a, laid, BLUE);
+            // the design's line, bending at the stations, parted at the steps it keeps
+            java.util.TreeSet<Double> bends = new java.util.TreeSet<>();
+            design.stations().forEach(s -> bends.add(s.y()));
+            for (int column : a.levels().steps().keySet()) {
+                for (int side = 0; side <= 1; side++) {
+                    double y = Math.abs(column + side - a.anchor().centre());
+                    if (y < design.halfSpan()) {
+                        bends.add(y);
+                    }
+                }
+            }
+            for (int half : new int[] {-1, 1}) {
+                double from = 0;
+                for (double to : bends.tailSet(0.0, false)) {
+                    double step = a.line(design, half, 0.5 * (from + to)) - design.rise(0.5 * (from + to));
+                    line(out, pose, spanX(a, half * from), frontY(a, design.rise(from) + step), spanX(a, half * to), frontY(a, design.rise(to) + step), 1, ink);
+                    from = to;
+                }
+                List<WingDesign.Station> st = design.stations();
+                for (int k = 0; k + 1 < st.size(); k++) {
+                    line(out, pose, spanX(a, half * st.get(k).y()), angleY(a, design.angleAt(st.get(k).y())), spanX(a, half * st.get(k + 1).y()),
+                            angleY(a, design.angleAt(st.get(k + 1).y())), 1, ink);
+                }
+            }
+            dashed(out, pose, vx + 4, angleY(a, 0), vx + VIEW_W - 4, angleY(a, 0), DIM);
+            drawLift(out, pose, a, was, laid, mouseX, mouseY);
+            SpanHandle hot = spanDrag != null || !editable() ? null : spanHandleAt(a, mouseX, mouseY);
+            for (SpanHandle h : spanHandles(a)) {
+                boolean isHot = spanDrag != null ? spanDrag.handle.angle() == h.angle() && spanDrag.handle.station() == h.station()
+                        : hot != null && hot.angle() == h.angle() && hot.station() == h.station();
+                float r = isHot ? 2.5F : 1.5F;
+                rect(out, pose, h.x() - r, h.y() - r, h.x() + r, h.y() + r, isHot ? RED : ink);
+                if (!isHot && h.station() > 0 && design.stations().get(h.station()).section() == null) {
+                    rect(out, pose, h.x() - 0.5F, h.y() - 0.5F, h.x() + 0.5F, h.y() + 0.5F, PAPER_LIGHT); // a blended section
+                }
+            }
+            if (hot != null) {
+                double y = design.stations().get(hot.station()).y();
+                viewTip = Component.translatable(KEY + (hot.station() == 0 ? "span.handle.root" : hot.angle() ? "span.handle.angle" : "span.handle.height"),
+                        fmt("%+.1f", hot.angle() ? design.angleAt(y) : design.dihedralAt(hot.station())), AeroPanelKeys.SNAP.getTranslatedKeyMessage());
+            }
+            g.flush();
+        }
+        small(g, Component.translatable(KEY + "span.front"), vx + 4, vy + 3, INK_SOFT);
+        small(g, Component.translatable(KEY + "span.angle"), vx + 4, vy + ANGLE_Y - ANGLE_HALF - 5, INK_SOFT);
+        small(g, Component.translatable(KEY + "span.lift"), vx + 4, vy + LIFT_Y - LIFT_H - 7, INK_SOFT);
+    }
+
+    // The shown surface's panels seen from behind, each cell once: amber where one is held short, red where one is outside.
+    private void drawCells(VertexConsumer out, Matrix4f pose, SpanAxis a, Preview p, WingAssembly.Geometry geometry) {
+        java.util.Map<Long, WingDesignSampler.Mark> cells = new java.util.TreeMap<>();
+        List<WingPanels.Panel> panels = p.snapshot().panels();
+        for (int i = 0; i < panels.size(); i++) {
+            BlockPos rel = panels.get(i).rel();
+            if (geometry.wing()[i] == geometry.surface() && panels.get(i).axes().facing().getAxis() == Direction.Axis.Y) {
+                WingDesignSampler.Mark mark = p.result().marks()[i] == null ? WingDesignSampler.Mark.INSIDE : p.result().marks()[i];
+                long key = ((long) (rel.getY() - a.levels().root()) << 32) + Math.round(2 * a.across(new Vector3D(rel.getX() + 0.5, 0, rel.getZ() + 0.5)));
+                cells.merge(key, mark, (x, y) -> x.compareTo(y) > 0 ? x : y);
+            }
+        }
+        cells.forEach((key, mark) -> {
+            int twice = (int) (long) key;
+            double height = (key - twice >> 32);
+            float x1 = spanX(a, 0.5 * twice - 0.5), x2 = spanX(a, 0.5 * twice + 0.5), y1 = frontY(a, height + 0.5), y2 = frontY(a, height - 0.5);
+            boolean outside = mark == WingDesignSampler.Mark.OUTSIDE, held = mark == WingDesignSampler.Mark.HELD || mark == WingDesignSampler.Mark.PINNED;
+            rect(out, pose, Math.min(x1, x2), y1, Math.max(x1, x2), y2, outside ? OUT_FILL : held ? HELD_FILL : GRID);
+            for (float y : new float[] {y1, y2}) {
+                line(out, pose, x1, y, x2, y, 0.5F, DIM);
+            }
+            for (float x : new float[] {x1, x2}) {
+                line(out, pose, x, y1, x, y2, 0.5F, DIM);
+            }
+        });
+    }
+
+    private void drawLiftingLine(VertexConsumer out, Matrix4f pose, SpanAxis a, @Nullable WingFigures f, int colour) {
+        for (int i = 0; f != null && i < f.system().size(); i++) {
+            if (f.isReference(i)) {
+                Vector3D from = f.system().strip(i).boundStart(), to = f.system().strip(i).boundEnd();
+                double middle = a.levels().root() + 0.5;
+                line(out, pose, spanX(a, a.across(from)), frontY(a, from.getY() - middle), spanX(a, a.across(to)), frontY(a, to.getY() - middle), 1.5F, colour);
+            }
+        }
+    }
+
+    // Each strip's lift coefficient where the wing stalls (as it is now, faint) and, above it, its section's limit: the
+    // stall starts where they meet.
+    private void drawLift(VertexConsumer out, Matrix4f pose, SpanAxis a, @Nullable WingFigures was, @Nullable WingFigures laid, int mouseX, int mouseY) {
+        float zero = y0 + VIEW_Y + LIFT_Y;
+        line(out, pose, x0 + VIEW_X + 4, zero, x0 + VIEW_X + VIEW_W - 4, zero, 0.5F, DIM);
+        double most = 1;
+        for (WingFigures f : new WingFigures[] {was, laid}) {
+            for (int i = 0; f != null && i < f.system().size(); i++) {
+                most = f.isReference(i) ? Math.max(most, f.stripLimit(i)) : most;
+            }
+        }
+        double scale = LIFT_H / most;
+        for (WingFigures f : new WingFigures[] {was, laid}) {
+            for (int i = 0; f != null && Double.isFinite(f.stallAngle()) && i < f.system().size(); i++) {
+                if (!f.isReference(i)) {
+                    continue;
+                }
+                Strip s = f.system().strip(i);
+                float x1 = spanX(a, a.across(s.boundStart())), x2 = spanX(a, a.across(s.boundEnd()));
+                double lift = f.stripLoading(i, f.stallAngle()), limit = f.stripLimit(i);
+                float y = zero - (float) (Math.max(0, lift) * scale), top = zero - (float) (limit * scale);
+                line(out, pose, x1, y, x2, y, 1, f == was ? DIM : INK);
+                if (f == laid) {
+                    line(out, pose, x1, top, x2, top, 1, OUT_FILL);
+                    if (i == f.stallStrip()) {
+                        rect(out, pose, (x1 + x2) / 2 - 1.5F, y - 1.5F, (x1 + x2) / 2 + 1.5F, y + 1.5F, RED);
+                    }
+                    if (mouseX >= Math.min(x1, x2) && mouseX < Math.max(x1, x2) && mouseY > zero - LIFT_H - 4 && mouseY <= zero) {
+                        viewTip = Component.translatable(KEY + "span.lift.tip", fmt("%.1f", Math.abs(a.across(s.quarterChord()))), fmt("%.2f", lift), fmt("%.2f", limit));
+                    }
+                }
+            }
         }
     }
 
@@ -1513,7 +1934,9 @@ public class WingDiagramScreen extends Screen {
 
     // The NACA tab: a row that keeps the panels' heights, then the library with a true-scale thumbnail of each.
     private void drawLibrary(GuiGraphics g, int mouseX, int mouseY) {
-        Airfoil current = design == null ? null : design.section();
+        int station = editStation();
+        Airfoil current = design == null ? null : station == 0 ? design.section() : design.stations().get(station).section();
+        String keep = station == 0 ? "naca.keep" : "naca.blend";
         Matrix4f pose = g.pose().last().pose();
         VertexConsumer out = g.bufferSource().getBuffer(RenderType.gui());
         for (int n = -1; n < Airfoil.LIBRARY.size(); n++) {
@@ -1542,11 +1965,11 @@ public class WingDiagramScreen extends Screen {
         g.flush();
         for (int n = -1; n < Airfoil.LIBRARY.size(); n++) {
             int[] r = libraryRow(n);
-            Component name = n < 0 ? Component.translatable(KEY + "naca.keep") : libraryName(Airfoil.LIBRARY.get(n));
+            Component name = n < 0 ? Component.translatable(KEY + keep) : libraryName(Airfoil.LIBRARY.get(n));
             small(g, name, r[0] + (n < 0 ? 3 : 32), r[1] + 2, INK);
         }
         if (hoverKeep) {
-            viewTip = Component.translatable(KEY + "naca.keep.tip");
+            viewTip = Component.translatable(KEY + keep + ".tip");
         } else if (hovered != null) {
             Airfoil a = hovered.airfoil();
             int points = 8 * chordBlocks() + 1;
@@ -1885,7 +2308,13 @@ public class WingDiagramScreen extends Screen {
             row("area", fmt("%.1f m\u00b2", f.area()));
             row("span", fmt("%.1f m", f.span()));
             row("aspect", fmt("%.1f", f.aspectRatio()));
-            row("chord", fmt("%.2f m", f.meanAerodynamicChord()));
+            if (tab != Tab.SPAN) {
+                row("chord", fmt("%.2f m", f.meanAerodynamicChord()));
+            } else {
+                double roll = fl == null ? Double.NaN : Math.round(fl.rollPerSideslip() * 1e4) / 1e4;
+                rows.add(new Row(label("roll"), Double.isFinite(roll) && fl != null && Double.isFinite(fl.rollPerSideslip()) ? fmt("%.4f /\u00b0", roll) : dash(),
+                        roll > 0 ? RED : INK, Component.translatable(KEY + (main ? "row.roll.tip" : "row.roll.surface.tip")), false));
+            }
         }
         heading("lift");
         if (main) {
@@ -1962,7 +2391,8 @@ public class WingDiagramScreen extends Screen {
     // than the main wing is named, as the Wing block's heading would.
     private void sectionRows(@Nullable String surface) {
         boolean hover = tab == Tab.NACA && (hovered != null || hoverKeep);
-        Airfoil a = hover ? (hovered == null ? null : hovered.airfoil()) : design == null ? null : design.section();
+        Airfoil a = hover && hovered != null ? hovered.airfoil() : design == null || design.section() == null || hover && editStation() == 0 ? null
+                : hover ? design.withStationSection(editStation(), null).sectionAt(design.stations().get(editStation()).y()) : shownSection();
         int blocks = chordBlocks(), points = 8 * blocks + 1;
         String key = (hover ? "section.section_hovered" : "section.section") + (surface == null ? "" : "_of");
         String title = surface == null ? Component.translatable(KEY + key).getString()
@@ -2048,12 +2478,7 @@ public class WingDiagramScreen extends Screen {
     }
 
     private static String fmt(String format, Object... args) {
-        for (int k = 0; k < args.length; k++) {
-            if (args[k] instanceof Double d) {
-                args[k] = d + 0.0; // no "-0.0"
-            }
-        }
-        return String.format(Locale.ROOT, format, args);
+        return String.format(Locale.ROOT, format, args).replaceAll("-(0(\\.0+)?)(?![.\\d])", "$1"); // no "-0.0"
     }
 
     private @Nullable Component drawRows(GuiGraphics g, int mouseX, int mouseY) {
@@ -2101,12 +2526,46 @@ public class WingDiagramScreen extends Screen {
         return tooltip;
     }
 
+    // Notes that would cover what the tab draws get a line each, the rest in their tooltips; should the lines still run
+    // out, the readout goes first, never a refusal or an outcome (the red and green ones).
+    private void fitNotes(int width) {
+        int room = switch (tab) {
+            case SPAN -> 4;
+            case CHORD, NACA -> 5;
+            default -> Integer.MAX_VALUE;
+        };
+        if (noteLines(width) <= room) {
+            return;
+        }
+        for (int colour : new int[] {INK, INK_SOFT}) {
+            while (notes.size() > room && notes.stream().anyMatch(n -> n.colour() == colour)) {
+                notes.remove(notes.stream().filter(n -> n.colour() == colour).findFirst().orElseThrow());
+            }
+        }
+        for (boolean readout : new boolean[] {false, true}) { // last: a drag's values show nowhere else
+            for (int i = 0; i < notes.size() && noteLines(width) > room; i++) {
+                Row n = notes.get(i);
+                if (n.colour() == INK != readout || font.width(n.label()) <= width) {
+                    continue;
+                }
+                MutableComponent whole = Component.literal(n.label());
+                notes.set(i, new Row(font.plainSubstrByWidth(n.label(), width - font.width("\u2026")) + "\u2026", "", n.colour(),
+                        n.tooltip() == null ? whole : whole.append("\n").append(n.tooltip()), false));
+            }
+        }
+    }
+
+    private int noteLines(int width) {
+        return notes.stream().mapToInt(n -> font.split(Component.literal(n.label()), width).size()).sum();
+    }
+
     // The notes at the foot of the top view, newest lowest, each wrapped to the view's width on a strip of paper
     // over the grid.
     private @Nullable Component drawNotes(GuiGraphics g, int mouseX, int mouseY) {
         Component tooltip = null;
         float line = 10 * TEXT;
         int x = x0 + VIEW_X + 3, width = Math.round((VIEW_W - 8) / TEXT);
+        fitNotes(width);
         List<List<FormattedCharSequence>> wrapped = new ArrayList<>();
         int count = 0;
         for (Row note : notes) {

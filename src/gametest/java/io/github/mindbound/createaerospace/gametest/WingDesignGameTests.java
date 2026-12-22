@@ -284,9 +284,9 @@ public final class WingDesignGameTests {
         WingDesign merged = split.merge(1);
         assertTrue(helper, merged.stations().size() == 2 && merged.halfSpan() == 6, "merging the tip segment keeps the span");
         assertTrue(helper, d.merge(0) == null, "one segment can't be merged away");
-        assertTrue(helper, d.with(1, new WingDesign.Station(5, 0.25, 1.75)).stations().get(1).y() == 5, "a station moved");
-        assertTrue(helper, d.with(1, new WingDesign.Station(0, 0.25, 1.75)) == null, "a tip on the root is no design");
-        assertTrue(helper, d.with(1, new WingDesign.Station(5, 1.75, 0.25)) == null, "nor a station turned round");
+        assertTrue(helper, d.withEdges(1, 5, 0.25, 1.75).stations().get(1).y() == 5, "a station moved");
+        assertTrue(helper, d.withEdges(1, 0, 0.25, 1.75) == null, "a tip on the root is no design");
+        assertTrue(helper, d.withEdges(1, 5, 1.75, 0.25) == null, "nor a station turned round");
         helper.succeed();
     }
 

@@ -103,10 +103,9 @@ public final class WingFigures {
             if (!reference[i] || Math.abs(stripLiftSlope[i]) <= 1e-6) {
                 continue;
             }
-            double sign = Math.signum(stripLiftSlope[i]);
+            double sign = facing(i);
             double r = Math.hypot(stripLiftAtZero[i], stripLiftSlope[i]);
-            Section sec = system.strip(i).section();
-            double limit = sign > 0 ? sec.maxLift() : -sec.minLift();
+            double limit = stripLimit(i);
             if (limit >= r) {
                 continue;
             }
@@ -202,6 +201,27 @@ public final class WingFigures {
         return stripLiftAtZero[i] * Math.cos(alpha) + stripLiftSlope[i] * Math.sin(alpha);
     }
 
+    // 1 for a strip whose lift grows with the angle of attack, -1 for one facing down
+    private double facing(int i) {
+        return stripLiftSlope[i] < 0 ? -1 : 1;
+    }
+
+    /** Whether strip i is one of the reference wing's. */
+    public boolean isReference(int i) {
+        return reference[i];
+    }
+
+    /** Strip i's lift coefficient toward {@link #stripLimit}: {@link #stripLift}, turned over for a strip facing down. */
+    public double stripLoading(int i, double alpha) {
+        return facing(i) * stripLift(i, alpha);
+    }
+
+    /** The section lift coefficient strip i stalls at as the angle of attack rises. */
+    public double stripLimit(int i) {
+        Section sec = system.strip(i).section();
+        return facing(i) > 0 ? sec.maxLift() : -sec.minLift();
+    }
+
     /** Oswald's span efficiency of the loading that grows with angle of attack: CDi = CL^2 / (pi e AR). */
     public double spanEfficiency() {
         return spanEfficiency;
@@ -246,6 +266,25 @@ public final class WingFigures {
         return new Stability(centreOfMass.add(ahead, forward), meanAerodynamicChord > 0 ? -ahead / meanAerodynamicChord : Double.NaN);
     }
 
+    /**
+     * The dihedral effect: how much rolling moment (coefficient over area and span, right wing down positive) about
+     * {@code centre} the reference wing's own strips give per degree of sideslip (air from the right positive), at angle
+     * of attack {@code alpha}, in the whole system's flow. Negative rolls the wing away from the sideslip: stable.
+     */
+    public double rollPerSideslip(Vector3D centre, double alpha) {
+        double h = Math.toRadians(0.5), roll = 0;
+        for (int side = -1; side <= 1; side += 2) {
+            LiftingSystem.StripLoad[] loads = loads(air(alpha).scalarMultiply(Math.cos(h)).add(side * Math.sin(h), left));
+            for (int i = 0; i < loads.length; i++) {
+                if (reference[i]) {
+                    LiftingSystem.StripLoad l = loads[i];
+                    roll += side * l.point().subtract(centre).crossProduct(l.force()).add(l.moment()).dotProduct(forward);
+                }
+            }
+        }
+        return area > 0 && span > 0 ? roll / (0.5 * area * span) : Double.NaN; // the two sides are one degree apart
+    }
+
     // {nose-up moment about the point, lift} at unit speed and density
     private double[] pitchAndLift(Vector3D about, double alpha) {
         Vector3D f = Vector3D.ZERO, m = Vector3D.ZERO;
@@ -266,12 +305,13 @@ public final class WingFigures {
     }
 
     private LiftingSystem.StripLoad[] loads(double alpha) {
-        int n = system.size();
-        Vector3D[] air = new Vector3D[n];
-        double[] rho = new double[n];
-        java.util.Arrays.fill(air, air(alpha));
+        return loads(air(alpha));
+    }
+
+    private LiftingSystem.StripLoad[] loads(Vector3D air) {
+        double[] rho = new double[system.size()];
         java.util.Arrays.fill(rho, 1.0);
-        return system.loads(air, rho);
+        return system.loads(uniform(air), rho);
     }
 
     /** {CL, CD} as the runtime flies it: every strip's loads at unit speed and density, summed ({0, 0} with no area). */

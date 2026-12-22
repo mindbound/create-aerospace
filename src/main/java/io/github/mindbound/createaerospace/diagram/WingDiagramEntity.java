@@ -56,10 +56,10 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
 
     /**
      * The saved format's version (2: a design; 3: the surface it shows and the designs of others shown before; 4: a
-     * design's section and incidence, which a version 3 reader would drop); data from a newer one is kept and
-     * written back unchanged.
+     * design's section and incidence, which a version 3 reader would drop; 5: its dihedral, twist and station
+     * sections); data from a newer one is kept and written back unchanged.
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
     /** At most this many other surfaces' designs are kept on a sheet. */
     static final int OTHER_DESIGNS = 8;
 

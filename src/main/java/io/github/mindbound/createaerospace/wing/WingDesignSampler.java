@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.wing;
 
 import io.github.mindbound.createaerospace.aero.Airfoil;
+import io.github.mindbound.createaerospace.aero.Strips;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelData;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelLayer;
@@ -10,16 +11,21 @@ import net.minecraft.core.Direction;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * A design laid onto the main wing's panels: the new design layer of each panel (hand-edit offsets stay as they are),
@@ -43,14 +49,15 @@ import java.util.TreeSet;
  * held as it is whole, and its neighbours are worked out again.
  *
  * <p>A design with a section lays it onto the heights of every point of the main wing's panels as well (the hand-edit
- * offsets on top), the way {@link io.github.mindbound.createaerospace.aero.Strips} reads them back: each run of panels
- * along the chord in one layer and column (one element: a slot or a hole starts another) gets the whole section over
- * its own chord, as the planform shows it, its chord line through the block's middle at the quarter chord and tilted
- * by the incidence. A point two runs share (a step in the planform) takes the run it is nearest the end of (its
- * leading edge first), so every run's nose stays closed. A run the section would take out of the height limits (on
- * its own, and with the hand edits on top) keeps its heights whole, as does one with a panel outside the design; so
- * does a point next to a panel that isn't one of its holders, or one whose holders' hand edits differ there (holders
- * whose design layers alone differ, as a printed schematic can leave them, are joined again).
+ * offsets on top), the way {@link Strips} reads them back: each run of panels along the chord in one layer and column
+ * (one element: a slot or a hole starts another) gets on each of its spanwise grid lines the whole section the design
+ * has there, over the line's own chord as the planform shows it, turned about its quarter chord by the angle there. The
+ * quarter chord lies at the block's middle, lifted by the dihedral: on top of steps the player built in blocks, or, in
+ * a smooth design, on one line through them ({@link Levels}). A line out of the panels' reach is held as near to it as
+ * the section fits, and its panels are marked held. A point two runs share (a step in the planform) takes the run it
+ * is nearest the end of (its leading edge first), so every run's nose stays closed. A run whose section fits at no
+ * height, or not with its hand edits on top, keeps its heights whole, as does one with a panel outside the design; if
+ * that would leave it a step away from a lifted neighbour, the design is refused.
  */
 public final class WingDesignSampler {
 
@@ -75,17 +82,38 @@ public final class WingDesignSampler {
      * @param heightsKept the main panels (not outside the design) whose run keeps its heights: the section isn't
      *                  laid on them
      * @param handShaped the main panels the section is laid on that have hand-edited heights, which stay on top
-     * @param pointsKept the main panels the section is laid on with some points keeping their heights (beside a panel
-     *                   it can't change, or where hand edits differ)
+     * @param pointsKept the main panels the section is laid on with some points keeping their heights (beside a run
+     *                   that keeps its own)
+     * @param levels     how the wing steps from layer to layer, or null with no wing
      */
-    public record Result(Map<Integer, AeroPanelLayer> designs, Mark[] marks, @Nullable Anchor anchor,
-                         List<BlockPos> placeHere, @Nullable String refusal, int heightsKept, int handShaped, int pointsKept) {
+    public record Result(Map<Integer, AeroPanelLayer> designs, Mark[] marks, @Nullable Anchor anchor, List<BlockPos> placeHere,
+                         @Nullable String refusal, int heightsKept, int handShaped, int pointsKept, @Nullable Levels levels) {
         public int count(Mark mark) {
             int n = 0;
             for (Mark m : marks) {
                 n += m == mark ? 1 : 0;
             }
             return n;
+        }
+    }
+
+    /**
+     * How the main wing steps from layer to layer: its root's layer, how many layers above it each column's main run
+     * lies (the wing itself, not its flaps and slats), and the one dihedral (degrees) whose line misses the columns'
+     * middles by the least, NaN if that is more than {@link #MOST_MISS}.
+     */
+    public record Levels(int root, TreeMap<Integer, Integer> steps, double fit) {
+        /** In blocks: a panel reaches a block either way from its middle, less half a thin section. */
+        static final double MOST_MISS = 0.85;
+
+        public boolean stepped() {
+            return steps.values().stream().anyMatch(v -> v != 0);
+        }
+
+        /** The step of the column a point at {@code s} along the span axis lies in, or of the nearest one inboard. */
+        public int at(double s, double centre) {
+            Map.Entry<Integer, Integer> e = s >= centre ? steps.floorEntry((int) Math.ceil(s) - 1) : steps.ceilingEntry((int) Math.floor(s));
+            return e == null ? 0 : e.getValue();
         }
     }
 
@@ -110,12 +138,12 @@ public final class WingDesignSampler {
         Mark[] marks = new Mark[panels.size()];
         String refusal = reachRefusal(snapshot, layout);
         if (layout.reference() < 0) {
-            return new Result(Map.of(), marks, null, List.of(), refusal, 0, 0, 0);
+            return new Result(Map.of(), marks, null, List.of(), refusal, 0, 0, 0, null);
         }
         Frame f = new Frame(snapshot, layout);
         Anchor anchor = f.anchor;
         if (refusal != null) {
-            return new Result(Map.of(), marks, anchor, List.of(), refusal, 0, 0, 0);
+            return new Result(Map.of(), marks, anchor, List.of(), refusal, 0, 0, 0, f.levels);
         }
         Set<Integer> held = new HashSet<>();
         for (int p : f.main) {
@@ -145,7 +173,7 @@ public final class WingDesignSampler {
                 }
             }
         }
-        int[] counts = design.section() == null ? new int[3] : f.heights(designs, design, marks);
+        Laid laid = design.section() == null ? new Laid(0, 0, 0, 0, false) : f.heights(designs, design, marks, clamped);
         for (int p : f.main) {
             if (marks[p] == Mark.INSIDE && held.contains(p)) {
                 marks[p] = Mark.PINNED;
@@ -153,11 +181,20 @@ public final class WingDesignSampler {
                 marks[p] = Mark.HELD;
             }
         }
-        return new Result(designs, marks, anchor, f.placeHere(design), null, counts[0], counts[1], counts[2]);
+        if (laid.torn() > 0) {
+            return new Result(Map.of(), marks, anchor, List.of(), laid.torn() + (laid.deep()
+                    ? " panels have no room for the section, too deep or turned too far: less angle, a thinner section or a shorter chord"
+                    : " panels keep their heights and would stand a step off the rest: extend the design over them, or clear their hand heights"),
+                    0, 0, 0, f.levels);
+        }
+        return new Result(designs, marks, anchor, f.placeHere(design), null, laid.kept(), laid.hand(), laid.points(), f.levels);
     }
 
-    /** How far apart two stations stand at a step in the planform (a column deeper than its neighbour). */
-    static final double STEP_GAP = 1.0 / 64;
+    /**
+     * What the section left: panels keeping their heights, hand-shaped ones, ones with points kept, ones torn off (some
+     * {@code deep}: the section fits them at no height).
+     */
+    private record Laid(int kept, int hand, int points, int torn, boolean deep) {}
 
     /**
      * The design the main wing has now, from its design layers: a station at every spanwise line of its panels (the
@@ -209,7 +246,7 @@ public final class WingDesignSampler {
                 st.add(new WingDesign.Station(in[2], in[0], in[1]));
             }
             if (out != null && (in == null || Math.abs(in[0] - out[0]) > 1e-9 || Math.abs(in[1] - out[1]) > 1e-9)) {
-                st.add(new WingDesign.Station(in == null ? out[2] : in[2] + STEP_GAP, out[0], out[1]));
+                st.add(new WingDesign.Station(in == null ? out[2] : in[2] + WingDesign.STEP_GAP, out[0], out[1]));
             }
         }
         // a station on the straight line between its neighbours says nothing (within the rounding of the panels' own
@@ -322,6 +359,9 @@ public final class WingDesignSampler {
         final Set<Integer> rootColumns = new HashSet<>();
         int sMin = Integer.MAX_VALUE, sMax = Integer.MIN_VALUE;
         final Anchor anchor;
+        final List<Run> runs = new ArrayList<>();
+        final TreeMap<Integer, Run> mainRuns = new TreeMap<>(); // by column
+        final Levels levels;
 
         Frame(WingPanels.Snapshot snapshot, WingAssembly.Layout layout) {
             this.snapshot = snapshot;
@@ -366,6 +406,7 @@ public final class WingDesignSampler {
                 }
             }
             anchor = new Anchor(centre, front0, spanDir);
+            levels = levels();
         }
 
         /**
@@ -705,44 +746,136 @@ public final class WingDesignSampler {
         // ---- the section ----
 
         /** A run of main panels along the chord in one layer and column: one element, as Strips cuts it. */
-        private record Run(int number, int span, int first, List<Integer> panels) {}
+        private record Run(int number, int layer, int span, int first, List<Integer> panels) {
+            /** Whether the two runs' panels touch side by side: one surface, though maybe of different depths. */
+            boolean beside(Run o) {
+                return layer == o.layer && Math.abs(span - o.span) == 1 && first < o.first + o.panels.size() && o.first < first + panels.size();
+            }
 
-        /** One run's heights for a point, in a panel facing up's units, and how near the run's end the point is. */
-        private record Candidate(Run run, long upper, long lower, double score, boolean leading, boolean inside, double chord) {}
+            /** Side by side or corner to corner: they share a point. */
+            boolean touches(Run o) {
+                return layer == o.layer && Math.abs(span - o.span) == 1 && first <= o.first + o.panels.size() && o.first <= first + panels.size();
+            }
 
-        // nearest its run's end first; at the end, a leading edge; then the shorter chord; then the run's place
-        private static final Comparator<Candidate> WINNER = Comparator.comparingDouble(Candidate::score)
+            /** How far this run's two ends are from the other's, in panels. */
+            int endsFrom(Run o) {
+                return Math.abs(first - o.first) + Math.abs(first + panels.size() - o.first - o.panels.size());
+            }
+        }
+
+        // The runs, column by column, and which of them are the wing itself: each column's longest (a flap or slat may lie
+        // in the wing's layer where the wing steps up over it, or carry a swept wing's chord on better than the wing), then
+        // the one that best carries on the chord of the column further in, then its leading edge, then the one beside it,
+        // nearest its layer (at the root the wing's most common). Every tie goes by place, so two sheets on one craft see
+        // the same.
+        // shortcut: a flap deeper than the wing's own chord over it (a tip tapered to a block) is taken for the wing; read
+        // the columns together if such wings turn up.
+        private Levels levels() {
+            TreeMap<Long, TreeMap<Integer, Integer>> cells = new TreeMap<>();
+            TreeMap<Integer, Integer> perLayer = new TreeMap<>();
+            for (int p : main) {
+                cells.computeIfAbsent(cellKey(layer[p], 0, span[p]), k -> new TreeMap<>()).put(front[p], p);
+                perLayer.merge(layer[p], 1, Integer::sum);
+            }
+            TreeMap<Integer, List<Run>> columns = new TreeMap<>();
+            for (TreeMap<Integer, Integer> column : cells.values()) {
+                List<Integer> run = new ArrayList<>();
+                for (Map.Entry<Integer, Integer> e : column.entrySet()) {
+                    run.add(e.getValue());
+                    if (!column.containsKey(e.getKey() + 1)) {
+                        int p = run.getFirst();
+                        Run r = new Run(runs.size(), layer[p], span[p], front[p], List.copyOf(run));
+                        runs.add(r);
+                        columns.computeIfAbsent(r.span(), k -> new ArrayList<>()).add(r);
+                        run.clear();
+                    }
+                }
+            }
+            int common = 0, most = 0;
+            for (Map.Entry<Integer, Integer> e : perLayer.entrySet()) {
+                common = e.getValue() > most ? e.getKey() : common;
+                most = Math.max(most, e.getValue());
+            }
+            for (NavigableMap<Integer, List<Run>> half : List.of(columns.tailMap(Collections.max(rootColumns), true),
+                    columns.headMap(Collections.min(rootColumns), true).descendingMap())) {
+                Run last = null;
+                for (Map.Entry<Integer, List<Run>> e : half.entrySet()) {
+                    Run in = last;
+                    int near = in == null ? common : in.layer();
+                    last = Collections.min(e.getValue(), Comparator.<Run>comparingInt(r -> -r.panels().size())
+                            .thenComparingInt(r -> in == null ? 0 : r.endsFrom(in))
+                            .thenComparingInt(r -> in == null ? 0 : Math.abs(r.first() - in.first()))
+                            .thenComparingInt(r -> in != null && r.beside(in) ? 0 : 1)
+                            .thenComparingInt(r -> Math.abs(r.layer() - near)).thenComparingInt(Run::layer).thenComparingInt(Run::first));
+                    mainRuns.put(e.getKey(), last);
+                }
+            }
+            int root = rootColumns.stream().mapToInt(c -> mainRuns.get(c).layer()).min().orElseThrow();
+            TreeMap<Integer, Integer> steps = new TreeMap<>();
+            mainRuns.forEach((column, r) -> steps.put(column, r.layer() - root));
+            double low = -1, high = 1; // slopes; the miss has one lowest point between them
+            for (int n = 0; n < 80; n++) {
+                double third = (high - low) / 3;
+                if (miss(steps, low + third) <= miss(steps, high - third)) {
+                    high -= third;
+                } else {
+                    low += third;
+                }
+            }
+            double slope = 0.5 * (low + high);
+            return new Levels(root, steps, miss(steps, slope) <= Levels.MOST_MISS ? Math.toDegrees(StrictMath.atan(slope)) : Double.NaN);
+        }
+
+        private double miss(TreeMap<Integer, Integer> steps, double slope) {
+            double worst = 0;
+            for (Map.Entry<Integer, Integer> e : steps.entrySet()) {
+                worst = Math.max(worst, Math.abs(slope * Math.abs(e.getKey() + 0.5 - anchor.centre()) - e.getValue()));
+            }
+            return worst;
+        }
+
+        // How far a smooth design's line is above each run's own layer less the root's: a main run's own step, and that of
+        // a run beside one in its layer (where steps overlap); a flap's or slat's, its column's.
+        private int[] shifts() {
+            int[] shift = new int[runs.size()];
+            boolean[] own = new boolean[runs.size()];
+            Deque<Run> next = new ArrayDeque<>(mainRuns.values());
+            for (Run r : runs) {
+                shift[r.number()] = levels.steps().get(r.span());
+            }
+            while (!next.isEmpty()) {
+                Run r = next.pop();
+                if (!own[r.number()]) {
+                    own[r.number()] = true;
+                    shift[r.number()] = r.layer() - levels.root();
+                    runs.stream().filter(r::beside).forEach(next::add);
+                }
+            }
+            return shift;
+        }
+
+        /** One run's heights for a point, in a panel facing up's units, and how near the run's end the point is (1/8192 block). */
+        private record Candidate(Run run, long upper, long lower, long near, boolean leading, boolean inside, double chord) {}
+
+        // nearest its run's end first, in blocks: where a chord steps with one edge straight, the shorter run has its whole
+        // line (as a part of the chord, the deeper one was nearer all but the edge itself, which left a spike there); at
+        // the end, a leading edge; then the shorter chord; then the run's place
+        private static final Comparator<Candidate> WINNER = Comparator.comparingLong(Candidate::near)
                 .thenComparing(c -> !c.leading()).thenComparingDouble(Candidate::chord)
                 .thenComparingInt(c -> c.run().span()).thenComparingInt(c -> c.run().first());
 
+        /** How far apart the heights of a run that keeps its own and its lifted neighbour may lie, in blocks. */
+        private static final double TORN = 1.0 / 8;
+
         /**
-         * Lays the design's section onto the heights of the main wing (into {@code designs}, after the planform);
-         * {heights kept, hand-shaped, points kept}, as {@link Result} counts them.
+         * Lays the design's section onto the heights of the main wing (into {@code designs}, after the planform), and
+         * marks in {@code clamped} the panels whose lines are held short of the dihedral.
          */
-        int[] heights(Map<Integer, AeroPanelLayer> designs, WingDesign design, Mark[] marks) {
-            Airfoil airfoil = design.section();
-            double tau = StrictMath.tan(Math.toRadians(design.incidence())), stretch = 1 + tau * tau;
-            // the runs, column by column
-            Map<Long, TreeMap<Integer, Integer>> columns = new TreeMap<>();
-            for (int p : main) {
-                columns.computeIfAbsent(cellKey(layer[p], 0, span[p]), k -> new TreeMap<>()).put(front[p], p);
-            }
-            List<Run> runs = new ArrayList<>();
+        Laid heights(Map<Integer, AeroPanelLayer> designs, WingDesign design, Mark[] marks, boolean[] clamped) {
+            int[] shift = design.smooth() ? shifts() : new int[runs.size()];
             Run[] runOf = new Run[panels.size()];
-            for (TreeMap<Integer, Integer> column : columns.values()) {
-                List<Integer> run = new ArrayList<>();
-                int last = Integer.MIN_VALUE;
-                for (Map.Entry<Integer, Integer> e : column.entrySet()) {
-                    if (!run.isEmpty() && e.getKey() != last + 1) {
-                        runs.add(new Run(runs.size(), span[run.getFirst()], front[run.getFirst()], List.copyOf(run)));
-                        run.clear();
-                    }
-                    run.add(e.getValue());
-                    last = e.getKey();
-                }
-                runs.add(new Run(runs.size(), span[run.getFirst()], front[run.getFirst()], List.copyOf(run)));
-            }
-            boolean[] runHeld = new boolean[runs.size()];
+            boolean[] runHeld = new boolean[runs.size()], deep = new boolean[runs.size()];
+            double[][] bases = new double[runs.size()][N + 1]; // each line's quarter chord, in its run's layer
             Map<Long, List<Candidate>> candidates = new HashMap<>();
             for (Run r : runs) {
                 for (int p : r.panels()) {
@@ -752,33 +885,64 @@ public final class WingDesignSampler {
                         runHeld[r.number()] = true;
                     }
                 }
-                int first = r.panels().getFirst(), lastPanel = r.panels().getLast();
+                AeroPanelShape[] shapes = r.panels().stream().map(p -> shown(designs, p)).toArray(AeroPanelShape[]::new);
+                int first = r.panels().getFirst(), last = r.panels().size() - 1, lastPanel = r.panels().getLast();
+                double[] les = new double[N + 1], chords = new double[N + 1], xq = new double[N + 1], yq = new double[N + 1];
                 for (int b = 0; b <= N; b++) {
-                    double le = chordAt(first, shown(designs, first), 0, b), te = chordAt(lastPanel, shown(designs, lastPanel), N, b);
-                    double c = te - le;
-                    if (!(c > 0)) {
-                        runHeld[r.number()] = true;
-                        continue;
+                    les[b] = chordAt(first, shapes[0], 0, b);
+                    chords[b] = chordAt(lastPanel, shapes[last], N, b) - les[b];
+                    runHeld[r.number()] |= !(chords[b] > 0);
+                    xq[b] = les[b] + 0.25 * chords[b];
+                    yq[b] = Math.abs(0.75 * spanAt(first, shapes[0], 0, b) + 0.25 * spanAt(lastPanel, shapes[last], N, b) - anchor.centre());
+                }
+                boolean heldShort = false;
+                for (int b = 0; b <= N && !runHeld[r.number()]; b++) {
+                    double le = les[b], c = chords[b];
+                    Airfoil airfoil = design.sectionAt(yq[b]);
+                    double tau = StrictMath.tan(Math.toRadians(design.angleAt(yq[b])));
+                    int in = Math.max(b - 1, 0), out = Math.min(b + 1, N);
+                    double across = yq[out] - yq[in], sweep = Math.abs(across) < 1e-9 ? 0 : (xq[out] - xq[in]) / across;
+                    // heights stretched so that, read square to the tilted chord and the rising wing, they are the section's
+                    double stretch = Strips.layStretch(tau, design.slopeAt(yq[b]), sweep);
+                    double[][] xis = new double[last + 1][N + 1];
+                    double top = Double.NEGATIVE_INFINITY, bottom = Double.POSITIVE_INFINITY; // from the quarter chord
+                    for (int n = 0; n <= last; n++) {
+                        for (int a = 0; a <= N; a++) {
+                            double xi = xis[n][a] = Math.max(0, Math.min(1, (chordAt(r.panels().get(n), shapes[n], a, b) - le) / c));
+                            double h = -c * tau * (xi - 0.25), z = airfoil.camber(xi), t = airfoil.thickness(xi);
+                            top = Math.max(top, h + c * stretch * (z + t / 2));
+                            bottom = Math.min(bottom, h + c * stretch * (z - t / 2));
+                        }
                     }
-                    for (int n = 0; n < r.panels().size(); n++) {
+                    double low = AeroPanelShape.MIN_HEIGHT - bottom, high = AeroPanelShape.MAX_HEIGHT - top;
+                    if (low > high) {
+                        runHeld[r.number()] = deep[r.number()] = true; // too deep or too steep to fit at any height
+                        break;
+                    }
+                    double line = 0.5 + (design.rise(yq[b]) - shift[r.number()]), base = Math.max(low, Math.min(high, line));
+                    bases[r.number()][b] = base;
+                    heldShort |= Math.abs(base - line) > 1.0 / SCALE;
+                    for (int n = 0; n <= last; n++) {
                         int p = r.panels().get(n);
-                        AeroPanelShape shape = shown(designs, p);
                         for (int a = n == 0 ? 0 : 1; a <= N; a++) {
-                            double xi = Math.max(0, Math.min(1, (chordAt(p, shape, a, b) - le) / c));
-                            // the chord line through the block's middle at the quarter chord, turned by the incidence;
-                            // heights stretched by 1 + tan^2 so that read square to the tilted chord they are the section's
-                            double h = 0.5 - c * tau * (xi - 0.25);
+                            double xi = xis[n][a];
+                            // the chord line through the quarter chord, turned by the angle there
+                            double h = base - c * tau * (xi - 0.25);
                             double z = airfoil.camber(xi), t = airfoil.thickness(xi);
                             long up = Math.round((h + c * stretch * (z + t / 2)) * SCALE);
                             long lo = Math.round((h + c * stretch * (z - t / 2)) * SCALE);
                             boolean inside = xi > 0 && xi < 1;
-                            if (inside && up - lo < 1) {
-                                up = lo + 1; // never a hole inside the chord: Strips would read a slot
+                            if (inside && up - lo < 1) { // never a hole inside the chord: Strips would read a slot
+                                up = openUpper(lo);
+                                lo = up - 1;
                             }
                             candidates.computeIfAbsent(pointKey(layer[p], front[p] * N + a, span[p] * N + b), k -> new ArrayList<>())
-                                    .add(new Candidate(r, up, lo, Math.min(xi, 1 - xi), n == 0 && a == 0, inside, c));
+                                    .add(new Candidate(r, up, lo, Math.round(c * Math.min(xi, 1 - xi) * SCALE), n == 0 && a == 0, inside, c));
                         }
                     }
+                }
+                if (heldShort && !runHeld[r.number()]) {
+                    r.panels().forEach(p -> clamped[p] = true);
                 }
             }
             // every holder of every point, inner points too
@@ -790,12 +954,6 @@ public final class WingDesignSampler {
                     }
                 }
             }
-            Set<Long> fixed = new HashSet<>();
-            for (Map.Entry<Long, List<Entry>> e : at.entrySet()) {
-                if (keepsHeights(e.getValue())) {
-                    fixed.add(e.getKey());
-                }
-            }
             // runs the section would take out of range keep their heights; holding one keeps the points it shares, so
             // the others can only win less: repeat until nothing more is held (all of a round's at once, so the order
             // the points come in doesn't matter)
@@ -804,7 +962,7 @@ public final class WingDesignSampler {
                 winners.clear();
                 Set<Integer> out = new HashSet<>();
                 for (Map.Entry<Long, List<Entry>> e : at.entrySet()) {
-                    Candidate win = winner(e.getKey(), e.getValue(), candidates, fixed, runOf, runHeld);
+                    Candidate win = winner(e.getKey(), e.getValue(), candidates, runOf, runHeld);
                     if (win == null) {
                         continue;
                     }
@@ -839,7 +997,7 @@ public final class WingDesignSampler {
                     designs.put(p, built);
                 }
             });
-            // every point that keeps its heights: fixed ones, and those a held run holds
+            // every point that keeps its heights: those a held run holds
             Set<Integer> partly = new HashSet<>();
             for (Map.Entry<Long, List<Entry>> e : at.entrySet()) {
                 if (!winners.containsKey(e.getKey())) {
@@ -858,7 +1016,31 @@ public final class WingDesignSampler {
                 hand += panels.get(p).data().offset().hasHeights() ? 1 : 0;
                 points += partly.contains(p) ? 1 : 0;
             }
-            return new int[] {kept, hand, points};
+            int torn = 0;
+            boolean tooDeep = false;
+            for (Run r : runs) {
+                // hand edits on top are the player's: torn if the run meets its neighbour neither with them nor without
+                if (runHeld[r.number()] && runs.stream().anyMatch(o -> !runHeld[o.number()] && o.touches(r)
+                        && Stream.of(true, false).allMatch(edits -> Math.abs(bases[o.number()][o.span() > r.span() ? 0 : N]
+                        - chordLine(r, o.span() > r.span() ? N : 0, edits)) > TORN))) {
+                    torn += r.panels().size();
+                    tooDeep |= deep[r.number()];
+                }
+            }
+            return new Laid(kept, hand, points, torn, tooDeep);
+        }
+
+        // The height of a run's chord line now at its quarter chord, on its line b, in its layer; camber doesn't count.
+        private double chordLine(Run r, int b, boolean edits) {
+            return 0.75 * middle(r.panels().getFirst(), 0, b, edits) + 0.25 * middle(r.panels().getLast(), N, b, edits);
+        }
+
+        private double middle(int p, int a, int b, boolean edits) {
+            int[] ij = ij(p, a, b);
+            AeroPanelData data = panels.get(p).data();
+            AeroPanelShape shape = AeroPanelShape.resolve(data.design(), edits ? data.offset() : AeroPanelLayer.ZERO);
+            double h = 0.5 * (shape.upper(ij[0], ij[1]) + shape.lower(ij[0], ij[1]));
+            return panels.get(p).axes().facing() == Direction.DOWN ? 1 - h : h;
         }
 
         private AeroPanelShape shown(Map<Integer, AeroPanelLayer> designs, int p) {
@@ -867,12 +1049,9 @@ public final class WingDesignSampler {
         }
 
         // The run whose heights a point takes, with the floor applied for the other runs' insides; null if it keeps its
-        // own (a fixed point, or one a held run holds).
+        // own, as a held run holds it.
         private @Nullable Candidate winner(long key, List<Entry> entries, Map<Long, List<Candidate>> candidates,
-                                           Set<Long> fixed, Run[] runOf, boolean[] runHeld) {
-            if (fixed.contains(key)) {
-                return null;
-            }
+                                           Run[] runOf, boolean[] runHeld) {
             for (Entry en : entries) {
                 if (runOf[en.panel()] == null || runHeld[runOf[en.panel()].number()]) {
                     return null;
@@ -885,42 +1064,15 @@ public final class WingDesignSampler {
             Candidate win = list.stream().min(WINNER).orElseThrow();
             boolean inside = list.stream().anyMatch(Candidate::inside);
             if (inside && win.upper() - win.lower() < 1) {
-                win = new Candidate(win.run(), win.lower() + 1, win.lower(), win.score(), win.leading(), win.inside(), win.chord());
+                long up = openUpper(win.lower());
+                win = new Candidate(win.run(), up, up - 1, win.near(), win.leading(), win.inside(), win.chord());
             }
             return win;
         }
 
-        // A point keeps its heights where its holders' hand edits already differ (an old seam stays one: their design
-        // layers alone differing, a seam the section closes, is no reason), or next to a panel that isn't one of its
-        // holders but faces as one does, or one the snapshot leaves out.
-        private boolean keepsHeights(List<Entry> entries) {
-            Set<Integer> holders = new HashSet<>();
-            Map<Direction, int[]> values = new HashMap<>();
-            for (Entry en : entries) {
-                int p = en.panel();
-                holders.add(p);
-                AeroPanelData data = panels.get(p).data();
-                int[] ij = ij(p, en.a(), en.b());
-                int[] v = {data.offset().upperRaw(ij[0], ij[1]), data.offset().lowerRaw(ij[0], ij[1])};
-                int[] seen = values.putIfAbsent(panels.get(p).axes().facing(), v);
-                if (seen != null && !java.util.Arrays.equals(seen, v)) {
-                    return true;
-                }
-            }
-            Entry first = entries.getFirst();
-            int x8 = front[first.panel()] * N + first.a(), s8 = span[first.panel()] * N + first.b();
-            int layerY = layer[first.panel()];
-            for (int cx : touching(x8)) {
-                for (int cs : touching(s8)) {
-                    BlockPos rel = rel(layerY, cx, cs);
-                    Integer other = panelAt.get(rel);
-                    if (other != null ? !holders.contains(other) && values.containsKey(panels.get(other).axes().facing())
-                            : snapshot.cell(rel) == WingPanels.Cell.FOREIGN) {
-                        return true;
-                    }
-                }
-            }
-            return false;
+        // The upper surface of a closed point opened by one step: up, or at the top of the limits down.
+        private static long openUpper(long closed) {
+            return Math.min(closed + 1, AeroPanelShape.MAX_RAW);
         }
 
         // The candidate's heights in panel p's own units (a panel facing down has its heights the other way up).
@@ -928,15 +1080,14 @@ public final class WingDesignSampler {
             return panels.get(p).axes().facing() == Direction.DOWN ? new long[] {SCALE - lower, SCALE - upper} : new long[] {upper, lower};
         }
 
-        // Within the limits on its own (or clearing the hand edits would leave a clamped section) and with the holder's
-        // hand edit on top (the sum may cross: the shape takes no thickness there).
+        // Within the limits with the holder's hand edit on top (the sum may cross: the shape takes no thickness there); on
+        // its own it is, the line is held there.
         private boolean inRange(Entry en, Candidate win) {
             int p = en.panel();
             long[] own = own(p, win.upper(), win.lower());
             int[] ij = ij(p, en.a(), en.b());
             AeroPanelLayer offset = panels.get(p).data().offset();
-            return within(own[0]) && within(own[1]) && within(own[0] + offset.upperRaw(ij[0], ij[1]))
-                    && within(own[1] + offset.lowerRaw(ij[0], ij[1]));
+            return within(own[0] + offset.upperRaw(ij[0], ij[1])) && within(own[1] + offset.lowerRaw(ij[0], ij[1]));
         }
 
         private static boolean within(long raw) {

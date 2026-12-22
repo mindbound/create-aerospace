@@ -50,7 +50,7 @@ public final class WingDiagramNetwork {
 
     private WingDiagramNetwork() {}
 
-    private static final String VERSION = "4";
+    private static final String VERSION = "5";
     /**
      * At most one Apply per player in this many ticks (it lays the design out before it knows the work); the work
      * itself, and undo, are charged to the shaping bucket ({@link AeroPanelNetwork#chargeWork}).

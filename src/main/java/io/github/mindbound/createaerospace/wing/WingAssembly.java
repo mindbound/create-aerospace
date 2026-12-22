@@ -89,10 +89,12 @@ public final class WingAssembly {
     /**
      * The figures that depend on the craft's mass and the air: glide with Sable's universal drag ({@code damped})
      * and without it ({@code clean}), and the static margin at {@code stabilityAlpha} (where the craft's lift
-     * coefficient is {@code stabilityLift}). Null parts couldn't be worked out (no mass, no air, no stall).
+     * coefficient is {@code stabilityLift}); at that angle also the shown surface's own rolling moment coefficient per
+     * degree of sideslip ({@link WingFigures#rollPerSideslip}). Null and NaN parts couldn't be worked out (no mass, no
+     * air, no stall, no surface).
      */
     public record Flight(@Nullable Glide.Result damped, @Nullable Glide.Result clean, double stabilityAlpha,
-                         double stabilityLift, @Nullable WingFigures.Stability stability) {}
+                         double stabilityLift, @Nullable WingFigures.Stability stability, double rollPerSideslip) {}
 
     // ---- flight direction ------------------------------------------------------------------------------------------
 
@@ -387,7 +389,7 @@ public final class WingAssembly {
      */
     public static Flight fly(Geometry g, double mass, @Nullable Vector3D centreOfMass, Air air) {
         if (!g.ok()) {
-            return new Flight(null, null, Double.NaN, Double.NaN, null);
+            return new Flight(null, null, Double.NaN, Double.NaN, null, Double.NaN);
         }
         WingFigures f = g.figures();
         Glide.Result damped = null, clean = null;
@@ -404,12 +406,14 @@ public final class WingAssembly {
             alpha = Double.isFinite(g.cleanBestAlpha()) ? Math.min(g.cleanBestAlpha(), belowStall) : belowStall;
         }
         WingFigures.Stability stability = null;
-        double lift = Double.NaN;
+        double lift = Double.NaN, roll = Double.NaN;
         if (Double.isFinite(alpha)) {
-            stability = f.stability(centreOfMass != null ? centreOfMass : g.referenceCentre(), alpha);
+            Vector3D centre = centreOfMass != null ? centreOfMass : g.referenceCentre();
+            stability = f.stability(centre, alpha);
+            roll = g.surfaceFigures() != null ? g.surfaceFigures().rollPerSideslip(centre, alpha) : Double.NaN;
             lift = g.polar() != null ? g.polar().at(alpha)[0] : f.runtimeCoefficients(alpha)[0];
         }
-        return new Flight(damped, clean, alpha, lift, stability);
+        return new Flight(damped, clean, alpha, lift, stability, roll);
     }
 
     // ---- bridges and post-stall --------------------------------------------------------------------------------
