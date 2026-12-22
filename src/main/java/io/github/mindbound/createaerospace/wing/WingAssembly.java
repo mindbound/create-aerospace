@@ -66,22 +66,26 @@ public final class WingAssembly {
      * @param referenceCentre the main wing's area-weighted quarter-chord centre: a stand-in centre of mass on the
      *                        ground
      * @param bridges         the carry-through surfaces across gaps, with their wing numbers
-     * @param surface         the surface the diagram shows (a horizontal wing's number): the main wing, or another;
+     * @param surface         the surface the diagram shows (a wing number): the main wing, or another, or a fin;
      *                        -1 when the surface the diagram was set to is gone
-     * @param surfaceFigures  that surface's own figures in the craft's flow (the main wing's: {@code figures}); null
-     *                        when it is gone
+     * @param shown           which panels are that surface: of a fin in one plane above and below a fuselage, the part
+     *                        shown ({@link Layout#showing})
+     * @param fin             whether it is a fin
+     * @param surfaceFigures  that surface's own figures in the craft's flow (the main wing's: {@code figures}); a fin's
+     *                        are its shown part's, its lift the side force to the right, its angles those of air from the
+     *                        left; null when it is gone
      */
     public record Geometry(Status status, Direction wake, int[] wing, int broadside, int reference, int strips,
                            @Nullable LiftingSystem system, @Nullable WingFigures figures, @Nullable Glide.Polar polar,
                            double alphaLow, double alphaHigh, double cleanBestAlpha, @Nullable Vector3D referenceCentre,
-                           List<Bridge> bridges, int surface, @Nullable WingFigures surfaceFigures) {
+                           List<Bridge> bridges, int surface, boolean[] shown, boolean fin, @Nullable WingFigures surfaceFigures) {
         public boolean ok() {
             return status == Status.OK;
         }
     }
 
-    /** A carry-through surface filling one block of a gap, as a patch in the snapshot's frame. */
-    public record Bridge(WingPatch patch, int wing) {}
+    /** A carry-through surface filling one block of a gap, as a patch in the snapshot's frame; {@code shown}: in the surface shown. */
+    public record Bridge(WingPatch patch, int wing, boolean shown) {}
 
     /** The air a craft flies in: density (mass units per m^3), gravity (m/s^2), Sable's universal drag (1/s). */
     public record Air(double density, double gravity, double universalDrag) {}
@@ -90,11 +94,12 @@ public final class WingAssembly {
      * The figures that depend on the craft's mass and the air: glide with Sable's universal drag ({@code damped})
      * and without it ({@code clean}), and the static margin at {@code stabilityAlpha} (where the craft's lift
      * coefficient is {@code stabilityLift}); at that angle also the shown surface's own rolling moment coefficient per
-     * degree of sideslip ({@link WingFigures#rollPerSideslip}). Null and NaN parts couldn't be worked out (no mass, no
-     * air, no stall, no surface).
+     * degree of sideslip ({@link WingFigures#rollPerSideslip}; NaN for a fin, whose figures stand on their side) and the whole craft's yawing one
+     * ({@link WingFigures#yawPerSideslip}). Null and NaN parts couldn't be worked out (no mass, no air, no stall, no
+     * surface).
      */
     public record Flight(@Nullable Glide.Result damped, @Nullable Glide.Result clean, double stabilityAlpha,
-                         double stabilityLift, @Nullable WingFigures.Stability stability, double rollPerSideslip) {}
+                         double stabilityLift, @Nullable WingFigures.Stability stability, double rollPerSideslip, double yawPerSideslip) {}
 
     // ---- flight direction ------------------------------------------------------------------------------------------
 
@@ -150,6 +155,11 @@ public final class WingAssembly {
         return votes;
     }
 
+    /** The craft's right, for a flight against {@code wake}. */
+    public static Direction right(Direction wake) {
+        return wake.getCounterClockWise();
+    }
+
     /** {@code wake} turned by {@code turns} quarter turns, clockwise seen from above. */
     public static Direction turned(Direction wake, int turns) {
         for (int k = 0; k < Math.floorMod(turns, 4); k++) {
@@ -174,6 +184,66 @@ public final class WingAssembly {
         public Layout withReference(int wingNumber) {
             return new Layout(wake, wing, broadside, wingNumber, clusters);
         }
+
+        /** Whether that wing is a fin: its panels face across the flight. */
+        public boolean isUpright(List<WingPanels.Panel> panels, int wingNumber) {
+            for (int i = 0; i < wing.length; i++) {
+                if (wing[i] == wingNumber && wingNumber >= 0) {
+                    return panels.get(i).axes().facing().getAxis() != Direction.Axis.Y;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * The same layout with the surface an offset picks ({@link #surfaceWing}) as the one to design. Of a fin only the part
+         * with the picked panel: above and below a fuselage in one plane it is one wing to the air, but two to its designer,
+         * each growing from its own root; the other part's panels then belong to no wing. A gap parts it where one of the
+         * craft's blocks lies in it against a panel. A tailplane passing through doesn't, unless the fin touches no block at
+         * all: then the tailplane (or a wing's tip) is what it grows from, up and down.
+         */
+        public Layout showing(WingPanels.Snapshot snapshot, @Nullable BlockPos surface) {
+            List<WingPanels.Panel> panels = snapshot.panels();
+            int number = surfaceWing(this, panels, surface);
+            if (surface == null || !isUpright(panels, number)) {
+                return withReference(number);
+            }
+            java.util.TreeMap<Integer, List<BlockPos>> rows = new java.util.TreeMap<>();
+            for (int i = 0; i < wing.length; i++) {
+                if (wing[i] == number) {
+                    rows.computeIfAbsent(panels.get(i).rel().getY(), k -> new ArrayList<>()).add(panels.get(i).rel());
+                }
+            }
+            Direction.Axis plane = right(wake).getAxis();
+            int[] rowsOf = part(rows, surface.getY(), c -> snapshot.cell(c) == WingPanels.Cell.BLOCKED);
+            if (rows.subMap(rowsOf[0], true, rowsOf[1], true).values().stream().flatMap(List::stream).noneMatch(p -> Direction.stream()
+                    .anyMatch(d -> d.getAxis() != plane && snapshot.cell(p.relative(d)) == WingPanels.Cell.BLOCKED))) {
+                java.util.Set<BlockPos> held = new java.util.HashSet<>();
+                panels.forEach(p -> held.add(p.rel()));
+                rowsOf = part(rows, surface.getY(), c -> held.contains(c) || snapshot.cell(c) != WingPanels.Cell.FREE);
+            }
+            int low = rowsOf[0], high = rowsOf[1];
+            int[] part = wing.clone();
+            for (int i = 0; i < part.length; i++) {
+                int y = panels.get(i).rel().getY();
+                part[i] = part[i] == number && (y < low || y > high) ? -1 : part[i];
+            }
+            return new Layout(wake, part, broadside, number, clusters);
+        }
+
+        // The lowest and highest row of the fin's part round one row: up to a gap with something in it against a panel.
+        private static int[] part(java.util.TreeMap<Integer, List<BlockPos>> rows, int row, java.util.function.Predicate<BlockPos> parts) {
+            java.util.function.BiPredicate<Integer, Integer> parted = (below, above) -> above > below + 1
+                    && (rows.get(below).stream().anyMatch(p -> parts.test(p.above())) || rows.get(above).stream().anyMatch(p -> parts.test(p.below())));
+            int low = row, high = row;
+            for (Integer next = rows.lowerKey(low); next != null && !parted.test(next, low); next = rows.lowerKey(low)) {
+                low = next;
+            }
+            for (Integer next = rows.higherKey(high); next != null && !parted.test(high, next); next = rows.higherKey(high)) {
+                high = next;
+            }
+            return new int[] {low, high};
+        }
     }
 
     /**
@@ -186,10 +256,10 @@ public final class WingAssembly {
     public static final BlockPos OLD_MAIN = new BlockPos(0, -(1 << 20), 0);
 
     /**
-     * The surface a diagram shows: the horizontal wing holding the panel at {@code surface} (relative to the
-     * snapshot's origin, the block the diagram hangs on), -1 if no horizontal wing holds one there now (the panel was
-     * broken, or is a fin's); with none given, the wing of the panel the diagram hangs on, or the main wing when that
-     * is no horizontal wing's panel (a fuselage block); {@link #MAIN}: the main wing.
+     * The surface a diagram shows: the wing or fin holding the panel at {@code surface} (relative to the snapshot's
+     * origin, the block the diagram hangs on), -1 if none holds one there now (the panel was broken, or stands broadside
+     * to the flight); with none given, the wing of the panel the diagram hangs on, or the main wing when that is no
+     * horizontal wing's panel (a fuselage block, or a fin: a sheet hung there names it); {@link #MAIN}: the main wing.
      */
     public static int surfaceWing(Layout layout, List<WingPanels.Panel> panels, @Nullable BlockPos surface) {
         if (MAIN.equals(surface)) {
@@ -198,7 +268,7 @@ public final class WingAssembly {
         BlockPos at = surface != null ? surface : BlockPos.ZERO;
         for (int i = 0; i < panels.size(); i++) {
             WingPanels.Panel p = panels.get(i);
-            if (p.rel().equals(at) && p.axes().facing().getAxis() == Direction.Axis.Y && layout.wing()[i] >= 0) {
+            if (p.rel().equals(at) && (surface != null || p.axes().facing().getAxis() == Direction.Axis.Y) && layout.wing()[i] >= 0) {
                 return layout.wing()[i];
             }
         }
@@ -206,9 +276,10 @@ public final class WingAssembly {
     }
 
     /** Whether two surface offsets pick one surface now (two panels of one tailplane do; a gone one only itself). */
-    public static boolean sameSurface(Layout layout, List<WingPanels.Panel> panels, @Nullable BlockPos a, @Nullable BlockPos b) {
-        int wa = surfaceWing(layout, panels, a);
-        return wa >= 0 ? wa == surfaceWing(layout, panels, b) : java.util.Objects.equals(a, b);
+    public static boolean sameSurface(Layout layout, WingPanels.Snapshot snapshot, @Nullable BlockPos a, @Nullable BlockPos b) {
+        Layout la = layout.showing(snapshot, a), lb = layout.showing(snapshot, b);
+        return la.reference() < 0 ? java.util.Objects.equals(a, b)
+                : la.reference() == lb.reference() && java.util.Arrays.equals(la.wing(), lb.wing());
     }
 
     /** The layout for the flight direction {@code wake} (horizontal). */
@@ -292,15 +363,27 @@ public final class WingAssembly {
 
     /** The craft's geometry for the flight direction {@code wake} (horizontal), showing the main wing. */
     public static Geometry build(List<WingPanels.Panel> panels, Direction wake) {
-        return build(panels, wake, null, true);
+        return build(WingPanels.Snapshot.of(panels), wake, null, true);
     }
 
     /**
      * The craft's geometry for the flight direction {@code wake} (horizontal), showing the surface {@code surface}
      * picks ({@link #surfaceWing}; with {@code onlyMain}, always the main wing).
      */
-    public static Geometry build(List<WingPanels.Panel> panels, Direction wake, @Nullable BlockPos surface, boolean onlyMain) {
-        Layout layout = layout(panels, wake);
+    public static Geometry build(WingPanels.Snapshot snapshot, Direction wake, @Nullable BlockPos surface, boolean onlyMain) {
+        List<WingPanels.Panel> panels = snapshot.panels();
+        Layout layout = layout(panels, wake), showing = onlyMain ? layout : layout.showing(snapshot, surface);
+        int surfaceWing = showing.reference();
+        boolean fin = showing.isUpright(panels, surfaceWing);
+        boolean[] shown = new boolean[panels.size()];
+        int from = Integer.MAX_VALUE, to = Integer.MIN_VALUE; // its rows
+        for (int i = 0; i < shown.length; i++) {
+            shown[i] = surfaceWing >= 0 && showing.wing()[i] == surfaceWing;
+            from = shown[i] ? Math.min(from, panels.get(i).rel().getY()) : from;
+            to = shown[i] ? Math.max(to, panels.get(i).rel().getY()) : to;
+        }
+        int low = from, high = to;
+        double[] ends = {Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}; // a fin's shown part as drawn: an edge may lie off its block's
         int[] wing = layout.wing();
         int broadside = layout.broadside();
         List<Cluster> clusters = layout.clusters();
@@ -323,18 +406,23 @@ public final class WingAssembly {
             Direction span = Direction.fromAxisAndDirection(spanAxis(c.axis, wake.getAxis()), Direction.AxisDirection.POSITIVE);
             List<WingPatch> patches = new ArrayList<>();
             for (int i : c.panels) {
-                patches.add(patch(panels.get(i), wake, span));
+                WingPatch p = patch(panels.get(i), wake, span);
+                patches.add(p);
+                for (Vector3D[] line : shown[i] ? p.upper() : new Vector3D[0][]) {
+                    ends[0] = Math.min(ends[0], line[0].getY());
+                    ends[1] = Math.max(ends[1], line[line.length - 1].getY());
+                }
             }
             int number = wing[c.panels.get(0)];
             java.util.Set<Long> heldByWing = held.get(number);
             for (WingPatch b : bridges(patches, (chord, spanIndex) -> heldByWing.contains(planeKey(chord, spanIndex)))) {
                 patches.add(b);
-                bridges.add(new Bridge(b, number));
+                bridges.add(new Bridge(b, number, number == surfaceWing && (!fin || b.spanIndex() >= low && b.spanIndex() <= high)));
             }
             strips.addAll(Strips.cut(number, patches));
             if (strips.size() > STRIP_LIMIT) {
                 return new Geometry(Status.TOO_LARGE, wake, wing, broadside, -1, strips.size(), null, null, null,
-                        Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, null);
+                        Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, shown, fin, null);
             }
         }
 
@@ -349,7 +437,7 @@ public final class WingAssembly {
         }
         if (reference < 0 || referenceArea <= 1e-9) {
             return new Geometry(Status.NO_WING, wake, wing, broadside, -1, strips.size(), null, null, null,
-                    Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, null);
+                    Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, shown, fin, null);
         }
 
         LiftingSystem system = LiftingSystem.of(strips, w);
@@ -376,11 +464,11 @@ public final class WingAssembly {
                 cleanBest = unit.bestGlide().alpha();
             }
         }
-        int surfaceWing = onlyMain ? reference : surfaceWing(layout, panels, surface);
-        WingFigures surfaceFigures = surfaceWing == reference ? figures
-                : surfaceWing < 0 ? null : new WingFigures(system, UP, surfaceWing, true);
+        WingFigures surfaceFigures = surfaceWing == reference ? figures : surfaceWing < 0 ? null
+                : new WingFigures(system, fin ? vector(right(wake)) : UP, s -> s.wing() == surfaceWing
+                        && (!fin || s.quarterChord().getY() >= ends[0] && s.quarterChord().getY() <= ends[1]), true);
         return new Geometry(Status.OK, wake, wing, broadside, reference, strips.size(), system, figures, polar,
-                lo, hi, cleanBest, centre, List.copyOf(bridges), surfaceWing, surfaceFigures);
+                lo, hi, cleanBest, centre, List.copyOf(bridges), surfaceWing, shown, fin, surfaceFigures);
     }
 
     /**
@@ -389,7 +477,7 @@ public final class WingAssembly {
      */
     public static Flight fly(Geometry g, double mass, @Nullable Vector3D centreOfMass, Air air) {
         if (!g.ok()) {
-            return new Flight(null, null, Double.NaN, Double.NaN, null, Double.NaN);
+            return new Flight(null, null, Double.NaN, Double.NaN, null, Double.NaN, Double.NaN);
         }
         WingFigures f = g.figures();
         Glide.Result damped = null, clean = null;
@@ -406,14 +494,15 @@ public final class WingAssembly {
             alpha = Double.isFinite(g.cleanBestAlpha()) ? Math.min(g.cleanBestAlpha(), belowStall) : belowStall;
         }
         WingFigures.Stability stability = null;
-        double lift = Double.NaN, roll = Double.NaN;
+        double lift = Double.NaN, roll = Double.NaN, yaw = Double.NaN;
         if (Double.isFinite(alpha)) {
             Vector3D centre = centreOfMass != null ? centreOfMass : g.referenceCentre();
             stability = f.stability(centre, alpha);
-            roll = g.surfaceFigures() != null ? g.surfaceFigures().rollPerSideslip(centre, alpha) : Double.NaN;
+            roll = g.surfaceFigures() != null && !g.fin() ? g.surfaceFigures().rollPerSideslip(centre, alpha) : Double.NaN;
+            yaw = f.yawPerSideslip(centre, alpha);
             lift = g.polar() != null ? g.polar().at(alpha)[0] : f.runtimeCoefficients(alpha)[0];
         }
-        return new Flight(damped, clean, alpha, lift, stability, roll);
+        return new Flight(damped, clean, alpha, lift, stability, roll, yaw);
     }
 
     // ---- bridges and post-stall --------------------------------------------------------------------------------
@@ -664,5 +753,10 @@ public final class WingAssembly {
 
     public static Vector3D vector(Direction d) {
         return new Vector3D(d.getStepX(), d.getStepY(), d.getStepZ());
+    }
+
+    /** The middle of a block's cell. */
+    public static Vector3D middle(BlockPos p) {
+        return new Vector3D(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5);
     }
 }

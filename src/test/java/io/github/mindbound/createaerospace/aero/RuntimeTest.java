@@ -171,10 +171,10 @@ class RuntimeTest {
         double farField = 2 * figures(wing).liftSlope() / (Math.PI * 8);
         assertTrue(downwash > 0.75 * farField && downwash < 1.5 * farField, "d eps / d alpha " + downwash + " vs " + farField);
         // the tail's own figures in the wing's flow: its area, and that same lift slope
-        WingFigures own = new WingFigures(TestWings.system(both), TestWings.UP, 1, true);
+        WingFigures own = new WingFigures(TestWings.system(both), TestWings.UP, s -> s.wing() == 1, true);
         assertEquals(1.8, own.area(), 1e-9, "the tail's area");
         assertEquals(behind, own.liftSlope(), 0.01 * behind, "the tail's own lift slope");
-        WingFigures ownAlone = new WingFigures(TestWings.system(tail), TestWings.UP, 1, true);
+        WingFigures ownAlone = new WingFigures(TestWings.system(tail), TestWings.UP, s -> s.wing() == 1, true);
         WingFigures whole = new WingFigures(TestWings.system(tail), TestWings.UP, 1);
         assertEquals(whole.liftSlope(), ownAlone.liftSlope(), 1e-12, "on its own, a surface's figures are the system's");
         assertEquals(whole.spanEfficiency(), ownAlone.spanEfficiency(), 1e-12, "and so is its span efficiency");
@@ -195,7 +195,7 @@ class RuntimeTest {
         List<Strip> tail = shifted(flat(uniformStations(3, 24), y -> 0.6, 0, ideal(1.5)), new Vector3D(5, 0, 0), 1);
         List<Strip> both = new java.util.ArrayList<>(wing);
         both.addAll(tail);
-        WingFigures own = new WingFigures(TestWings.system(both), TestWings.UP, 1, true);
+        WingFigures own = new WingFigures(TestWings.system(both), TestWings.UP, s -> s.wing() == 1, true);
         double lift = 0, area = 0;
         for (int i = wing.size(); i < both.size(); i++) {
             double a = own.system().strip(i).area();

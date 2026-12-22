@@ -37,7 +37,7 @@ public final class WingPanels {
     /** On the ground: how far across and up or down from the point panels count. */
     public static final int GROUND_REACH = 16, GROUND_HEIGHT = 8;
     /**
-     * On the ground: how much further across horizontal panels beyond the box are looked for, so a wing the box cuts
+     * On the ground: how much further across panels beyond the box are looked for, so a wing or fin the box cuts
      * (at a fuselage gap, a dihedral step, or a span longer than the box) is known to go on. Another craft's wing
      * parked in line within it counts too, as it does within the box.
      */
@@ -50,9 +50,15 @@ public final class WingPanels {
      * What fills a cell next to a panel, in its plane, that holds no panel of the snapshot: as the edit service judges
      * a cell an edge may reach into ({@code AeroPanelEdits}): free (air, anything replaceable, outside the build
      * height, an empty part of a craft's plot), blocked, or a panel the snapshot leaves out (newer data, beyond its
-     * reach), which no design may move points of.
+     * reach), which no design may move points of: lying flat, or standing upright.
      */
-    public enum Cell { FREE, BLOCKED, FOREIGN }
+    public enum Cell {
+        FREE, BLOCKED, FOREIGN, FOREIGN_UPRIGHT;
+
+        public boolean isPanel() {
+            return this == FOREIGN || this == FOREIGN_UPRIGHT;
+        }
+    }
 
     /**
      * @param origin    the position every {@code rel} is relative to (plot coordinates on a craft run to millions, so
@@ -61,8 +67,8 @@ public final class WingPanels {
      * @param keptData  panels left out because they hold data from a newer Aerospace
      * @param truncated true if there were more than {@link #PANEL_LIMIT} panels
      * @param cells     every cell next to a panel in its plane (edges and corners) that holds no panel of the
-     *                  snapshot, by its position relative to the origin; a cell not listed counts as free; also, as
-     *                  FOREIGN, every horizontal panel left out: holding newer data, or on the ground beyond the box
+     *                  snapshot, by its position relative to the origin; a cell not listed counts as free; also
+     *                  every panel left out: holding newer data, or on the ground beyond the box
      *                  (up to {@link #BEYOND_REACH} further across, one layer further up or down)
      */
     public record Snapshot(BlockPos origin, @Nullable java.util.UUID craft, List<Panel> panels, int keptData,
@@ -85,7 +91,7 @@ public final class WingPanels {
     public static Snapshot gather(Level level, BlockPos at) {
         SubLevel craft = Sable.HELPER.getContaining(level, at);
         List<AeroPanelBlockEntity> found = new ArrayList<>();
-        List<BlockPos> beyond = new ArrayList<>(); // horizontal panels left out, relative
+        Map<BlockPos, Cell> beyond = new HashMap<>(); // panels left out, relative
         if (craft != null) {
             for (PlotChunkHolder holder : craft.getPlot().getLoadedChunks()) {
                 LevelChunk chunk = holder.getChunk();
@@ -106,8 +112,8 @@ public final class WingPanels {
                             if (isInGroundBox(at, p)) {
                                 found.add(panel);
                             } else if (Math.abs(p.getX() - at.getX()) <= far && Math.abs(p.getZ() - at.getZ()) <= far
-                                    && Math.abs(p.getY() - at.getY()) <= GROUND_HEIGHT + 1 && isHorizontal(be.getBlockState())) {
-                                beyond.add(p.subtract(at));
+                                    && Math.abs(p.getY() - at.getY()) <= GROUND_HEIGHT + 1) {
+                                beyond.put(p.subtract(at), foreign(be.getBlockState()));
                             }
                         }
                     }
@@ -126,9 +132,7 @@ public final class WingPanels {
             }
             if (be.hasKeptData()) {
                 kept++;
-                if (isHorizontal(be.getBlockState())) {
-                    beyond.add(be.getBlockPos().subtract(at));
-                }
+                beyond.put(be.getBlockPos().subtract(at), foreign(be.getBlockState()));
                 continue;
             }
             if (panels.size() >= PANEL_LIMIT) {
@@ -138,15 +142,13 @@ public final class WingPanels {
             panels.add(new Panel(be.getBlockPos().subtract(at), AeroPanelFrame.axes(be.getBlockState()), be.getData()));
         }
         Map<BlockPos, Cell> cells = new HashMap<>(cells(level, at, panels));
-        for (BlockPos rel : beyond) {
-            cells.put(rel.immutable(), Cell.FOREIGN);
-        }
+        cells.putAll(beyond);
         return new Snapshot(at.immutable(), craft == null ? null : craft.getUniqueId(), List.copyOf(panels), kept, truncated,
                 Map.copyOf(cells));
     }
 
-    private static boolean isHorizontal(BlockState state) {
-        return AeroPanelFrame.axes(state).facing().getAxis() == Direction.Axis.Y;
+    private static Cell foreign(BlockState state) {
+        return AeroPanelFrame.axes(state).facing().getAxis() == Direction.Axis.Y ? Cell.FOREIGN : Cell.FOREIGN_UPRIGHT;
     }
 
     // The cells round every panel in its plane that hold no panel of the snapshot.
@@ -183,7 +185,7 @@ public final class WingPanels {
         }
         BlockState state = level.getBlockState(pos);
         if (AeroPanelSharing.isPanel(state)) {
-            return Cell.FOREIGN;
+            return foreign(state);
         }
         return state.canBeReplaced() ? Cell.FREE : Cell.BLOCKED;
     }

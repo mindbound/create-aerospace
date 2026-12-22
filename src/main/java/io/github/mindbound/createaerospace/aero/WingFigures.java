@@ -26,24 +26,22 @@ public final class WingFigures {
     private final double spanEfficiency;
     private final double stallAngle, maxLift;
     private final int stallStrip;
-    private final double stallStation;
+    private final double stallAcross;
 
     /**
      * @param referenceWing the wing number whose strips give the reference area, span and chord, and whose stall
      *                      sets the maximum lift; -1 for all strips
      */
     public WingFigures(LiftingSystem system, Vector3D up, int referenceWing) {
-        this(system, up, referenceWing, false);
+        this(system, up, s -> referenceWing < 0 || s.wing() == referenceWing, false);
     }
 
     /**
-     * @param referenceWing the wing number whose strips give the reference area, span and chord, and whose stall
-     *                      sets the maximum lift; -1 for all strips
-     * @param alone         true: the lift, zero-lift angle and span efficiency are the reference wing's own (its
-     *                      strips' forces in the whole system's flow; the span efficiency of their loading), not the
-     *                      whole system's
+     * @param references the strips that give the reference area, span and chord, and whose stall sets the maximum lift
+     * @param alone      true: the lift, zero-lift angle and span efficiency are those strips' own (their forces in the
+     *                   whole system's flow; the span efficiency of their loading), not the whole system's
      */
-    public WingFigures(LiftingSystem system, Vector3D up, int referenceWing, boolean alone) {
+    public WingFigures(LiftingSystem system, Vector3D up, java.util.function.Predicate<Strip> references, boolean alone) {
         this.system = system;
         this.forward = system.wake().negate();
         this.up = up.subtract(up.dotProduct(forward), forward).normalize();
@@ -55,7 +53,7 @@ public final class WingFigures {
         double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < n; i++) {
             Strip st = system.strip(i);
-            reference[i] = referenceWing < 0 || st.wing() == referenceWing;
+            reference[i] = references.test(st);
             if (!reference[i]) {
                 continue;
             }
@@ -121,9 +119,9 @@ public final class WingFigures {
         if (which >= 0 && span > 0) {
             double mid = 0.5 * (min + max);
             double y = system.strip(which).quarterChord().dotProduct(left);
-            stallStation = Math.min(1, 2 * Math.abs(y - mid) / span);
+            stallAcross = Math.clamp(2 * (y - mid) / span, -1, 1);
         } else {
-            stallStation = Double.NaN;
+            stallAcross = Double.NaN;
         }
     }
 
@@ -244,7 +242,12 @@ public final class WingFigures {
 
     /** Where the stall starts: 0 at the middle of the reference span, 1 at a tip. */
     public double stallStation() {
-        return stallStation;
+        return Math.abs(stallAcross);
+    }
+
+    /** The same place with its side: -1 at the right tip (a fin's lower end), 1 at the left one (its upper end). */
+    public double stallAcross() {
+        return stallAcross;
     }
 
     /**
@@ -272,17 +275,31 @@ public final class WingFigures {
      * of attack {@code alpha}, in the whole system's flow. Negative rolls the wing away from the sideslip: stable.
      */
     public double rollPerSideslip(Vector3D centre, double alpha) {
-        double h = Math.toRadians(0.5), roll = 0;
+        return perSideslip(centre, alpha, forward, false);
+    }
+
+    /**
+     * The weathercock effect: how much yawing moment (coefficient over area and span, nose right positive) about
+     * {@code centre} the whole system gives per degree of sideslip (air from the right positive), at angle of attack
+     * {@code alpha}. Positive turns the nose into the sideslip: stable.
+     */
+    public double yawPerSideslip(Vector3D centre, double alpha) {
+        return perSideslip(centre, alpha, up.negate(), true);
+    }
+
+    // the moment coefficient about an axis, of the reference wing's strips or of all
+    private double perSideslip(Vector3D centre, double alpha, Vector3D axis, boolean all) {
+        double h = Math.toRadians(0.5), moment = 0;
         for (int side = -1; side <= 1; side += 2) {
             LiftingSystem.StripLoad[] loads = loads(air(alpha).scalarMultiply(Math.cos(h)).add(side * Math.sin(h), left));
             for (int i = 0; i < loads.length; i++) {
-                if (reference[i]) {
+                if (all || reference[i]) {
                     LiftingSystem.StripLoad l = loads[i];
-                    roll += side * l.point().subtract(centre).crossProduct(l.force()).add(l.moment()).dotProduct(forward);
+                    moment += side * l.point().subtract(centre).crossProduct(l.force()).add(l.moment()).dotProduct(axis);
                 }
             }
         }
-        return area > 0 && span > 0 ? roll / (0.5 * area * span) : Double.NaN; // the two sides are one degree apart
+        return area > 0 && span > 0 ? moment / (0.5 * area * span) : Double.NaN; // the two sides are one degree apart
     }
 
     // {nose-up moment about the point, lift} at unit speed and density

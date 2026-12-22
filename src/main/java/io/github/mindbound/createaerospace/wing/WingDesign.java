@@ -23,10 +23,15 @@ import java.util.List;
  * one line through steps built in blocks ({@code smooth}) or goes on top of them. With no section the panels keep
  * their heights, and a design holds none of these.
  *
+ * <p>A fin's design has a {@code side}: 1 for one that stands on its root, y up from the root's end, -1 for one that hangs
+ * from it, y down; a wing's is 0, both halves. The design keeps it, as what touches the fin changes (the ground under a
+ * parked craft's ventral fin). It is read with the fin lying on its left side, so its section's upper surface is the fin's right one, the
+ * incidence turns its nose to the right, and dihedral leans its tip to the right.
+ *
  * <p>Values are held to 1/8192 block, the panels' own step (the section to its own, the incidence to 1/1024 degree),
  * so a design reads back exactly as it was written, on every side.
  */
-public record WingDesign(List<Station> stations, @Nullable Airfoil section, double incidence, boolean smooth) {
+public record WingDesign(List<Station> stations, @Nullable Airfoil section, double incidence, boolean smooth, int side) {
 
     /** The saved form's version; later tabs add to it (a section has its own) without changing this one's. */
     public static final int VERSION = 1;
@@ -36,7 +41,7 @@ public record WingDesign(List<Station> stations, @Nullable Airfoil section, doub
     public static final double MAX_INCIDENCE = 10;
     /** The most dihedral of a segment and twist of a station either way, in degrees. */
     public static final double MAX_DIHEDRAL = 45, MAX_TWIST = 10;
-    public static final int MIN_STATIONS = 2, MAX_STATIONS = 17;
+    public static final int MIN_STATIONS = 2, MAX_STATIONS = 33;
     /** No value further than this from the anchor, in blocks. */
     public static final double LIMIT = 64;
     private static final double STEP = 1.0 / 8192;
@@ -78,11 +83,12 @@ public record WingDesign(List<Station> stations, @Nullable Airfoil section, doub
             throw new IllegalArgumentException("an incidence of " + incidence + " degrees is out of range");
         }
         incidence = section == null ? 0 : degrees(incidence);
+        side = Integer.signum(side);
     }
 
     /** A planform with no section: the panels keep their heights. */
     public WingDesign(List<Station> stations) {
-        this(stations, null, 0, false);
+        this(stations, null, 0);
     }
 
     /** A planform with one section all along it, at one incidence. */
@@ -90,18 +96,40 @@ public record WingDesign(List<Station> stations, @Nullable Airfoil section, doub
         this(stations, section, incidence, false);
     }
 
+    /** A wing's design, not a fin's. */
+    public WingDesign(List<Station> stations, @Nullable Airfoil section, double incidence, boolean smooth) {
+        this(stations, section, incidence, smooth, 0);
+    }
+
     /** This design with another root section (null: none) and incidence, held to +-{@value #MAX_INCIDENCE} degrees. */
     public WingDesign withSection(@Nullable Airfoil section, double incidence) {
-        return new WingDesign(stations, section, held(incidence, MAX_INCIDENCE), smooth);
+        return new WingDesign(stations, section, held(incidence, MAX_INCIDENCE), smooth, side);
     }
 
     public WingDesign withSmooth(boolean smooth) {
-        return new WingDesign(stations, section, incidence, smooth);
+        return new WingDesign(stations, section, incidence, smooth, side);
+    }
+
+    /** This design for a fin standing on its root (1) or hanging from it (-1), or for a wing (0). */
+    public WingDesign withSide(int side) {
+        return new WingDesign(stations, section, incidence, smooth, side);
+    }
+
+    /** The design of the craft's mirror image: a fin's right and left change places, a wing's design stays as it is. */
+    public WingDesign mirrored() {
+        return !upright() ? this : new WingDesign(stations.stream().map(s -> new Station(s.y(), s.le(), s.te(), -s.dihedral(), -s.twist(),
+                s.section() == null ? null : s.section().inverted())).toList(), section == null ? null : section.inverted(), -incidence,
+                smooth, side);
+    }
+
+    /** Whether this is a fin's design. */
+    public boolean upright() {
+        return side != 0;
     }
 
     // This design with other stations, or null if they don't make one.
     private @Nullable WingDesign copy(List<Station> out) {
-        return problem(out) == null ? new WingDesign(out, section, incidence, smooth) : null;
+        return problem(out) == null ? new WingDesign(out, section, incidence, smooth, side) : null;
     }
 
     private static double held(double v, double limit) {
@@ -170,6 +198,20 @@ public record WingDesign(List<Station> stations, @Nullable Airfoil section, doub
         }
         Station tip = stations.getLast();
         return new double[] {tip.le(), tip.te()};
+    }
+
+    /** The same, but at a chord step's line as they are inboard of the step ({@code way} -1) or outboard of it (1). */
+    double[] at(double y, int way) {
+        for (int k = 2; k < stations.size(); k++) {
+            if (isGap(k) && Math.abs(y) >= stations.get(k - 1).y() - STEP && Math.abs(y) <= stations.get(k).y() + STEP) {
+                int j = way < 0 ? pastGaps(k) : k;
+                while (way > 0 && isGap(j + 1)) {
+                    j++;
+                }
+                return new double[] {stations.get(j).le(), stations.get(j).te()};
+            }
+        }
+        return at(y);
     }
 
     // ---- along the span (y from the centreline, either half) -------------------------------------------------------------
@@ -254,6 +296,9 @@ public record WingDesign(List<Station> stations, @Nullable Airfoil section, doub
             list.add(st);
         }
         tag.put("Stations", list);
+        if (side != 0) {
+            tag.putInt("Side", side);
+        }
         if (section != null) {
             tag.put("Section", write(section));
             if (incidence != 0) {
@@ -334,15 +379,16 @@ public record WingDesign(List<Station> stations, @Nullable Airfoil section, doub
         if (problem(stations) != null) {
             return null;
         }
+        int side = tag.getInt("Side");
         if (!tag.contains("Section")) {
-            return new WingDesign(stations);
+            return new WingDesign(stations).withSide(side);
         }
         Airfoil section = readSection(tag);
         double incidence = tag.getDouble("Incidence");
         if (section == null || !Double.isFinite(incidence) || Math.abs(incidence) > MAX_INCIDENCE) {
             return null;
         }
-        return new WingDesign(stations, section, incidence, tag.getBoolean("Smooth"));
+        return new WingDesign(stations, section, incidence, tag.getBoolean("Smooth"), side);
     }
 
     // ---- presets -----------------------------------------------------------------------------------------------------
@@ -353,13 +399,16 @@ public record WingDesign(List<Station> stations, @Nullable Airfoil section, doub
     static final double TIP = 1.0 / 16;
 
     /**
-     * A preset on this design's root (its leading edge and chord) and half span: rectangular; tapered to half the
+     * A preset on this design's root (its leading edge and chord; a fin's longest chord, as its root row is often only the
+     * end of a rudder) and half span: rectangular; tapered to half the
      * root chord with the quarter-chord line straight across; a delta, its trailing edge straight and its tip
      * {@value #TIP} block; elliptic, the chord sqrt(1 - (y / s)^2) of the root's (at least {@value #TIP}) on 8 segments
      * closer together toward the tip, the quarter-chord line straight. What isn't planform stays ({@link #respanned}).
      */
     public @Nullable WingDesign preset(Preset preset) {
-        Station root = stations.getFirst();
+        Station root = side == 0 ? stations.getFirst() : java.util.stream.IntStream.range(0, stations.size())
+                .filter(k -> !(isGap(k) && isGap(k + 1))) // not a swept step's own line, whose chord spans both its rows
+                .mapToObj(stations::get).max(java.util.Comparator.comparingDouble(Station::chord)).orElseThrow();
         double c0 = Math.max(root.chord(), TIP), s = halfSpan(), le0 = root.le(), q = le0 + 0.25 * c0;
         List<Station> out = new ArrayList<>();
         switch (preset) {

@@ -81,7 +81,7 @@ public final class WingSpanGameTests {
     }
 
     /** {top, bottom} above the bottom of the block layer the line lies in, worked out from the design by hand. */
-    private static double[] expected(WingDesign d, double y, double x, double sweep, int shift) {
+    static double[] expected(WingDesign d, double y, double x, double sweep, int shift) {
         double[] e = d.at(y);
         double c = e[1] - e[0], xi = Math.max(0, Math.min(1, (x - e[0]) / c));
         double tau = Math.tan(Math.toRadians(d.angleAt(y))), g = d.slopeAt(y);
@@ -653,6 +653,166 @@ public final class WingSpanGameTests {
         helper.succeed();
     }
 
+    /** A wing of these chords by column (root first), its leading edges {@code firsts}, with a flap a layer {@code over}, its nose {@code under} blocks under the tail. */
+    private static List<Placed> flapped(int[] chords, int[] firsts, int deep, int from, int over, int under) {
+        List<Placed> parts = new ArrayList<>();
+        for (int n = 0; n < chords.length; n++) {
+            for (int z : new int[] {n, -1 - n}) {
+                for (int x = 0; x < chords[n]; x++) {
+                    parts.add(new Placed(new BlockPos(firsts[n] + x, 0, z), UP));
+                }
+                for (int x = chords[n] - under; n >= from && x < chords[n] - under + deep; x++) {
+                    parts.add(new Placed(new BlockPos(firsts[n] + x, over, z), UP));
+                }
+            }
+        }
+        return parts;
+    }
+
+    /** Both halves alike, each column {first, end, the other surface's layer, first, end}, both {@code up} higher from column {@code from} on. */
+    private static List<Placed> columns(int[][] half, int up, int from) {
+        List<Placed> parts = new ArrayList<>();
+        for (int n = 0; n < half.length; n++) {
+            int[] c = half[n];
+            for (int z : new int[] {n, -1 - n}) {
+                for (int x = c[0]; x < c[1]; x++) {
+                    parts.add(new Placed(new BlockPos(x, n < from ? 0 : up, z), UP));
+                }
+                for (int x = c[3]; x < c[4]; x++) {
+                    parts.add(new Placed(new BlockPos(x, c[2] + (n < from ? 0 : up), z), UP));
+                }
+            }
+        }
+        return parts;
+    }
+
+    @GameTest(template = EMPTY)
+    public static void aFlapDeeperThanTheTipIsStillAFlap(GameTestHelper helper) {
+        int read = 0;
+        for (int[] chords : new int[][] {{3, 3, 2, 2, 1, 1}, {2, 2, 2, 1, 1, 1}, {3, 2, 1, 1, 1, 1}, {2, 2, 1, 1}}) {
+            for (int taper = 0; taper < 3; taper++) { // the leading edge straight, the middle, the trailing edge
+                int[] firsts = new int[chords.length];
+                for (int n = 0; n < chords.length; n++) {
+                    firsts[n] = taper * (chords[0] - chords[n]) / 2;
+                }
+                for (int deep : new int[] {2, 3}) {
+                    for (int from : new int[] {0, 1, chords.length / 2}) {
+                        for (int over : new int[] {1, -1}) {
+                            WingPanels.Snapshot s = snapshot(flapped(chords, firsts, deep, from, over, 0), Map.of());
+                            WingDesignSampler.Result r = sample(s, asBuilt(s));
+                            // as deep at the root too, only a straight leading edge tells them apart, and deeper nothing does; or the
+                            // flap is a surface of its own
+                            if (from == 0 && deep >= chords[0] + (taper == 0 ? 1 : 0) || java.util.Arrays.asList(r.marks()).contains(null)) {
+                                continue;
+                            }
+                            read++;
+                            assertTrue(helper, !r.levels().stepped() && r.levels().root() == 0, "chords " + java.util.Arrays.toString(chords)
+                                    + ", taper " + taper + ", a flap of " + deep + " from " + from + ", layer " + over + ": " + r.levels());
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(helper, read == 80, "wings read with their flap: " + read);
+        // a flap half under the wing: going over to it leaves the wing, which carries on, and joins the flap part-way along
+        List<List<Placed>> wings = new ArrayList<>(List.of(flapped(new int[] {3, 2, 2, 1}, new int[4], 2, 2, 1, 1)));
+        // swept, as deep all along: the one in front
+        wings.add(flapped(new int[] {2, 2, 2, 2}, new int[] {0, 1, 2, 3}, 2, 0, -1, 0));
+        // a slat as deep as the wing, on one half to the tip: which one is the wing there, the other half tells
+        List<Placed> slat = new ArrayList<>(wing(2, -4, 3, UP));
+        for (int z = -4; z < 2; z++) {
+            slat.add(new Placed(new BlockPos(-1, 1, z), UP));
+            slat.add(new Placed(new BlockPos(0, 1, z), UP));
+        }
+        wings.add(slat);
+        // ordinary wings with a step of sweep, some taper or a cut-out, each with a flap or slat it was once misread for:
+        // {the wing's first and last, the other's layer, first and last} a column
+        for (int[][] half : new int[][][] {
+                {{0, 3, 1, -1, 1}, {0, 3, 1, -1, 1}, {0, 3, 1, -1, 1}, {1, 4, 1, 0, 2}, {1, 4, 1, 0, 2}, {1, 4, 1, 0, 2}},
+                {{0, 2, 1, -1, 0}, {0, 2, 1, -1, 0}, {0, 2, 1, -1, 0}, {1, 3, 1, 0, 1}, {1, 3, 1, 0, 1}, {1, 3, 1, 0, 1}},
+                {{0, 5, 0, 0, 0}, {0, 5, -1, 0, 1}, {0, 4, -1, 0, 1}, {0, 4, -1, 0, 1}, {0, 3, -1, 0, 1}, {0, 3, -1, 0, 1}, {0, 2, -1, 0, 1}, {0, 2, -1, 0, 1}},
+                {{0, 4, 0, 0, 0}, {0, 4, -1, 3, 4}, {2, 5, -1, 4, 5}, {2, 5, -1, 4, 5}, {3, 5, -1, 4, 5}, {3, 5, -1, 4, 5}},
+                {{1, 2, 0, 0, 0}, {0, 2, 1, 1, 2}, {0, 2, 1, 1, 2}, {0, 2, 1, 1, 2}, {0, 2, 1, 1, 2}}}) {
+            wings.add(columns(half, 0, half.length));
+        }
+        // the wing a layer up from its fourth column on, its slat with it
+        List<Placed> stepped = columns(new int[][] {{0, 4, -1, -1, 1}, {0, 4, -1, -1, 1}, {0, 4, -1, -1, 1}, {1, 5, -1, 0, 2}, {1, 5, -1, 0, 2}, {1, 5, -1, 0, 2}}, 1, 3);
+        wings.add(stepped);
+        for (List<Placed> parts : wings) {
+            for (boolean mirrored : new boolean[] {false, true}) { // the other way round it is the same wing
+                WingPanels.Snapshot s = snapshot(!mirrored ? parts : parts.stream().map(q -> new Placed(new BlockPos(q.pos().getX(), q.pos().getY(),
+                        -1 - q.pos().getZ()), q.state())).toList(), Map.of());
+                WingDesignSampler.Result r = sample(s, asBuilt(s));
+                boolean as = r.levels().steps().entrySet().stream().allMatch(e -> e.getValue() == (parts == stepped && Math.abs(e.getKey() + 0.5) > 3 ? 1 : 0));
+                assertTrue(helper, !java.util.Arrays.asList(r.marks()).contains(null) && as && r.levels().root() == 0,
+                        "wing " + wings.indexOf(parts) + (mirrored ? ", mirrored: " : ": ") + r.levels());
+            }
+        }
+        // joined, the tip and its deeper flap rise together, each in its own layer
+        WingPanels.Snapshot after = joins(helper, flapped(new int[] {3, 3, 2, 2, 1, 1}, new int[6], 2, 2, -1, 0), 4, 1.2, "a deeper flap");
+        double g = Math.tan(Math.toRadians(4));
+        double wing = middle(after, new BlockPos(0, 0, 4), 4), flap = middle(after, new BlockPos(1, -1, 4), 4);
+        assertTrue(helper, close(wing, 0.5 + 4.5 * g, 2 * RAW) && close(flap, -0.5 + 4.5 * g, 2 * RAW), "the tip and its flap: " + wing + ", " + flap);
+        helper.succeed();
+    }
+
+    /** {the layer, the first, the end} of each run in each column out from the root, the wing's own first, "-" for a gap: "0,0,2 1,1,2|-|0,0,2". */
+    private static int[][][] runs(String half) {
+        return java.util.Arrays.stream(half.split("\\|")).map(column -> java.util.Arrays.stream(column.split(" ")).filter(run -> !run.equals("-"))
+                .map(run -> java.util.Arrays.stream(run.split(",")).mapToInt(Integer::parseInt).toArray()).toArray(int[][]::new)).toArray(int[][][]::new);
+    }
+
+    // Small wings that would each be misread without one part of what makes a way out along the span one wing.
+    @GameTest(template = EMPTY)
+    public static void theWingIsTheWayOutMostLikeOneWing(GameTestHelper helper) {
+        for (String[] wing : new String[][] {
+                {"the whole way counts", "0,0,1|0,0,1|0,1,2|0,1,2 -1,2,3|0,2,3 -1,3,4"},
+                {"the longest run", "0,0,2|0,0,2 1,1,2|0,0,2 1,1,2|-1,0,2 0,1,2|-1,0,2 0,1,2|-1,0,2 0,1,2"},
+                {"edges near the last ones", "0,0,1|0,1,2|0,1,2 -1,-1,1|0,2,3 -1,0,2"},
+                {"no bend", "0,0,1|0,1,2 -1,2,4|0,2,3 -1,3,5|0,3,4 -1,4,6|-1,4,5"},
+                {"leaving what goes on", "0,0,2|0,0,2|0,0,2 1,-1,0|0,0,2 1,-1,0|0,1,3 1,0,1"},
+                {"joining what is there", "0,0,3 -1,-2,0|0,1,4 -1,-1,1|0,1,3 -1,-1,1|0,1,3 -1,-1,1|0,1,2 -1,-1,1|0,2,3 -1,0,2"},
+                {"the better way to each run", "0,0,1|0,1,2 -1,0,1|0,2,3 -1,1,2|0,3,4"},
+                {"staying on one surface is free", "0,0,1|0,0,1|0,1,2|1,1,2 2,1,2|1,1,2 2,1,2|1,1,2"},
+                {"the leading edge before the trailing one", "0,0,3|0,0,3 1,2,3|0,1,3 1,2,3|1,1,3 2,2,3"},
+                {"the layer", "0,0,1|0,1,2|0,2,3 -1,1,2|0,3,4 -1,2,3"},
+                {"both halves", "0,0,2 1,-1,1|0,0,2 1,-1,1|0,0,2 1,-1,1", "0,0,2 1,-1,1|0,0,2|0,0,2"},
+                {"a slat under a step carries nothing on", "0,0,2 -1,0,1|0,0,2 -1,0,1|0,0,2 -1,0,1|1,0,2 0,0,1|1,0,2 0,0,1|1,0,2 0,0,1|2,0,2 1,0,1|2,0,2 1,0,1|2,0,2 1,0,1"},
+                {"nor one before the nose", "0,0,2 -1,-1,0|0,0,2 -1,-1,0|0,0,2 -1,-1,0|1,0,2 0,-1,0|1,0,2 0,-1,0|1,0,2 0,-1,0"},
+                {"swept past a nacelle", "0,0,3 1,-1,1|0,0,3 1,-1,1|-|0,1,4 1,0,2|0,1,4 1,0,2|0,1,4 1,0,2"},
+                {"swept past a wide one, slats outside", "0,0,4|0,0,4|-|-|-|0,2,6 1,0,2|0,2,6 1,0,2|0,2,6 1,0,2"},
+                {"as deep past a gap as before it", "0,0,2|0,0,2|-|-|-|0,1,3 -1,0,1"},
+                {"as swept past a gap as before it", "0,0,3|-|0,0,2 -1,0,1|-1,0,2 -2,0,1"},
+                {"the longest at the root", "0,0,3 -1,2,4|0,2,3 -1,2,4|0,2,3 -1,2,4"},
+                {"one run in a root column", "0,0,2|0,0,2|0,0,2|0,0,2", "0,0,2 1,0,2|1,0,2|1,0,2|1,0,2"}}) {
+            boolean odd = wing.length > 2; // the halves differ, one root column between them
+            int[][][] high = runs(wing[1]), low = runs(wing[wing.length - 1]);
+            for (boolean mirrored : new boolean[] {false, true}) {
+                List<Placed> parts = new ArrayList<>();
+                Map<Integer, Integer> want = new java.util.HashMap<>();
+                for (int n = 0; n < high.length; n++) {
+                    for (int half = odd && n == 0 ? 1 : 0; half < 2; half++) {
+                        int out = half == 0 ? n : odd ? -n : -1 - n, z = mirrored ? -1 - out : out;
+                        int[][] column = half == 0 ? high[n] : low[n];
+                        if (column.length > 0) {
+                            want.put(z, column[0][0]);
+                        }
+                        for (int[] run : column) {
+                            for (int x = run[1]; x < run[2]; x++) {
+                                parts.add(new Placed(new BlockPos(x, run[0], z), UP));
+                            }
+                        }
+                    }
+                }
+                WingPanels.Snapshot s = snapshot(parts, Map.of());
+                WingDesignSampler.Result r = sample(s, asBuilt(s));
+                assertTrue(helper, !java.util.Arrays.asList(r.marks()).contains(null) && r.levels().root() == 0 && r.levels().steps().equals(want),
+                        wing[0] + (mirrored ? ", mirrored: " : ": ") + r.levels() + " for " + want);
+            }
+        }
+        helper.succeed();
+    }
+
     private static double surfaceTop(WingPanels.Snapshot s, int k) {
         double top = 0;
         for (int i = 0; i <= 8; i++) {
@@ -705,7 +865,7 @@ public final class WingSpanGameTests {
         WingPanels.Snapshot after = WingDesignSampler.applied(both, WingDesignSampler.sample(both,
                 layout.withReference(WingAssembly.surfaceWing(layout, both.panels(), tail)), dihedral(2, 1, 12, true)));
         double wingRoll = WingAssembly.fly(WingAssembly.build(after.panels(), Direction.EAST), 0, null, air).rollPerSideslip();
-        double tailRoll = WingAssembly.fly(WingAssembly.build(after.panels(), Direction.EAST, tail, false), 0, null, air).rollPerSideslip();
+        double tailRoll = WingAssembly.fly(WingAssembly.build(after, Direction.EAST, tail, false), 0, null, air).rollPerSideslip();
         assertTrue(helper, close(wingRoll, 0, 1e-4) && tailRoll < -0.0005, "the tail's own roll: " + tailRoll + ", the wing's " + wingRoll);
         assertTrue(helper, Double.isNaN(WingAssembly.fly(WingAssembly.build(List.of(), Direction.EAST), 0, null, air).rollPerSideslip()), "no wing, no figure");
         helper.succeed();

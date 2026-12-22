@@ -21,7 +21,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -58,6 +57,10 @@ import java.util.stream.Stream;
  * is nearest the end of (its leading edge first), so every run's nose stays closed. A run whose section fits at no
  * height, or not with its hand edits on top, keeps its heights whole, as does one with a panel outside the design; if
  * that would leave it a step away from a lifted neighbour, the design is refused.
+ *
+ * <p>A fin is laid the same way, by turning the craft onto its left side ({@link Frame}): the height becomes the place
+ * across the span and the distance to the right the height, so the fin lies there as a wing. It has one side only, from
+ * its root: the end the design says ({@link WingDesign#side}), for a new one the end nearer what the fin touches.
  */
 public final class WingDesignSampler {
 
@@ -70,8 +73,16 @@ public final class WingDesignSampler {
     /** How a main-wing panel came out: as designed, held short by a limit, held as it was, or outside the design. */
     public enum Mark { INSIDE, HELD, PINNED, OUTSIDE }
 
-    /** Where the design sits: the centreline's span coordinate and the chord coordinate of its x = 0. */
-    public record Anchor(double centre, int front, Direction span) {}
+    /**
+     * Where the design sits: the centreline's span coordinate and the chord coordinate of its x = 0. {@code side} is 0 for a
+     * wing, both sides of the centreline; for a fin, whose centreline is its root's end, 1 up from it or -1 down.
+     */
+    public record Anchor(double centre, int front, Direction span, int side) {
+        /** The halves the design is laid on, each a sign along {@code span}. */
+        public int[] sides() {
+            return side == 0 ? new int[] {-1, 1} : new int[] {side};
+        }
+    }
 
     /**
      * @param designs   each changed panel's new design layer, by its index in the snapshot
@@ -128,8 +139,21 @@ public final class WingDesignSampler {
         if (snapshot.truncated()) {
             return "the craft has more panels than the diagram reaches";
         }
-        return new Frame(snapshot, layout).reachesPast()
+        return new Frame(snapshot, layout, 0).reachesPast()
                 ? "the wing goes on past the diagram's reach, or next to it are panels from a newer Aerospace" : null;
+    }
+
+    /**
+     * Which way the wing to design grows from its root, by what it touches: 0 both ways (or none), a fin 1 up or -1 down
+     * ({@link Anchor#side}).
+     */
+    public static int rootSide(WingPanels.Snapshot snapshot, WingAssembly.Layout layout) {
+        return layout.isUpright(snapshot.panels(), layout.reference()) ? new Frame(snapshot, layout, 0).anchor.side() : 0;
+    }
+
+    /** The way a design's heights go up: up, or for a fin the craft's right. */
+    public static Vector3D up(Anchor a, Direction wake) {
+        return a.side() == 0 ? WingAssembly.UP : WingAssembly.vector(WingAssembly.right(wake));
     }
 
     /** The design laid onto the snapshot's main wing (layout from {@link WingAssembly#layout} for the same panels). */
@@ -140,8 +164,11 @@ public final class WingDesignSampler {
         if (layout.reference() < 0) {
             return new Result(Map.of(), marks, null, List.of(), refusal, 0, 0, 0, null);
         }
-        Frame f = new Frame(snapshot, layout);
+        Frame f = new Frame(snapshot, layout, design.side());
         Anchor anchor = f.anchor;
+        if (refusal == null && design.upright() != f.upright) {
+            refusal = design.upright() ? "the design is a fin's, and this is a wing" : "the design is a wing's, and this is a fin";
+        }
         if (refusal != null) {
             return new Result(Map.of(), marks, anchor, List.of(), refusal, 0, 0, 0, f.levels);
         }
@@ -206,10 +233,15 @@ public final class WingDesignSampler {
      * design holds: one straight segment from the root to the tips. Null with no main wing, or one too large for a design ({@link WingDesign#LIMIT}).
      */
     public static @Nullable WingDesign asBuilt(WingPanels.Snapshot snapshot, WingAssembly.Layout layout) {
+        return asBuilt(snapshot, layout, 0);
+    }
+
+    /** The same, a fin read from the end {@code side} says (0: the one {@link #rootSide} finds). */
+    public static @Nullable WingDesign asBuilt(WingPanels.Snapshot snapshot, WingAssembly.Layout layout, int side) {
         if (layout.reference() < 0) {
             return null;
         }
-        Frame f = new Frame(snapshot, layout);
+        Frame f = new Frame(snapshot, layout, side);
         double c = f.anchor.centre();
         // each line, by its eighths out from the centreline: {le, te, y} of the panels inboard of it and outboard
         TreeMap<Long, double[]> inner = new TreeMap<>(), outer = new TreeMap<>();
@@ -224,8 +256,8 @@ public final class WingDesignSampler {
                 long y8 = Math.round(Math.abs(s - c) * N);
                 boolean inboard = b == N / 2 || Math.abs(mid - c) < Math.abs(s - c);
                 double[] e = (inboard ? inner : outer).computeIfAbsent(y8, k -> new double[] {Double.MAX_VALUE, -Double.MAX_VALUE, 0});
-                for (int a : new int[] {0, N}) {
-                    e[2] = Math.max(e[2], Math.abs(f.spanAt(p, shape, a, b) - c));
+                for (int a : new int[] {0, N}) { // the root's line stays the root's, wherever a fin's edge there lies
+                    e[2] = y8 == 0 ? 0 : Math.max(e[2], Math.abs(f.spanAt(p, shape, a, b) - c));
                 }
                 e[0] = Math.min(e[0], f.chordAt(p, shape, 0, b) - f.anchor.front());
                 e[1] = Math.max(e[1], f.chordAt(p, shape, N, b) - f.anchor.front());
@@ -242,11 +274,19 @@ public final class WingDesignSampler {
                 firstY = first[2];
                 st.add(new WingDesign.Station(0, first[0], first[1]));
             }
-            if (in != null) {
-                st.add(new WingDesign.Station(in[2], in[0], in[1]));
+            if (in == null || out == null || Math.abs(in[0] - out[0]) <= 1e-9 && Math.abs(in[1] - out[1]) <= 1e-9) {
+                double[] e = in == null ? out : in;
+                st.add(new WingDesign.Station(e[2], e[0], e[1]));
+                continue;
             }
-            if (out != null && (in == null || Math.abs(in[0] - out[0]) > 1e-9 || Math.abs(in[1] - out[1]) > 1e-9)) {
-                st.add(new WingDesign.Station(in == null ? out[2] : in[2] + WingDesign.STEP_GAP, out[0], out[1]));
+            // a step: on its line each edge is the wider side's, whose panels end there; the narrower one's comes just beside it
+            double le = Math.min(in[0], out[0]), te = Math.max(in[1], out[1]);
+            if (le < in[0] || te > in[1]) {
+                st.add(new WingDesign.Station(in[2] - WingDesign.STEP_GAP, in[0], in[1]));
+            }
+            st.add(new WingDesign.Station(in[2], le, te));
+            if (le < out[0] || te > out[1]) {
+                st.add(new WingDesign.Station(in[2] + WingDesign.STEP_GAP, out[0], out[1]));
             }
         }
         // a station on the straight line between its neighbours says nothing (within the rounding of the panels' own
@@ -269,7 +309,7 @@ public final class WingDesignSampler {
         if (st.size() < WingDesign.MIN_STATIONS || WingDesign.problem(st) != null) {
             return null;
         }
-        return new WingDesign(st);
+        return new WingDesign(st).withSide(f.anchor.side());
     }
 
     /** The snapshot with the result's designs in place (hand edits kept): what the panels would be after applying. */
@@ -347,7 +387,42 @@ public final class WingDesignSampler {
         long x = Long.MIN_VALUE, y = Long.MIN_VALUE; // the new world values, raw (chord, span)
     }
 
+    // ---- a craft lying on its left side ------------------------------------------------------------------------------
+    // Its height across the span, its distance to the right up; along the flight nothing moves. For two of the four flight
+    // directions that is a mirror image: nothing here minds, panels are read by the ways their axes point.
+
+    static BlockPos sideways(BlockPos p, Direction right) {
+        int up = flipped(p.get(right.getAxis()), right);
+        return right.getAxis() == Direction.Axis.X ? new BlockPos(p.getY(), up, p.getZ()) : new BlockPos(p.getX(), up, p.getY());
+    }
+
+    static BlockPos standing(BlockPos q, Direction right) {
+        int side = flipped(q.getY(), right);
+        return right.getAxis() == Direction.Axis.X ? new BlockPos(side, q.getX(), q.getZ()) : new BlockPos(q.getX(), q.getZ(), side);
+    }
+
+    // A cell's coordinate counted the way {@code right} points.
+    private static int flipped(int cell, Direction right) {
+        return right.getAxisDirection() == Direction.AxisDirection.POSITIVE ? cell : -cell - 1;
+    }
+
+    static Direction sideways(Direction d, Direction right) {
+        return d.getAxis() == right.getAxis() ? (d == right ? Direction.UP : Direction.DOWN)
+                : d.getAxis() == Direction.Axis.Y ? Direction.fromAxisAndDirection(right.getAxis(), d.getAxisDirection()) : d;
+    }
+
+    static WingPanels.Snapshot sideways(WingPanels.Snapshot s, Direction right) {
+        List<WingPanels.Panel> panels = s.panels().stream().map(p -> new WingPanels.Panel(sideways(p.rel(), right),
+                new AeroPanelFrame.Axes(sideways(p.axes().facing(), right), sideways(p.axes().u(), right), sideways(p.axes().v(), right)),
+                p.data())).toList();
+        Map<BlockPos, WingPanels.Cell> cells = new HashMap<>();
+        s.cells().forEach((p, cell) -> cells.put(sideways(p, right), cell));
+        return new WingPanels.Snapshot(s.origin(), s.craft(), panels, s.keptData(), s.truncated(), cells);
+    }
+
+    /** The snapshot as the wing lies in it; for a fin, the craft on its left side. */
     private static final class Frame {
+        final boolean upright;
         final WingPanels.Snapshot snapshot;
         final List<WingPanels.Panel> panels;
         final Direction wake, spanDir;
@@ -363,10 +438,12 @@ public final class WingDesignSampler {
         final TreeMap<Integer, Run> mainRuns = new TreeMap<>(); // by column
         final Levels levels;
 
-        Frame(WingPanels.Snapshot snapshot, WingAssembly.Layout layout) {
-            this.snapshot = snapshot;
-            this.panels = snapshot.panels();
+        /** @param root the end a fin grows from (as {@link Anchor#side}); 0: by what it touches */
+        Frame(WingPanels.Snapshot craft, WingAssembly.Layout layout, int root) {
             this.wake = layout.wake();
+            this.upright = layout.isUpright(craft.panels(), layout.reference());
+            this.snapshot = upright ? sideways(craft, WingAssembly.right(wake)) : craft;
+            this.panels = snapshot.panels();
             this.spanDir = WingAssembly.spanDirection(Direction.Axis.Y, wake);
             int n = panels.size();
             front = new int[n];
@@ -393,7 +470,8 @@ public final class WingDesignSampler {
                 sMin = Math.min(sMin, span[p]);
                 sMax = Math.max(sMax, span[p]);
             }
-            double centre = (sMin + sMax + 1) / 2.0;
+            int side = !upright ? 0 : root != 0 ? root : rootEnd(layout);
+            double centre = side == 0 ? (sMin + sMax + 1) / 2.0 : side > 0 ? sMin : sMax + 1;
             double nearest = Double.MAX_VALUE;
             for (int p : main) {
                 nearest = Math.min(nearest, Math.abs(span[p] + 0.5 - centre));
@@ -405,8 +483,34 @@ public final class WingDesignSampler {
                     front0 = Math.min(front0, front[p]);
                 }
             }
-            anchor = new Anchor(centre, front0, spanDir);
+            anchor = new Anchor(centre, front0, upright ? Direction.UP : spanDir, side);
             levels = levels();
+        }
+
+        // A fin's root is the end nearer what it touches: the blocks against its panels in its plane, else the panels of other
+        // surfaces against them on any side. With neither, or halfway (a ventral fin of a parked craft stands on the ground), it is
+        // the end toward the craft's other panels; the lower one without any.
+        private int rootEnd(WingAssembly.Layout layout) {
+            double middle = (sMin + sMax) / 2.0;
+            for (boolean blocks : new boolean[] {true, false}) {
+                Set<BlockPos> touched = new HashSet<>();
+                for (int p : main) {
+                    for (Direction d : Direction.values()) {
+                        BlockPos c = panels.get(p).rel().relative(d);
+                        Integer other = panelAt.get(c);
+                        if (blocks ? d.getAxis() != Direction.Axis.Y && snapshot.cell(c) == WingPanels.Cell.BLOCKED
+                                : other != null ? layout.wing()[other] != layout.reference() : snapshot.cell(c).isPanel()) {
+                            touched.add(c);
+                        }
+                    }
+                }
+                double mean = touched.stream().mapToInt(c -> c.get(spanDir.getAxis())).average().orElse(middle);
+                if (mean != middle) {
+                    return mean > middle ? -1 : 1;
+                }
+            }
+            return java.util.stream.IntStream.range(0, panels.size()).filter(p -> layout.wing()[p] != layout.reference())
+                    .map(p -> panels.get(p).rel().get(spanDir.getAxis())).average().orElse(middle) > middle ? -1 : 1;
         }
 
         /**
@@ -425,7 +529,7 @@ public final class WingDesignSampler {
             }
             for (Map.Entry<BlockPos, WingPanels.Cell> e : snapshot.cells().entrySet()) {
                 BlockPos rel = e.getKey();
-                if (e.getValue() != WingPanels.Cell.FOREIGN || panelAt.containsKey(rel)) {
+                if (e.getValue() != (upright ? WingPanels.Cell.FOREIGN_UPRIGHT : WingPanels.Cell.FOREIGN) || panelAt.containsKey(rel)) {
                     continue;
                 }
                 boolean nearLayer = layers.contains(rel.getY()) || layers.contains(rel.getY() - 1) || layers.contains(rel.getY() + 1);
@@ -546,8 +650,8 @@ public final class WingDesignSampler {
         }
 
         // Held where it is: a holder is held (outside the design, or failed), the holders face different ways, or a
-        // cell it touches holds a panel that isn't one of its holders (a panel the snapshot leaves out, or one that
-        // doesn't share points with them).
+        // cell it touches holds a panel that isn't one of its holders (a panel the snapshot leaves out, or one lying the
+        // same way that doesn't share points with them; a fin standing on a wing shares none, and holds none).
         private boolean isHeld(Point pt, Set<Integer> held, int x8, int s8) {
             Direction facing = null;
             Set<Integer> holders = new HashSet<>();
@@ -567,7 +671,8 @@ public final class WingDesignSampler {
                 for (int cs : touching(s8)) {
                     BlockPos rel = rel(layerY, cx, cs);
                     Integer other = panelAt.get(rel);
-                    if (other != null ? !holders.contains(other) : snapshot.cell(rel) == WingPanels.Cell.FOREIGN) {
+                    if (other != null ? !holders.contains(other) && panels.get(other).axes().facing().getAxis() == Direction.Axis.Y
+                            : snapshot.cell(rel).isPanel()) {
                         return true;
                     }
                 }
@@ -593,7 +698,8 @@ public final class WingDesignSampler {
                 if (pt.held || pt.span == Role.FIXED) {
                     pt.y = current;
                 } else {
-                    long target = pt.span == Role.TIP_HIGH ? centre + half : centre - half;
+                    // a fin's one end is its root, back on its line should it have been a tip before
+                    long target = pt.span == Role.TIP_HIGH ? centre + (anchor.side() < 0 ? 0 : half) : centre - (anchor.side() > 0 ? 0 : half);
                     pt.y = settle(hold(pt, target, nominal, false, clamped), current);
                 }
             }
@@ -664,7 +770,9 @@ public final class WingDesignSampler {
                 long te = points.get(pointKey(layer[p], (pt.runStart + pt.runLength) * N, span[p] * N + en.b())).x;
                 target = le + Math.round((te - le) * (double) pt.runIndex / pt.runLength);
             } else {
-                double[] edges = design.at(y);
+                // a corner that only one side of a chord step holds (the other's run lies in another layer) is that side's own
+                boolean alone = (en.b() == 0 || en.b() == N) && pt.entries.stream().allMatch(o -> o.b() == en.b());
+                double[] edges = alone ? design.at(y, Math.abs(span[p] + 0.5 - anchor.centre()) < Math.abs(y) ? -1 : 1) : design.at(y);
                 // a run of n panels can't be narrower than n of the shortest chords: widened about its middle
                 double least = pt.runLength * AeroPanelShape.MIN_EXTENT + 1.0 / 1024;
                 if (edges[1] - edges[0] < least) {
@@ -757,25 +865,117 @@ public final class WingDesignSampler {
                 return layer == o.layer && Math.abs(span - o.span) == 1 && first <= o.first + o.panels.size() && o.first <= first + panels.size();
             }
 
-            /** How far this run's two ends are from the other's, in panels. */
-            int endsFrom(Run o) {
-                return Math.abs(first - o.first) + Math.abs(first + panels.size() - o.first - o.panels.size());
+            int end() {
+                return first + panels.size();
+            }
+
+            /** Whether {@code o} is this surface going on, both its edges within a block. */
+            boolean goesOn(Run o) {
+                return beside(o) && Math.abs(first - o.first) <= 1 && Math.abs(end() - o.end()) <= 1;
+            }
+
+            /**
+             * How far {@code o}'s edges and layer are from this one's, as {@link #wayOut} counts it. Across a gap (a nacelle)
+             * a swept wing's edges move without it changing, so its depth counts more there.
+             */
+            int apart(Run o) {
+                return 4 * Math.abs(first - o.first) + 2 * Math.abs(end() - o.end()) + (layer == o.layer ? 0 : 4)
+                        + (Math.abs(span - o.span) > 1 ? 4 * Math.abs(panels.size() - o.panels.size()) : 0);
+            }
+
+            /** How many whole blocks this run's edges, both together, miss the straight line on from {@code q} through {@code p}. */
+            int bend(Run p, Run q) {
+                int out = Math.abs(span - p.span), in = Math.abs(p.span - q.span);
+                return (Math.abs((first - p.first) * in - (p.first - q.first) * out) + Math.abs((end() - p.end()) * in - (p.end() - q.end()) * out)) / in;
             }
         }
 
-        // The runs, column by column, and which of them are the wing itself: each column's longest (a flap or slat may lie
-        // in the wing's layer where the wing steps up over it, or carry a swept wing's chord on better than the wing), then
-        // the one that best carries on the chord of the column further in, then its leading edge, then the one beside it,
-        // nearest its layer (at the root the wing's most common). Every tie goes by place, so two sheets on one craft see
-        // the same.
-        // shortcut: a flap deeper than the wing's own chord over it (a tip tapered to a block) is taken for the wing; read
-        // the columns together if such wings turn up.
+        /** A way out along the span from the root, one run in each column, by its last run; the cost is how unlike one wing it is. */
+        private record Way(@Nullable Way in, Run run, int cost) {
+            Run root() {
+                return in == null ? run : in.root();
+            }
+        }
+
+        /**
+         * The longest few of a column's runs, longest first, then the one in front (flaps are built deep, slats rarely). No
+         * wing has more in one column, and the work grows with their cube.
+         */
+        private static List<Run> longest(List<Run> column) {
+            return column.stream().sorted(Comparator.<Run>comparingInt(r -> -r.panels().size()).thenComparingInt(Run::first)).limit(8).toList();
+        }
+
+        // Of a half's columns (root first), the run in each that is the wing itself, not a flap or slat: the way out from the
+        // root's run that is most like one wing. A wing keeps its sweep and taper, where going over to a flap or slat moves
+        // or bends the edges, leaves a surface that goes on as it was, or joins one already there; and the wing is mostly
+        // the longest run, but not always: a flap may be deeper than the wing over it (a tip tapered to a block). The
+        // weights are fitted on some ten thousand made-up wings whose own runs are known: of the ordinary ones under 1 % of the
+        // flat and 5 % of the stepped are read wrong (taking the longest runs: 2 and 3 %), and an eighth of those with a deeper
+        // flap further out, all of which that got wrong. Ties go by place, never by snapshot order, so two sheets on one craft
+        // see the same.
+        private static Way wayOut(List<List<Run>> columns, Run root) {
+            List<Run> last = longest(columns.getFirst());
+            List<Way> ways = List.of(new Way(null, root, 0));
+            for (List<Run> column : columns.subList(1, columns.size())) {
+                List<Run> in = last, here = longest(column);
+                List<Way> next = new ArrayList<>();
+                for (Run r : here) {
+                    int own = here.getFirst().panels().size() - r.panels().size();
+                    Map<Run, Way> best = new LinkedHashMap<>(); // by the run before: the next bend is judged from both
+                    for (Way w : ways) {
+                        Run p = w.run();
+                        int cost = w.cost() + own + p.apart(r);
+                        if (w.in() != null) {
+                            cost += 2 * r.bend(p, w.in().run());
+                        }
+                        if (!p.beside(r)) {
+                            // a slat tucked under a wing's step carries on nothing: it is shorter than both
+                            int least = Math.min(p.panels().size(), r.panels().size());
+                            cost += (here.stream().anyMatch(o -> p.goesOn(o) && o.panels().size() >= least) ? 6 : 0) + (in.stream().anyMatch(r::beside) ? 2 : 0);
+                        }
+                        best.merge(p, new Way(w, r, cost), (a, b) -> b.cost() < a.cost() ? b : a);
+                    }
+                    next.addAll(best.values());
+                }
+                ways = next;
+                last = here;
+            }
+            return Collections.min(ways, Comparator.comparingInt(Way::cost));
+        }
+
+        // The wing's own runs. At the root it is the longest: of several, the ones whose ways out on both halves are together
+        // the most like one wing, so the reading is the same whichever way the craft points.
+        // shortcut: a flap deeper than the wing at the root too is taken for the wing, the blocks look the same either way;
+        // let the player pick the wing's run if such wings turn up.
+        private void findMainRuns(TreeMap<Integer, List<Run>> columns) {
+            List<List<List<Run>>> halves = List.of(List.copyOf(columns.tailMap(Collections.max(rootColumns), true).values()),
+                    List.copyOf(columns.headMap(Collections.min(rootColumns), true).descendingMap().values()));
+            List<List<Way>> ways = halves.stream().map(half -> longest(half.getFirst()).stream()
+                    .filter(r -> r.panels().size() == longest(half.getFirst()).getFirst().panels().size()).map(r -> wayOut(half, r)).toList()).toList();
+            Way high = null, low = null;
+            int least = Integer.MAX_VALUE;
+            for (Way a : ways.get(0)) {
+                for (Way b : ways.get(1)) {
+                    int cost = a.cost() + b.cost() + a.root().apart(b.root());
+                    if (cost < least && (rootColumns.size() > 1 || a.root() == b.root())) {
+                        high = a;
+                        low = b;
+                        least = cost;
+                    }
+                }
+            }
+            for (Way half : new Way[] {high, low}) {
+                for (Way w = half; w != null; w = w.in()) {
+                    mainRuns.put(w.run().span(), w.run());
+                }
+            }
+        }
+
+        // The runs, column by column, and which of them are the wing itself.
         private Levels levels() {
             TreeMap<Long, TreeMap<Integer, Integer>> cells = new TreeMap<>();
-            TreeMap<Integer, Integer> perLayer = new TreeMap<>();
             for (int p : main) {
                 cells.computeIfAbsent(cellKey(layer[p], 0, span[p]), k -> new TreeMap<>()).put(front[p], p);
-                perLayer.merge(layer[p], 1, Integer::sum);
             }
             TreeMap<Integer, List<Run>> columns = new TreeMap<>();
             for (TreeMap<Integer, Integer> column : cells.values()) {
@@ -791,25 +991,7 @@ public final class WingDesignSampler {
                     }
                 }
             }
-            int common = 0, most = 0;
-            for (Map.Entry<Integer, Integer> e : perLayer.entrySet()) {
-                common = e.getValue() > most ? e.getKey() : common;
-                most = Math.max(most, e.getValue());
-            }
-            for (NavigableMap<Integer, List<Run>> half : List.of(columns.tailMap(Collections.max(rootColumns), true),
-                    columns.headMap(Collections.min(rootColumns), true).descendingMap())) {
-                Run last = null;
-                for (Map.Entry<Integer, List<Run>> e : half.entrySet()) {
-                    Run in = last;
-                    int near = in == null ? common : in.layer();
-                    last = Collections.min(e.getValue(), Comparator.<Run>comparingInt(r -> -r.panels().size())
-                            .thenComparingInt(r -> in == null ? 0 : r.endsFrom(in))
-                            .thenComparingInt(r -> in == null ? 0 : Math.abs(r.first() - in.first()))
-                            .thenComparingInt(r -> in != null && r.beside(in) ? 0 : 1)
-                            .thenComparingInt(r -> Math.abs(r.layer() - near)).thenComparingInt(Run::layer).thenComparingInt(Run::first));
-                    mainRuns.put(e.getKey(), last);
-                }
-            }
+            findMainRuns(columns);
             int root = rootColumns.stream().mapToInt(c -> mainRuns.get(c).layer()).min().orElseThrow();
             TreeMap<Integer, Integer> steps = new TreeMap<>();
             mainRuns.forEach((column, r) -> steps.put(column, r.layer() - root));
@@ -1197,7 +1379,7 @@ public final class WingDesignSampler {
                     continue; // a gap between the halves: the fuselage's
                 }
                 double y = Math.abs(cs + 0.5 - c);
-                if (y > half) {
+                if (y > half || (cs + 0.5 - c) * anchor.side() < 0) {
                     continue;
                 }
                 double[] edges = design.at(y);
@@ -1207,7 +1389,8 @@ public final class WingDesignSampler {
                         continue;
                     }
                     if (!taken.contains(cellKey(0, cx, cs))) {
-                        out.add(rel(mainLayer, cx, cs));
+                        BlockPos cell = rel(mainLayer, cx, cs);
+                        out.add(upright ? standing(cell, WingAssembly.right(wake)) : cell);
                     }
                 }
             }

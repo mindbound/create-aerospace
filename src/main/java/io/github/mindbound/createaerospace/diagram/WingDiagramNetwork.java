@@ -25,6 +25,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -50,7 +51,7 @@ public final class WingDiagramNetwork {
 
     private WingDiagramNetwork() {}
 
-    private static final String VERSION = "5";
+    private static final String VERSION = "6";
     /**
      * At most one Apply per player in this many ticks (it lays the design out before it knows the work); the work
      * itself, and undo, are charged to the shaping bucket ({@link AeroPanelNetwork#chargeWork}).
@@ -271,12 +272,10 @@ public final class WingDiagramNetwork {
         if (base == null) {
             return new Outcome(payload.entity(), false, "there is no wing here");
         }
-        WingAssembly.Layout layout = WingAssembly.layout(snapshot.panels(), WingAssembly.turned(base, turns));
-        int surface = WingAssembly.surfaceWing(layout, snapshot.panels(), diagram.surface());
-        if (surface < 0) {
+        WingAssembly.Layout layout = WingAssembly.layout(snapshot.panels(), WingAssembly.turned(base, turns)).showing(snapshot, diagram.surface());
+        if (layout.reference() < 0) {
             return new Outcome(payload.entity(), false, "the surface this sheet shows is gone: pick one");
         }
-        layout = layout.withReference(surface);
         WingDesignSampler.Result result = WingDesignSampler.sample(snapshot, layout, design);
         if (result.refusal() != null) {
             return new Outcome(payload.entity(), false, result.refusal());
@@ -328,18 +327,18 @@ public final class WingDiagramNetwork {
         if (!here.same(payload.surface().orElse(null), diagram.surface())) {
             return new Outcome(payload.entity(), false, "the surface shown changed meanwhile");
         }
-        int surface = WingAssembly.surfaceWing(here.layout(), here.snapshot().panels(), diagram.surface());
-        if (surface < 0) {
+        WingAssembly.Layout shown = here.layout().showing(here.snapshot(), diagram.surface());
+        if (shown.reference() < 0) {
             return new Outcome(payload.entity(), false, "the surface this sheet shows is gone: pick one");
         }
-        String cut = WingDesignSampler.reachRefusal(here.snapshot(), here.layout().withReference(surface));
+        String cut = WingDesignSampler.reachRefusal(here.snapshot(), shown);
         if (cut != null) {
             return new Outcome(payload.entity(), false, cut);
         }
         List<BlockPos> panels = new java.util.ArrayList<>();
         for (int i = 0; i < here.snapshot().panels().size(); i++) {
             WingPanels.Panel p = here.snapshot().panels().get(i);
-            if (here.layout().wing()[i] == surface && p.data().offset().hasHeights()) {
+            if (shown.wing()[i] == shown.reference() && p.data().offset().hasHeights()) {
                 panels.add(p.rel().offset(here.snapshot().origin()));
             }
         }
@@ -359,8 +358,8 @@ public final class WingDiagramNetwork {
     }
 
     /**
-     * Shows another surface on the sheet (also called by tests): a horizontal wing's panel among those the sheet sees,
-     * or none for the default. The design shown so far stays with its surface. Null when done, else why not.
+     * Shows another surface on the sheet (also called by tests): a wing's or fin's panel among those the sheet sees, or
+     * none for the default. The design shown so far stays with its surface. Null when done, else why not.
      */
     public static @Nullable Outcome handleSurface(ServerPlayer player, Surface payload) {
         String refusal = mayChange(player, payload.entity());
@@ -387,30 +386,39 @@ public final class WingDiagramNetwork {
             if (found < 0 || here.layout().wing()[found] < 0) {
                 return new Outcome(payload.entity(), false, "that isn't a panel of a wing here");
             }
-            if (here.snapshot().panels().get(found).axes().facing().getAxis() != Direction.Axis.Y) {
-                return new Outcome(payload.entity(), false, "a fin needs a side view, which comes later");
-            }
         }
-        diagram.selectSurface(wanted, here::same);
+        // a tailplane's sheet names it (see WingDiagramEntity.showSupport)
+        diagram.selectSurface(wanted == null && !here.same(null, WingAssembly.MAIN) ? BlockPos.ZERO : wanted, here::same);
         return null;
     }
 
     /** The panels a sheet sees and their layout for the craft's flight: what its surface offsets are read against. */
     record Surfaces(WingPanels.Snapshot snapshot, WingAssembly.Layout layout) {
         boolean same(@Nullable BlockPos a, @Nullable BlockPos b) {
-            return WingAssembly.sameSurface(layout, snapshot.panels(), a, b);
+            return WingAssembly.sameSurface(layout, snapshot, a, b);
+        }
+
+        /** The panels of the surface at an offset, nearest first (none: it is gone). */
+        List<BlockPos> panels(@Nullable BlockPos surface) {
+            WingAssembly.Layout shown = layout.showing(snapshot, surface);
+            return java.util.stream.IntStream.range(0, shown.wing().length).filter(i -> shown.reference() >= 0 && shown.wing()[i] == shown.reference())
+                    .mapToObj(i -> snapshot.panels().get(i).rel()).toList();
         }
     }
 
-    private static @Nullable Surfaces surfaces(ServerLevel level, WingDiagramEntity diagram) {
-        BlockPos support = diagram.getPos().relative(diagram.getDirection().getOpposite());
+    static @Nullable Surfaces surfaces(Level level, WingDiagramEntity diagram) {
+        return surfaces(level, diagram.getPos().relative(diagram.getDirection().getOpposite()), diagram.getPos());
+    }
+
+    /** The same as seen from the block {@code support}, for the flight of the craft with the sheet at {@code sheet}. */
+    static @Nullable Surfaces surfaces(Level level, BlockPos support, BlockPos sheet) {
         WingPanels.Snapshot snapshot = WingPanels.gather(level, support);
         Direction base = WingAssembly.defaultWake(snapshot.panels());
         if (base == null) {
             return null;
         }
         return new Surfaces(snapshot, WingAssembly.layout(snapshot.panels(),
-                WingAssembly.turned(base, WingDiagramEntity.craftTurns(level, diagram.getPos()))));
+                WingAssembly.turned(base, WingDiagramEntity.craftTurns(level, sheet))));
     }
 
     /** Undoes or redoes the player's last panel change from the diagram (also called by tests). */

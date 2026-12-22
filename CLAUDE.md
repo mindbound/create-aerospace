@@ -4,13 +4,19 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-22 (05:25): wings step 6 part 4, the Span tab (dihedral, twist, sections along the span; Arets's
+Last updated: 2026-12-22 (13:20): wings step 6 part 5, fins (a side view, a fin picked, designed and laid like a wing, yaw
+stability, a deeper flap no longer taken for the wing; Arets's go-ahead after part 4: "Yeah, that sounds right to me. The
+next part's checklist also looks good."): built in `aerospace-build-6`, a plan critique and three review rounds (20, 7
+and 4 real problems, all fixed but one known limit), 130 game tests, 90 unit tests, 303 mutation checks, dev client with and without
+Sodium; copied into this clone uncommitted on top of 18c4bd6; commit draft
+`claude-tmp\claude\aerospace-diagram\COMMIT_MSG-part5.txt`. Next: the Sable hookup (step 5), then control surfaces through
+Flight Control's flap bearings. Before that, part 4 committed and pushed by Arets as 18c4bd6 (2026-12-22). Before that,
+05:25: wings step 6 part 4, the Span tab (dihedral, twist, sections along the span; Arets's
 go-ahead after part 3): built in `aerospace-build-4`, three plans judged, a plan critique and three review rounds (37,
 16, 7 and 3 real problems, all fixed), 111 game tests, 89 unit tests, 231 mutation checks, dev client with and
-without Sodium; copied into this clone uncommitted on top of 143519a; commit draft
-`claude-tmp\claude\aerospace-diagram\COMMIT_MSG-part4.txt`. It also fixes the lifting line for deep chords at an angle
+without Sodium. It also fixes the lifting line for deep chords at an angle
 (wrong stall and span efficiency since part 3's incidence, on wings 3 or more blocks deep) and the figures of tapers
-built in blocks at an angle. Fins with a side view are their own part, next. Before that, 2026-12-21 (23:50): part 3
+built in blocks at an angle. Before that, 2026-12-21 (23:50): part 3
 committed and pushed by Arets as 143519a, after checking it in the dev client ("so far everything is looking very
 good"). Before that, 22:50: wings step 6 part 3, the Chord and NACA tabs (Arets: "I think we're good to go
 for that"): a design's section (`aero/Airfoil`, the NACA library) laid onto the panels' heights with the planform,
@@ -91,6 +97,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   about a quarter lower).
 - The wing design diagram comes before the Sable hookup (Arets, 2026-12-21), though its final check (fly a designed
   wing) needs the hookup; the wing finding in `wing/` is written for the hookup to reuse.
+- Hand-shaped heights stay on top of a laid section; Clear heights removes them (Arets, 2026-12-22).
 - Gaps across the span inside one wing, up to 3 blocks (a fuselage between the halves), are bridged with
   carry-through strips blended from the panels on either side (Arets, 2026-12-21: "for accurate readings"); the
   hookup must apply their lift too. Without them a 1-block fuselage gap took a plain wing's span efficiency to 0.51.
@@ -174,6 +181,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `COMMIT_MSG-part4.txt`, `steps\` (a driver that lays designs on wings and prints their figures without the game:
   `Steps.java` with its class path in `new.args`); `ScratchPlanform.java` runs the span scenes for tags starting with `ps` (a flat glider) and
   `pst` (a wing built in steps), `pn` for one with many notes at once. Unit tests: `src/test/.../aero/SpanTest.java`.
+  Part 5 (fins), in the newest scratch copy `claude-tmp\claude\aerospace-build-6`: `PLAN-part5.md` (section 10 wins),
+  `review-part5.txt`, `-round2.txt` and `-round3.txt`, `mutate6.py` run by `mutate_par6.py` (as part 4's; it takes a lock, as two runs at once broke each
+  other's copies), `copy_part5.py <target>`, `screenshots-part5\`, `COMMIT_MSG-part5.txt`, `flap\` (Python models that fit the
+  flap rule's weights on made-up wings: `fit3.py`, `gap3.py`), `fins\gt.sh` (the game tests); `ScratchPlanform.java` runs the fin
+  scene for tags starting with `pf`.
 - `/aerospace_client panel remesh [runs]` times a re-mesh of the looked-at block's chunk section the vanilla way
   (also how Sable builds its crafts' sections under Sodium).
 - Render checks without anyone at the PC: `claude-tmp\claude\aerospace-spike\ScratchScene.java` (scratch copy
@@ -269,8 +281,10 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   formats; `WingSurfaceGameTests`: picking a surface; `WingSectionGameTests`: sections saved and refused, laid in every
   frame, read back by the strips, taper steps, slots, flaps, dihedral, what keeps its heights, hand edits, height
   checks, Apply, Clear heights; `WingSpanGameTests`: the span's data and edits, laying it, steps, flaps, limits,
-  refusals, figures, Apply). Tests that gather from the level use their own structure's panels (`gatherHere`) or
-  build their wing high above the field (y 30, 50, 70, 90, 110, 130, 150, 170, 190, 210: apart from each other's
+  refusals, figures, Apply; `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
+  through Create's print and schematicannon; `WingDiagramDropGameTests`: a bearing, the dropped item, a sheet moved along its
+  craft). Tests that gather from the level use their own structure's panels (`gatherHere`) or
+  build their wing high above the field (y 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 250, 270, 290, 320, 350, 370: apart from each other's
   reach).
 
 ## Status
@@ -367,15 +381,67 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   NACA pick, Apply and Undo on the ground and on a craft, a laid NACA 4415 seen side on
   (`claude-tmp\claude\aerospace-diagram\screenshots-part3\`). Next: Span (dihedral, twist, fins with a side view).
 - 2026-12-22, wings step 6 part 4 (the Span tab: dihedral, twist, sections along the span), built in
-  `aerospace-build-4` and copied into this clone uncommitted on top of 143519a: 111 game tests and 89 unit tests
+  `aerospace-build-4`, committed by Arets as 18c4bd6: 111 game tests and 89 unit tests
   pass, `gradlew build` clean with -Xlint:all; each of 231 deliberate breaks fails a test; a plan critique (3 readers) and
   three code reviews (4, 3 and 2 readers, each finding checked by a second) found 37, 16, 7 and 3 real problems,
   all fixed.
   Dev client with and without Sodium: a flat glider given dihedral, washout and a tip section, on the ground and on a
   craft; a wing built in steps joined on one line (span efficiency 0.29 to about 1.00)
   (`claude-tmp\claude\aerospace-diagram\screenshots-part4\`). Next: fins, with a side view.
+- 2026-12-22, wings step 6 part 5 (fins: a side view, picking, designing and laying an upright surface, yaw stability, the
+  sheet in schematics, on bearings and moved along its craft, the deeper flap), built in `aerospace-build-6` and copied into this
+  clone uncommitted on top of 18c4bd6: 130 game tests and 90 unit tests pass, `gradlew build` clean; each of
+  303 deliberate breaks fails a test; a plan critique (3 readers) and three code reviews (5, 3 and 1 readers, each finding
+  checked by a second, the flap rule's by models) found 20, 7 and 4 real problems, all fixed but one known limit. Dev client with and without
+  Sodium (`claude-tmp\claude\aerospace-diagram\screenshots-part5\`). Next: the Sable hookup (step 5).
 
 ## Wing design diagram (step 6): what was learned (2026-12-21)
+
+Fins (part 5, 2026-12-22):
+
+- A fin is laid by turning the craft on its left side (`WingDesignSampler.sideways`), so one code lays wings and fins; for two of
+  the four flight directions that is a mirror image, which nothing in it minds. A design has a `side`: 0 a wing, 1 a fin up from
+  its root, -1 one hanging from it. What the fin touches says so only when a design starts (a parked craft's ventral fin stands on
+  the ground); then the design keeps it and a button turns it.
+- Above and below a fuselage in one plane is one wing to the air (one wing number, one trailing wake) but two to design
+  (`Layout.showing`): one of the craft's blocks in a gap parts it, a tailplane doesn't unless the part touches no block. A fin's
+  figures count the part's strips, bounded by its panels as drawn: bounded by its rows, a tip drawn past its block lost area.
+- Which run in each column is the wing (`WingDesignSampler.wayOut`): the cheapest way out along both halves, charging edges
+  that move, bend or change layer and runs that end where another goes on. It replaces the longest run in each column, which
+  took a flap deeper than the wing over it for the wing. Weights fitted on some 10,000 made-up wings. A run too short to be
+  either's going on charges nothing (a slat under a step), and across a gap in a half the depth counts and the bend is a slope.
+- As built at a chord step: on the step's line each edge is the wider side's, the narrower run's edges 1/64 beside it (a swept
+  step takes three stations); where the layer changes too, the sides share no points and each keeps its own (`at(y, way)`).
+- Yaw in sideslip comes from the lifting system's forces with the air a degree from the side, about the centre of mass, on the
+  main wing's area and span; a fin's own angles are those of air from the left.
+- Create's quill saves a schematic from the client's level: what a sheet holds must be synced, or it is lost (the other surfaces'
+  designs were on the server only). A schematicannon prints a sheet after its blocks and takes one item: `StrictNbtStackRequirement`,
+  or it uses up a designed one (the checklist still counts those as gathered). The sheet's own cell must lie inside the selection, a
+  craft must be taken apart first, with "skip missing" a sheet without its support drops, and printing again replaces it.
+- A bearing leaves the sheet behind (Create carries no hanging entities); it looks for its support every 101 ticks and drops. The
+  item keeps the designs in `minecraft:entity_data` (only ids of its own entity type pass the codec) and where it hung, so each
+  design finds its surface from another block of the same craft. A design without an offset (or named MAIN) belonged to the wing the
+  sheet saw as the main one from its old block, so `moveFrom` looks from there too and names that wing.
+- The sheets' payloads are rate limited by player: a test that sends several needs a new fake player for each.
+
+Known limits:
+
+- A fin whose rows step back by half their chord or more (1 block on a fin 2 deep, 2 on one 3 or 4 deep) reads a quarter to nearly a
+  half low in side force and yaw; smaller steps are within about 6 %, and a sweep laid on the panels isn't affected (the tooltip
+  says so).
+- A flap deeper than the wing at the root too is taken for the wing (`shortcut:` in `findMainRuns`). Of made-up ordinary wings
+  under 1 % of the flat and about 5 % of the stepped are read wrong, mostly 1 block deep with a 1-block flap.
+- A dorsal and a ventral fin joined behind the boom are one part; a cruciform whose crossing row is blocks is two; a design laid
+  on a mirrored copy may differ by 1/8192 block; sheets hung on a tailplane before part 5 hold no surface name.
+- A sheet's item can't tell that its craft moved: taken down before a flight and hung again after the craft landed within 16
+  blocks or turned, or was assembled anew from another block, its designs can show another surface or none. Left hanging it rides
+  along. On the ground a sheet by a tail more than 16 blocks behind the wing sees the tail as the main wing: moved in one go of
+  more than 16 blocks, or assembled while it hangs there, its design becomes the main wing's.
+- A dorsal fin with a block as long as itself on top (a T-tail's hub), or behind a stone fin of its own rows, is taken for a
+  ventral one when the wing lies high: from the fin it looks like a parked ventral fin under a boom. The root button turns it.
+- An applied design without a section can't be told from the fin as built once the screen is closed; the root button then reads
+  the fin from the other end instead of turning the design (undo the panels first).
+- Not built, to offer: one design for twin fins ("as the other fin"), a bearing that carries the sheet.
 
 The span (part 4, 2026-12-22):
 

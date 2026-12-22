@@ -12,6 +12,7 @@ import io.github.mindbound.createaerospace.wing.WingDesign;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -30,6 +31,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Mirror;
@@ -57,9 +59,9 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     /**
      * The saved format's version (2: a design; 3: the surface it shows and the designs of others shown before; 4: a
      * design's section and incidence, which a version 3 reader would drop; 5: its dihedral, twist and station
-     * sections); data from a newer one is kept and written back unchanged.
+     * sections; 6: a fin's design); data from a newer one is kept and written back unchanged.
      */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
     /** At most this many other surfaces' designs are kept on a sheet. */
     static final int OTHER_DESIGNS = 8;
 
@@ -69,6 +71,12 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     /** The surface shown: a panel of it, relative to the block the sheet hangs on (empty: that block's wing, or the main one). */
     private static final EntityDataAccessor<Optional<BlockPos>> SURFACE = SynchedEntityData.defineId(WingDiagramEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
 
+    /**
+     * The designs of surfaces shown before, newest last, as saved ("Others"; none: empty). Synced though no screen shows
+     * them: Create's quill saves a schematic from the client's copy of the sheet.
+     */
+    private static final EntityDataAccessor<CompoundTag> OTHERS = SynchedEntityData.defineId(WingDiagramEntity.class, EntityDataSerializers.COMPOUND_TAG);
+
     /** Floor and ceiling sheets: the way the sheet's top points. Wall sheets: UP. */
     private Direction orientation = Direction.UP;
     /** A newer Aerospace's data, kept as it was (on the server). */
@@ -77,10 +85,8 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     private boolean readOnly;
     /** The rotation {@link #rotate} last applied this tick, for a mirror that follows it (see {@link #mirror}). */
     private Rotation lastRotation = Rotation.NONE;
-    /** On the server: the designs of surfaces shown before, newest last (a null surface: the default one). */
-    private final List<OtherDesign> others = new ArrayList<>();
 
-    /** A design kept for a surface the sheet showed before. */
+    /** A design kept for a surface the sheet showed before (null: the default one). */
     record OtherDesign(@Nullable BlockPos surface, CompoundTag design) {}
 
     public WingDiagramEntity(EntityType<? extends WingDiagramEntity> type, Level level) {
@@ -97,6 +103,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
         builder.define(TURNS, (byte) 0);
         builder.define(DESIGN, new CompoundTag());
         builder.define(SURFACE, Optional.empty());
+        builder.define(OTHERS, new CompoundTag());
     }
 
     // ---- facing --------------------------------------------------------------------------------------------------
@@ -148,6 +155,8 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     public float mirror(Mirror mirror) {
         if (mirror != Mirror.NONE) {
             setTurns(-turns());
+            entityData.set(DESIGN, mirrored(entityData.get(DESIGN)));
+            setOthers(others().stream().map(o -> new OtherDesign(o.surface(), mirrored(o.design()))).toList());
         }
         Rotation back = inverse(lastRotation);
         Direction facing = lastRotation.rotate(mirror.mirror(back.rotate(direction)));
@@ -167,11 +176,17 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
         };
     }
 
+    // A fin's design leans, turns and bulges to the craft's right, which a mirror makes its left.
+    private static CompoundTag mirrored(CompoundTag design) {
+        WingDesign d = WingDesign.read(design);
+        return d == null ? design : d.mirrored().write();
+    }
+
     // The surface offsets turn with the sheet: they point from its block to a panel, both turned alike (in a newer
     // Aerospace's data too, which writes them the same way).
     private void turnSurfaces(java.util.function.UnaryOperator<BlockPos> turn) {
         entityData.get(SURFACE).ifPresent(p -> entityData.set(SURFACE, Optional.of(turn.apply(p))));
-        others.replaceAll(o -> new OtherDesign(o.surface() == null ? null : turn.apply(o.surface()), o.design()));
+        setOthers(others().stream().map(o -> new OtherDesign(o.surface() == null ? null : turn.apply(o.surface()), o.design())).toList());
         if (kept != null) {
             turnSaved(kept, turn);
             ListTag list = kept.getList("Others", Tag.TAG_COMPOUND);
@@ -239,6 +254,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
             return;
         }
         CompoundTag current = entityData.get(DESIGN);
+        List<OtherDesign> others = others();
         others.removeIf(o -> sameSurface.test(o.surface(), was));
         if (!current.isEmpty()) {
             others.add(new OtherDesign(was, current.copy()));
@@ -253,8 +269,56 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
         while (others.size() > OTHER_DESIGNS) {
             others.removeFirst();
         }
+        setOthers(others);
         entityData.set(DESIGN, back);
         entityData.set(SURFACE, Optional.ofNullable(surface).map(BlockPos::immutable));
+    }
+
+    private BlockPos support() {
+        return getPos().relative(getDirection().getOpposite());
+    }
+
+    /**
+     * A new sheet on a fin or a tailplane starts on it, by name: without, a tailplane's design would be the main wing's once
+     * the sheet's item hangs on another block.
+     */
+    void showSupport() {
+        WingDiagramNetwork.Surfaces here = WingDiagramNetwork.surfaces(level(), this);
+        int on = here == null ? -1 : WingAssembly.surfaceWing(here.layout(), here.snapshot().panels(), BlockPos.ZERO);
+        if (on >= 0 && on != here.layout().reference()) {
+            entityData.set(SURFACE, Optional.of(BlockPos.ZERO));
+        }
+    }
+
+    /**
+     * For a sheet hung from the item of one that hung on {@code was}: its designs stay with their surfaces, when both blocks
+     * are on one craft (or in one diagram's reach on the ground).
+     * shortcut: the item can't tell that the craft moved or was assembled anew since; count each surface's panels if that matters.
+     */
+    void moveFrom(BlockPos was) {
+        SubLevel craft = Sable.HELPER.getContaining(level(), support());
+        boolean along = Sable.HELPER.getContaining(level(), was) == craft && (craft != null || WingPanels.isInGroundBox(support(), was));
+        BlockPos by = was.subtract(support());
+        if (along) {
+            turnSurfaces(p -> p.equals(WingAssembly.MAIN) ? p : p.offset(by));
+        }
+        WingDiagramNetwork.Surfaces here = WingDiagramNetwork.surfaces(level(), this);
+        if (here == null) {
+            return;
+        }
+        // a design without an offset, or named MAIN, was the main wing's; on a tailplane no offset would be that. On the ground the
+        // main wing may be another one from here (the tail alone, more than the box's reach behind the wing): then it is named
+        WingDiagramNetwork.Surfaces there = along ? WingDiagramNetwork.surfaces(level(), was, getPos()) : null;
+        java.util.function.UnaryOperator<BlockPos> named = surface -> {
+            if (surface != null && !surface.equals(WingAssembly.MAIN)) {
+                return surface;
+            }
+            List<BlockPos> wing = there == null ? List.of() : there.panels(surface).stream().map(p -> p.offset(by)).toList();
+            boolean main = wing.isEmpty() || java.util.Set.copyOf(wing).equals(java.util.Set.copyOf(here.panels(WingAssembly.MAIN)));
+            return !main ? wing.getFirst() : here.same(surface, WingAssembly.MAIN) ? surface : WingAssembly.MAIN;
+        };
+        entityData.set(SURFACE, Optional.ofNullable(named.apply(surface())));
+        setOthers(others().stream().map(o -> new OtherDesign(named.apply(o.surface()), o.design())).toList());
     }
 
     /**
@@ -262,11 +326,38 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
      * player switched it), in place of any kept for that surface.
      */
     public void keepDesign(@Nullable BlockPos surface, WingDesign design, java.util.function.BiPredicate<BlockPos, BlockPos> sameSurface) {
+        List<OtherDesign> others = others();
         others.removeIf(o -> sameSurface.test(o.surface(), surface));
         others.add(new OtherDesign(surface, design.write()));
         while (others.size() > OTHER_DESIGNS) {
             others.removeFirst();
         }
+        setOthers(others);
+    }
+
+    private List<OtherDesign> others() {
+        List<OtherDesign> others = new ArrayList<>();
+        for (Tag entry : entityData.get(OTHERS).getList("Others", Tag.TAG_COMPOUND)) {
+            others.add(new OtherDesign(offset((CompoundTag) entry), ((CompoundTag) entry).getCompound("Design")));
+        }
+        return others;
+    }
+
+    private void setOthers(List<OtherDesign> others) {
+        ListTag list = new ListTag();
+        for (OtherDesign o : others) {
+            CompoundTag entry = new CompoundTag();
+            if (o.surface() != null) {
+                entry.putIntArray("Surface", new int[] {o.surface().getX(), o.surface().getY(), o.surface().getZ()});
+            }
+            entry.put("Design", o.design());
+            list.add(entry);
+        }
+        CompoundTag tag = new CompoundTag();
+        if (!list.isEmpty()) {
+            tag.put("Others", list);
+        }
+        entityData.set(OTHERS, tag);
     }
 
     /** True if this diagram holds data from a newer Aerospace (it is then read only); known on both sides. */
@@ -323,18 +414,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
             if (surface != null) {
                 diagram.putIntArray("Surface", new int[] {surface.getX(), surface.getY(), surface.getZ()});
             }
-            ListTag list = new ListTag();
-            for (OtherDesign o : others) {
-                CompoundTag entry = new CompoundTag();
-                if (o.surface() != null) {
-                    entry.putIntArray("Surface", new int[] {o.surface().getX(), o.surface().getY(), o.surface().getZ()});
-                }
-                entry.put("Design", o.design().copy());
-                list.add(entry);
-            }
-            if (!list.isEmpty()) {
-                diagram.put("Others", list);
-            }
+            diagram.merge(entityData.get(OTHERS)); // copies
         }
         tag.put("Diagram", diagram);
     }
@@ -356,7 +436,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
             surface = WingAssembly.MAIN;
         }
         entityData.set(SURFACE, Optional.ofNullable(surface));
-        others.clear();
+        List<OtherDesign> others = new ArrayList<>();
         if (kept == null) {
             ListTag list = diagram.getList("Others", Tag.TAG_COMPOUND);
             for (int k = 0; k < list.size() && others.size() < OTHER_DESIGNS; k++) {
@@ -367,6 +447,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
                 }
             }
         }
+        setOthers(others);
         setFacing(facing, orient);
     }
 
@@ -414,11 +495,34 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     public void dropItem(@Nullable Entity breaker) {
         if (level().getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) {
             playSound(SoundEvents.PAINTING_BREAK, 1.0F, 1.0F);
-            if (breaker instanceof Player player && player.hasInfiniteMaterials()) {
+            ItemStack stack = droppedItem();
+            // in creative nothing drops but a sheet that holds something, as a shulker box
+            if (breaker instanceof Player player && player.hasInfiniteMaterials() && !stack.has(DataComponents.ENTITY_DATA)) {
                 return;
             }
-            spawnAtLocation(AerospaceRegistry.WING_DIAGRAM.get());
+            spawnAtLocation(stack);
         }
+    }
+
+    // The item this sheet leaves: its turns, designs and surface go along as vanilla's entity data, which WingDiagramItem gives
+    // the next sheet; not where it hung (facing and orientation, and the block's place outside "Diagram").
+    private ItemStack droppedItem() {
+        ItemStack stack = new ItemStack(AerospaceRegistry.WING_DIAGRAM.get());
+        CompoundTag saved = new CompoundTag();
+        addAdditionalSaveData(saved);
+        CompoundTag diagram = saved.getCompound("Diagram");
+        diagram.remove("Facing");
+        diagram.remove("Orientation");
+        // nothing designed: a plain sheet, whose items stack
+        if (kept != null || diagram.contains("Design") || diagram.contains("Others")) {
+            CompoundTag data = new CompoundTag();
+            data.putString("id", EntityType.getKey(getType()).toString()); // the component's codec refuses it without
+            data.put("Diagram", diagram);
+            BlockPos on = support();
+            data.putIntArray("Support", new int[] {on.getX(), on.getY(), on.getZ()}); // what the surface offsets count from
+            stack.set(DataComponents.ENTITY_DATA, CustomData.of(data));
+        }
+        return stack;
     }
 
     @Override
@@ -434,7 +538,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     /** Create's schematicannon prints the diagram for one diagram item. */
     @Override
     public ItemRequirement getRequiredItems() {
-        return new ItemRequirement(ItemRequirement.ItemUseType.CONSUME, AerospaceRegistry.WING_DIAGRAM.get());
+        return new ItemRequirement(new ItemRequirement.StrictNbtStackRequirement(new ItemStack(AerospaceRegistry.WING_DIAGRAM.get()), ItemRequirement.ItemUseType.CONSUME));
     }
 
     // A sheet on a ceiling would take its light inside the ceiling block with any eye height (the type sets 0); its

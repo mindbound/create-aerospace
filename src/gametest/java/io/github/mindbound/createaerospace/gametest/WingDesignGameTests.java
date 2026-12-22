@@ -345,6 +345,17 @@ public final class WingDesignGameTests {
             }
         }
         assertAsBuiltIsTheWing(helper, snapshot(stepped, Map.of()), "stepped");
+        // the same with the tips a layer up, where the two sides of the step share no points
+        for (int from = 0; from <= 1; from++) {
+            List<Placed> up = new ArrayList<>();
+            for (int z = -6; z <= 5; z++) {
+                boolean tip = Math.abs(z + 0.5) > 3;
+                for (int x = tip ? from : 0; x < (tip ? 2 + 2 * from : 3); x++) {
+                    up.add(new Placed(new BlockPos(x, tip ? 1 : 0, z), UP));
+                }
+            }
+            assertAsBuiltIsTheWing(helper, snapshot(up, Map.of()), "stepped, the tips a layer up from " + from);
+        }
         // halves across a fuselage, tapered and swept (within the panels' reach: as built is exact for edges running
         // straight across each block)
         List<Placed> halves = new ArrayList<>(wing(3, -7, -1, UP));
@@ -370,7 +381,7 @@ public final class WingDesignGameTests {
         assertTrue(helper, Math.abs(flapBuilt.at(0)[1] - 4) < RAW && Math.abs(flapBuilt.at(5.5)[1] - 3) < RAW, "the flap's trailing edge is the wing's: " + flapBuilt);
         // more steps than a design holds stations: one segment
         List<Placed> ragged = new ArrayList<>();
-        for (int z = -12; z <= 11; z++) {
+        for (int z = -18; z <= 17; z++) {
             for (int x = 0; x < 2 + (int) Math.floor(Math.abs(z + 0.5)) % 2; x++) { // the same steps on both halves
                 ragged.add(new Placed(new BlockPos(x, 0, z), UP));
             }

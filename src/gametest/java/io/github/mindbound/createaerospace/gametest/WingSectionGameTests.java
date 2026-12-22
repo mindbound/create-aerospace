@@ -933,13 +933,18 @@ public final class WingSectionGameTests {
         // saved with it, format 3 read without one, a newer format kept as it is
         CompoundTag tag = new CompoundTag();
         diagram.save(tag);
-        assertTrue(helper, WingDiagramEntity.VERSION == 5, "a new form of the sheet needs a new version, and a test that the last one loads");
+        assertTrue(helper, WingDiagramEntity.VERSION == 6, "a new form of the sheet needs a new version, and a test that the last one loads");
         assertTrue(helper, tag.getCompound("Diagram").getInt("Version") == WingDiagramEntity.VERSION && tag.getCompound("Diagram").getCompound("Design").contains("Section"),
                 "saved with its section: " + tag.getCompound("Diagram"));
         CompoundTag copy = tag.copy();
         copy.putUUID("UUID", UUID.randomUUID());
         WingDiagramEntity loaded = (WingDiagramEntity) EntityType.loadEntityRecursive(copy, level, e -> e);
         assertTrue(helper, loaded != null && d.equals(loaded.design()), "loaded with its section");
+        CompoundTag v5 = tag.copy(); // the same but for fins, which it had none of
+        v5.getCompound("Diagram").putInt("Version", 5);
+        v5.putUUID("UUID", UUID.randomUUID());
+        assertTrue(helper, !tag.getCompound("Diagram").getCompound("Design").contains("Upright")
+                && EntityType.loadEntityRecursive(v5, level, e -> e) instanceof WingDiagramEntity old && d.equals(old.design()), "format 5 loads as it was");
         CompoundTag v3 = tag.copy();
         v3.getCompound("Diagram").putInt("Version", 3);
         v3.getCompound("Diagram").getCompound("Design").remove("Section");

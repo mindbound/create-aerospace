@@ -74,6 +74,10 @@ public final class WingSurfaceGameTests {
         return new WingPanels.Panel(rel, AeroPanelFrame.axes(state), AeroPanelData.DEFAULT);
     }
 
+    private static WingPanels.Snapshot snapshot(List<WingPanels.Panel> panels) {
+        return new WingPanels.Snapshot(BlockPos.ZERO, null, List.copyOf(panels), 0, false, Map.of());
+    }
+
     @GameTest(template = EMPTY)
     public static void aSurfaceIsPickedByAPanelOfIt(GameTestHelper helper) {
         List<WingPanels.Panel> panels = glider(BlockPos.ZERO);
@@ -82,14 +86,16 @@ public final class WingSurfaceGameTests {
         helper.assertTrue(main >= 0 && tail >= 0 && tail != main, "a main wing and a tailplane: " + main + ", " + tail);
         helper.assertTrue(WingAssembly.surfaceWing(layout, panels, null) == main, "a sheet on a main wing panel shows it");
         helper.assertTrue(WingAssembly.surfaceWing(layout, panels, new BlockPos(8, 0, -1)) == tail, "a tail panel picks the tail");
-        helper.assertTrue(WingAssembly.surfaceWing(layout, panels, new BlockPos(8, 1, 0)) == -1, "a fin is no surface");
+        int fin = WingAssembly.surfaceWing(layout, panels, new BlockPos(8, 1, 0));
+        helper.assertTrue(fin == layout.wing()[28] && fin >= 0 && layout.isUpright(panels, fin) && !layout.isUpright(panels, tail) && !layout.isUpright(panels, -1),
+                "a fin's panel picks the fin: " + fin);
         helper.assertTrue(WingAssembly.surfaceWing(layout, panels, new BlockPos(50, 0, 0)) == -1, "a panel gone: no surface");
         helper.assertTrue(WingAssembly.surfaceWing(layout, panels, WingAssembly.MAIN) == main, "the main wing's marker");
         // a gone surface is never another one, only itself
-        helper.assertTrue(!WingAssembly.sameSurface(layout, panels, new BlockPos(50, 0, 0), null)
-                        && !WingAssembly.sameSurface(layout, panels, new BlockPos(50, 0, 0), new BlockPos(51, 0, 0))
-                        && WingAssembly.sameSurface(layout, panels, new BlockPos(8, 0, -2), new BlockPos(8, 0, 1))
-                        && WingAssembly.sameSurface(layout, panels, null, WingAssembly.MAIN),
+        helper.assertTrue(!WingAssembly.sameSurface(layout, snapshot(panels), new BlockPos(50, 0, 0), null)
+                        && !WingAssembly.sameSurface(layout, snapshot(panels), new BlockPos(50, 0, 0), new BlockPos(51, 0, 0))
+                        && WingAssembly.sameSurface(layout, snapshot(panels), new BlockPos(8, 0, -2), new BlockPos(8, 0, 1))
+                        && WingAssembly.sameSurface(layout, snapshot(panels), null, WingAssembly.MAIN),
                 "two tail panels are one surface; a gone one only itself");
         // a sheet hanging on a tail panel starts on the tail
         List<WingPanels.Panel> fromTail = glider(new BlockPos(8, 0, 1));
@@ -102,7 +108,7 @@ public final class WingSurfaceGameTests {
     public static void aSurfacesFiguresAreItsOwn(GameTestHelper helper) {
         List<WingPanels.Panel> panels = glider(BlockPos.ZERO);
         WingAssembly.Geometry whole = WingAssembly.build(panels, Direction.EAST);
-        WingAssembly.Geometry onTail = WingAssembly.build(panels, Direction.EAST, new BlockPos(8, 0, 0), false);
+        WingAssembly.Geometry onTail = WingAssembly.build(WingPanels.Snapshot.of(panels), Direction.EAST, new BlockPos(8, 0, 0), false);
         WingFigures tail = onTail.surfaceFigures();
         helper.assertTrue(onTail.surface() != onTail.reference() && Math.abs(tail.area() - 4) < 1e-6 && Math.abs(tail.span() - 4) < 1e-6,
                 "the tail's own area and span: " + tail.area() + ", " + tail.span());
@@ -124,7 +130,7 @@ public final class WingSurfaceGameTests {
                         && a.stability().staticMargin() == b.stability().staticMargin(),
                 "the same glide and margin whichever surface is shown");
         // a surface gone: no figures of its own
-        WingAssembly.Geometry gone = WingAssembly.build(panels, Direction.EAST, new BlockPos(50, 0, 0), false);
+        WingAssembly.Geometry gone = WingAssembly.build(WingPanels.Snapshot.of(panels), Direction.EAST, new BlockPos(50, 0, 0), false);
         helper.assertTrue(gone.ok() && gone.surface() == -1 && gone.surfaceFigures() == null && gone.figures() != null, "a gone surface");
         helper.succeed();
     }
@@ -190,9 +196,7 @@ public final class WingSurfaceGameTests {
             helper.assertTrue(o != null && !o.done() && sheet.surface() == null, "refused: " + o);
         }
         helper.assertTrue(sheet.surface() == null, "a new sheet shows its default surface");
-        // refused: a fin, a place with no panel
-        WingDiagramNetwork.Outcome fin = surface(player(helper, support), sheet, new BlockPos(8, 1, 1));
-        helper.assertTrue(fin != null && !fin.done() && fin.message().contains("fin") && sheet.surface() == null, "a fin isn't picked: " + fin);
+        // refused: a place with no panel
         WingDiagramNetwork.Outcome air = surface(player(helper, support), sheet, new BlockPos(3, 0, 0));
         helper.assertTrue(air != null && !air.done() && sheet.surface() == null, "nor air: " + air);
         // the tail, with a design of its own; a second switch at once is too soon

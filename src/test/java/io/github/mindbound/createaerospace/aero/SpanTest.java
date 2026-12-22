@@ -4,6 +4,7 @@ import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
@@ -338,9 +339,38 @@ class SpanTest {
         both.addAll(Strips.cut(1, List.of(tail)));
         LiftingSystem system = TestWings.system(both);
         double main = new WingFigures(system, TestWings.UP, 0).rollPerSideslip(Vector3D.ZERO, Math.toRadians(4));
-        double own = new WingFigures(system, TestWings.UP, 1, true).rollPerSideslip(Vector3D.ZERO, Math.toRadians(4));
+        double own = new WingFigures(system, TestWings.UP, s -> s.wing() == 1, true).rollPerSideslip(Vector3D.ZERO, Math.toRadians(4));
         assertEquals(0, main, 1e-4, "a flat wing with a dihedral tail behind");
         assertTrue(own < -0.002, "the tail's own: " + own);
+    }
+
+    // A fin standing on z = 0, 2 high and 1 deep, its quarter chord at x; its upper side the craft's right (+y, flying to -x).
+    private static List<Strip> fin(double x) {
+        WingPatch flat = TestWings.patch(TestWings.uniformStations(2, 16), y -> 1, y -> x, y -> 0, y -> 0, 9);
+        Vector3D[][] up = flat.upper().clone(), low = flat.lower().clone();
+        for (Vector3D[][] side : List.of(up, low)) {
+            for (int i = 0; i < side.length; i++) {
+                side[i] = Arrays.stream(side[i]).map(p -> new Vector3D(p.getX(), p.getZ(), p.getY() + 1)).toArray(Vector3D[]::new);
+            }
+        }
+        List<Strip> strips = new ArrayList<>(Strips.cut(1, List.of(new WingPatch(0, 0, up, low, Vector3D.PLUS_J, Vector3D.PLUS_K))));
+        strips.replaceAll(s -> s.withSection(TestWings.PLAIN));
+        return strips;
+    }
+
+    @Test
+    void aFinTurnsTheNoseIntoTheSideslip() {
+        // the arm times the fin's force: l S_v a_v / (S b), the wing at no angle of attack in the way of nothing
+        double slope = new WingFigures(TestWings.system(fin(0)), Vector3D.PLUS_J, -1).liftSlope();
+        assertTrue(slope > 2 && slope < 3, "aspect ratio 2: " + slope);
+        for (double x : new double[] {6, -4}) {
+            List<Strip> both = new ArrayList<>(wing(8, 1, 0, 0));
+            both.addAll(fin(x));
+            WingFigures f = new WingFigures(TestWings.system(both), TestWings.UP, 0);
+            double want = Math.toRadians(x * 2 * slope / (8 * 8));
+            assertEquals(want, f.yawPerSideslip(Vector3D.ZERO, 0), 0.02 * Math.abs(want), "a fin at " + x);
+            assertEquals(0, f.yawPerSideslip(new Vector3D(x, 0, 0), 0), 1e-5, "about the fin itself at " + x);
+        }
     }
 
     @Test

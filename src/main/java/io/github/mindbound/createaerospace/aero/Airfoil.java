@@ -132,6 +132,11 @@ public final class Airfoil {
         return new Airfoil(z, t, (int) Math.round(a.nose + w * (b.nose - a.nose)), e);
     }
 
+    /** This section upside down. */
+    public Airfoil inverted() {
+        return new Airfoil(Arrays.stream(camber).map(z -> -z).toArray(), thickness, nose, tail);
+    }
+
     private static boolean small(double v) {
         return Double.isFinite(v) && Math.abs(v) <= 1;
     }
