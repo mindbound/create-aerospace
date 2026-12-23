@@ -3,6 +3,7 @@ package io.github.mindbound.createaerospace.wing;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelData;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
@@ -70,9 +71,14 @@ public final class WingPanels {
      *                  snapshot, by its position relative to the origin; a cell not listed counts as free; also
      *                  every panel left out: holding newer data, or on the ground beyond the box
      *                  (up to {@link #BEYOND_REACH} further across, one layer further up or down)
+     * @param out       the panels whose flap is out
      */
     public record Snapshot(BlockPos origin, @Nullable java.util.UUID craft, List<Panel> panels, int keptData,
-                           boolean truncated, Map<BlockPos, Cell> cells) {
+                           boolean truncated, Map<BlockPos, Cell> cells, Set<BlockPos> out) {
+        public Snapshot(BlockPos origin, @Nullable java.util.UUID craft, List<Panel> panels, int keptData, boolean truncated, Map<BlockPos, Cell> cells) {
+            this(origin, craft, panels, keptData, truncated, cells, Set.of());
+        }
+
         public boolean onCraft() {
             return craft != null;
         }
@@ -124,6 +130,7 @@ public final class WingPanels {
         found.sort(Comparator.<AeroPanelBlockEntity>comparingLong(be -> be.getBlockPos().distManhattan(at))
                 .thenComparingLong(be -> be.getBlockPos().asLong()));
         List<Panel> panels = new ArrayList<>();
+        Set<BlockPos> out = new HashSet<>();
         int kept = 0;
         boolean truncated = false;
         for (AeroPanelBlockEntity be : found) {
@@ -140,11 +147,14 @@ public final class WingPanels {
                 break;
             }
             panels.add(new Panel(be.getBlockPos().subtract(at), AeroPanelFrame.axes(be.getBlockState()), be.getData()));
+            if (be.getBlockState().getValue(AeroPanelBlock.PART) == AeroPanelBlock.Part.OUT) {
+                out.add(panels.getLast().rel());
+            }
         }
         Map<BlockPos, Cell> cells = new HashMap<>(cells(level, at, panels));
         cells.putAll(beyond);
         return new Snapshot(at.immutable(), craft == null ? null : craft.getUniqueId(), List.copyOf(panels), kept, truncated,
-                Map.copyOf(cells));
+                Map.copyOf(cells), Set.copyOf(out));
     }
 
     /** Every panel of a craft that this version can read, relative to {@code origin}: what its wings are made of. */

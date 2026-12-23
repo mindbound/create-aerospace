@@ -11,6 +11,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelLayer;
 import io.github.mindbound.createaerospace.wing.WingAssembly;
 import io.github.mindbound.createaerospace.wing.WingDesign;
 import io.github.mindbound.createaerospace.wing.WingDesignSampler;
+import io.github.mindbound.createaerospace.wing.WingHinges;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
@@ -50,7 +51,7 @@ public final class WingDiagramNetwork {
 
     private WingDiagramNetwork() {}
 
-    private static final String VERSION = "6";
+    private static final String VERSION = "7";
     /**
      * At most one Apply per player in this many ticks (it lays the design out before it knows the work); the work
      * itself, and undo, are charged to the shaping bucket ({@link AeroPanelNetwork#chargeWork}).
@@ -156,6 +157,28 @@ public final class WingDiagramNetwork {
         }
     }
 
+    /**
+     * Make each of these boxes of panels (one, or a wing's two halves; places from the block the sheet hangs on) a flap that turns so
+     * far, or without angles leave no flap in them, for the craft's flight {@code turns} and the {@code surface} shown. All of one
+     * {@code stroke} is one step to undo.
+     */
+    public record Hinges(int entity, int turns, Optional<BlockPos> surface, List<WingHinges.Box> boxes, Optional<WingHinges.Angles> angles, int stroke)
+            implements CustomPacketPayload {
+        public static final Type<Hinges> TYPE = new Type<>(CreateAerospace.id("diagram_hinges"));
+        private static final StreamCodec<ByteBuf, WingHinges.Box> BOX = StreamCodec.composite(
+                BlockPos.STREAM_CODEC, WingHinges.Box::from, BlockPos.STREAM_CODEC, WingHinges.Box::to, WingHinges.Box::of);
+        private static final StreamCodec<ByteBuf, WingHinges.Angles> ANGLES = StreamCodec.composite(ByteBufCodecs.VAR_INT, WingHinges.Angles::neutral,
+                ByteBufCodecs.VAR_INT, WingHinges.Angles::down, ByteBufCodecs.VAR_INT, WingHinges.Angles::up, WingHinges.Angles::new);
+        public static final StreamCodec<ByteBuf, Hinges> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Hinges::entity, ByteBufCodecs.VAR_INT, Hinges::turns, ByteBufCodecs.optional(BlockPos.STREAM_CODEC), Hinges::surface,
+                BOX.apply(ByteBufCodecs.list(2)), Hinges::boxes, ByteBufCodecs.optional(ANGLES), Hinges::angles, ByteBufCodecs.VAR_INT, Hinges::stroke, Hinges::new);
+
+        @Override
+        public Type<Hinges> type() {
+            return TYPE;
+        }
+    }
+
     /** Show another surface on diagram {@code entity}: a panel of it, relative to the block the sheet hangs on (empty: the default). */
     public record Surface(int entity, Optional<BlockPos> surface) implements CustomPacketPayload {
         public static final Type<Surface> TYPE = new Type<>(CreateAerospace.id("diagram_surface"));
@@ -194,6 +217,7 @@ public final class WingDiagramNetwork {
                 .playToServer(Undo.TYPE, Undo.STREAM_CODEC, (payload, context) -> reply(context, handleUndo((ServerPlayer) context.player(), payload)))
                 .playToServer(Surface.TYPE, Surface.STREAM_CODEC, (payload, context) -> reply(context, handleSurface((ServerPlayer) context.player(), payload)))
                 .playToServer(ClearHeights.TYPE, ClearHeights.STREAM_CODEC, (payload, context) -> reply(context, handleClearHeights((ServerPlayer) context.player(), payload)))
+                .playToServer(Hinges.TYPE, Hinges.STREAM_CODEC, (payload, context) -> reply(context, handleHinges((ServerPlayer) context.player(), payload)))
                 .playToClient(Outcome.TYPE, Outcome.STREAM_CODEC, (payload, context) -> WingDiagramClient.onOutcome(payload))
                 // a lambda, so a dedicated server never loads the client class
                 .playToClient(CraftInfo.TYPE, CraftInfo.STREAM_CODEC, (payload, context) -> WingDiagramClient.onCraftInfo(payload));
@@ -354,6 +378,47 @@ public final class WingDiagramNetwork {
         }
         AeroPanelHistory.of(player.getUUID()).record(level.dimension(), AeroPanelHistory.NO_STROKE, edits.changes());
         return new Outcome(payload.entity(), true, "cleared the hand-shaped heights of " + edits.changes().size() + " panels");
+    }
+
+    /** Makes flaps of a surface's panels, or takes them away (also called by tests), as a step undo takes back. */
+    public static Outcome handleHinges(ServerPlayer player, Hinges payload) {
+        String refusal = mayChange(player, payload.entity());
+        if (refusal != null) {
+            return new Outcome(payload.entity(), false, refusal);
+        }
+        WingHinges.Angles angles = payload.angles().orElse(null);
+        if (payload.boxes().isEmpty() || payload.boxes().stream().anyMatch(WingHinges.Box::isTooLarge) || angles != null && !angles.isValid()) {
+            return new Outcome(payload.entity(), false, "that can't be a flap");
+        }
+        if (!AeroPanelNetwork.chargeWork(player, 0)) {
+            return new Outcome(payload.entity(), false, "too soon after the last one");
+        }
+        WingDiagramEntity diagram = diagramInReach(player, payload.entity());
+        ServerLevel level = player.serverLevel();
+        if (WingDiagramEntity.craftTurns(level, diagram.getPos()) != payload.turns()) {
+            return new Outcome(payload.entity(), false, "the flight direction changed meanwhile");
+        }
+        Surfaces here = surfaces(level, diagram);
+        if (here == null) {
+            return new Outcome(payload.entity(), false, "there is no wing here");
+        }
+        if (!here.same(payload.surface().orElse(null), diagram.surface())) {
+            return new Outcome(payload.entity(), false, "the surface shown changed meanwhile");
+        }
+        refusal = WingDesignSampler.reachRefusal(here.snapshot(), here.layout().showing(here.snapshot(), diagram.surface()));
+        if (refusal != null) { // half a wing's panels can't tell what lies ahead of a flap or behind it
+            return new Outcome(payload.entity(), false, refusal);
+        }
+        WingHinges.Plan plan = WingHinges.plan(here.snapshot().panels(), here.layout().wake(), payload.boxes(), angles);
+        if (plan.refusal() != null) {
+            return new Outcome(payload.entity(), false, plan.refusal());
+        }
+        AeroPanelEdits.Result edits = WingHinges.set(level, here.snapshot(), diagram.getPos(), plan, pos -> level.mayInteract(player, pos));
+        if (!edits.refused().isEmpty()) {
+            return new Outcome(payload.entity(), false, edits.refused().getFirst());
+        }
+        AeroPanelHistory.of(player.getUUID()).record(level.dimension(), payload.stroke(), edits.changes());
+        return new Outcome(payload.entity(), true, "");
     }
 
     /**

@@ -312,6 +312,50 @@ public final class WingFigures {
         return new double[] {m.dotProduct(pitch), f.dotProduct(liftDir(alpha))};
     }
 
+    /**
+     * What a change to the wing does to a craft that flies straight and turns freely about its centre of mass, once it has settled.
+     *
+     * @param nose how much further it flies nose up, radians; NaN where the wing doesn't hold its nose (unstable in pitch)
+     * @param roll how fast it rolls, right wing down positive, radians for every metre flown
+     * @param slip how far it flies with its nose to the left of its way, radians; NaN, as the roll, where it doesn't settle
+     */
+    public record Response(double nose, double roll, double slip) {}
+
+    /**
+     * The response of {@code still} (this wing, its flaps as may be) to {@code turned}, one of them turned a little further, at angle of attack {@code alpha}: linear, so of a small
+     * change. The roll and the sideslip settle together, each giving moments about both axes (a rolling wing yaws its nose, a yawed one
+     * with dihedral rolls).
+     */
+    public Response response(LiftingSystem still, LiftingSystem turned, Vector3D centre, double alpha) {
+        double h = Math.toRadians(0.5), spin = 0.02 / Math.max(span, 1); // its tips' way: a hundredth of the craft's
+        Vector3D air = air(alpha), change = moment(turned, air, 0, centre).subtract(moment(still, air, 0, centre));
+        Vector3D nose = moment(still, air(alpha + h), 0, centre).subtract(moment(still, air(alpha - h), 0, centre)).scalarMultiply(0.5 / h);
+        Vector3D slip = moment(still, air.scalarMultiply(Math.cos(h)).add(Math.sin(h), left), 0, centre)
+                .subtract(moment(still, air.scalarMultiply(Math.cos(h)).add(-Math.sin(h), left), 0, centre)).scalarMultiply(0.5 / h);
+        Vector3D roll = moment(still, air, spin, centre).subtract(moment(still, air, -spin, centre)).scalarMultiply(0.5 / spin);
+        Vector3D right = up.negate(); // about it the nose goes right
+        double lp = roll.dotProduct(forward), lb = slip.dotProduct(forward), np = roll.dotProduct(right), nb = slip.dotProduct(right);
+        double ld = change.dotProduct(forward), nd = change.dotProduct(right), det = lp * nb - lb * np;
+        boolean settles = lp < 0 && nb > 0 && det < 0;
+        return new Response(nose.dotProduct(pitch) < 0 ? -change.dotProduct(pitch) / nose.dotProduct(pitch) : Double.NaN,
+                settles ? (lb * nd - nb * ld) / det : Double.NaN, settles ? (np * ld - lp * nd) / det : Double.NaN);
+    }
+
+    // The whole system's moment about a point in even air of unit density, the craft rolling right wing down {@code spin} radians a second.
+    private Vector3D moment(LiftingSystem system, Vector3D air, double spin, Vector3D centre) {
+        Vector3D[] at = uniform(air);
+        double[] rho = new double[at.length];
+        java.util.Arrays.fill(rho, 1.0);
+        for (int i = 0; i < at.length; i++) {
+            at[i] = at[i].subtract(forward.scalarMultiply(spin).crossProduct(system.strip(i).quarterChord().subtract(centre)));
+        }
+        Vector3D m = Vector3D.ZERO;
+        for (LiftingSystem.StripLoad l : system.loads(at, rho)) {
+            m = m.add(l.point().subtract(centre).crossProduct(l.force())).add(l.moment());
+        }
+        return m;
+    }
+
     /** Air at unit speed from angle of attack alpha. */
     public Vector3D air(double alpha) {
         return system.wake().scalarMultiply(Math.cos(alpha)).add(Math.sin(alpha), up);

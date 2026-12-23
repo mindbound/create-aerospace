@@ -437,6 +437,63 @@ class FlightStepTest {
         assertTrue(Double.isNaN(trim(new WingFigures(craft(Math.toRadians(6)), TestWings.UP, 0), CENTRE)));
     }
 
+    // ---- what a flap does --------------------------------------------------------------------------------------------
+
+    private static LiftingSystem flapped(LiftingSystem wing, java.util.function.Function<Strip, Double> degrees) {
+        Section[] sections = new Section[wing.size()];
+        for (int i = 0; i < sections.length; i++) {
+            double by = degrees.apply(wing.strip(i));
+            sections[i] = by == 0 ? null : wing.strip(i).section().flapped(0.25, Math.toRadians(by));
+        }
+        return wing.with(sections);
+    }
+
+    // the moment on a craft that flies nose up by alpha, its nose to the left by beta, and rolls right wing down (per metre flown)
+    private static Vector3D moment(LiftingSystem wing, double alpha, double beta, double roll, Vector3D centre) {
+        Vector3D[] air = new Vector3D[wing.size()];
+        for (int i = 0; i < air.length; i++) {
+            Vector3D r = wing.strip(i).quarterChord().subtract(centre);
+            air[i] = new Vector3D(Math.cos(alpha) * Math.cos(beta), -Math.sin(beta), Math.sin(alpha) * Math.cos(beta))
+                    .subtract(new Vector3D(-roll, 0, 0).crossProduct(r));
+        }
+        double[] rho = new double[wing.size()];
+        Arrays.fill(rho, 1);
+        Vector3D m = Vector3D.ZERO;
+        for (LiftingSystem.StripLoad l : wing.loads(air, rho)) {
+            m = m.add(l.point().subtract(centre).crossProduct(l.force())).add(l.moment());
+        }
+        return m;
+    }
+
+    @Test
+    void aFlapsResponseIsWhereTheMomentsAreEvenAgain() {
+        LiftingSystem wing = craft(Math.toRadians(-3));
+        WingFigures f = new WingFigures(wing, TestWings.UP, 0);
+        double at = trim(f, CENTRE);
+        Vector3D even = moment(wing, at, 0, 0, CENTRE);
+        LiftingSystem ailerons = flapped(wing, s -> s.wing() == 0 && Math.abs(s.quarterChord().getY()) > 4 ? -Math.signum(s.quarterChord().getY()) : 0.0);
+        LiftingSystem rudder = flapped(wing, s -> s.wing() == 2 ? 1.0 : 0), elevator = flapped(wing, s -> s.wing() == 1 ? 1.0 : 0);
+        for (LiftingSystem turned : List.of(ailerons, rudder)) {
+            WingFigures.Response r = f.response(wing, turned, CENTRE, at);
+            Vector3D change = moment(turned, at, 0, 0, CENTRE).subtract(even), left = moment(turned, at, r.slip(), r.roll(), CENTRE).subtract(even);
+            double most = Math.hypot(change.getX(), change.getZ());
+            assertTrue(most > 1e-4, "it turns nothing");
+            assertEquals(0, left.getX(), 0.03 * most, "still rolling faster");
+            assertEquals(0, left.getZ(), 0.03 * most, "still turning its nose");
+        }
+        WingFigures.Response rolls = f.response(wing, ailerons, CENTRE, at), yaws = f.response(wing, rudder, CENTRE, at);
+        assertTrue(rolls.roll() > 5e-4 && rolls.slip() > 0, "left wing up, right down, and the wing going up lags: " + rolls);
+        // the fin's upper side is the left one here: down is its edge to the right, the nose goes right
+        assertTrue(yaws.slip() < -0.002 && Math.abs(yaws.slip()) > 2 * Math.abs(rolls.slip()), "the rudder: " + yaws + ", ailerons " + rolls);
+        WingFigures.Response noses = f.response(wing, elevator, CENTRE, at);
+        double now = trim(new WingFigures(elevator, TestWings.UP, 0), CENTRE);
+        assertTrue(noses.nose() < 0, "elevator down, nose down");
+        assertEquals(now - at, noses.nose(), 0.05 * Math.abs(now - at), "where it trims");
+        assertTrue(Double.isNaN(f.response(wing, elevator, CENTRE.add(new Vector3D(1.5, 0, 0)), at).nose()), "unstable, it settles nowhere");
+        WingFigures.Response tumbles = f.response(wing, rudder, CENTRE.add(new Vector3D(12, 0, 0)), at);
+        assertTrue(Double.isNaN(tumbles.slip()) && Double.isNaN(tumbles.roll()), "the fin ahead of the weight: " + tumbles);
+    }
+
     /** Trimmed just above no lift, below where the polar's table starts: a steep dive, but a steady one. */
     @Test
     void trimIsFoundCloseToNoLift() {

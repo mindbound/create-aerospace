@@ -360,9 +360,10 @@ public final class WingForcesGameTests {
         Glide.Point handsOff(ServerSubLevel c) {
             WingPanels.Snapshot s = snapshot(c);
             BlockPos o = origin(c);
-            Vector3dc m = c.getMassTracker().getCenterOfMass();
+            WingFlaps.Whole whole = WingFlaps.whole(c);
+            Vector3dc m = whole.centre();
             WingAssembly.Geometry g = WingAssembly.build(s, WingAssembly.defaultWake(s.panels()), null, true);
-            Glide.Point p = WingAssembly.fly(g, c.getMassTracker().getMass(), new Vector3D(m.x() - o.getX(), m.y() - o.getY(), m.z() - o.getZ()),
+            Glide.Point p = WingAssembly.fly(g, whole.mass(), new Vector3D(m.x() - o.getX(), m.y() - o.getY(), m.z() - o.getZ()),
                     new WingAssembly.Air(density(home), DimensionPhysicsData.getGravity(level).length(), DimensionPhysicsData.getUniversalDrag(level))).handsOff();
             check(p != null, "the craft has no steady glide");
             return p;
@@ -388,7 +389,9 @@ public final class WingForcesGameTests {
                     went += Math.hypot(at.x() - home.x, at.z() - home.z) / 20;
                 }
                 if (i < 1599) {
-                    system.getPipeline().teleport(c, home, new Quaterniond(c.logicalPose().orientation()));
+                    Vector3d back = new Vector3d(home).sub(c.logicalPose().position());
+                    container.getAllSubLevels().stream().filter(b -> b == c || WingFlaps.isFlap(b)).toList().forEach(b ->
+                            system.getPipeline().teleport(b, new Vector3d(b.logicalPose().position()).add(back), new Quaterniond(b.logicalPose().orientation())));
                 }
             }
             near("speed", p.speed(), Math.hypot(fell, went), 0.01);

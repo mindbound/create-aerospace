@@ -74,11 +74,14 @@ public final class WingAssembly {
      * @param surfaceFigures  that surface's own figures in the craft's flow (the main wing's: {@code figures}); a fin's
      *                        are its shown part's, its lift the side force to the right, its angles those of air from the
      *                        left; null when it is gone
+     * @param hinges          the craft's flaps, those that can't turn too. The {@code system} has them all at home; the figures and the polar
+     *                        have those that turn (on a craft: those that are out) as they stand with no signal
      */
     public record Geometry(Status status, Direction wake, int[] wing, int broadside, int reference, int strips,
                            @Nullable LiftingSystem system, @Nullable WingFigures figures, @Nullable Glide.Polar polar,
                            double alphaLow, double alphaHigh, double cleanBestAlpha, @Nullable Vector3D referenceCentre,
-                           List<Bridge> bridges, int surface, boolean[] shown, boolean fin, @Nullable WingFigures surfaceFigures) {
+                           List<Bridge> bridges, int surface, boolean[] shown, boolean fin, @Nullable WingFigures surfaceFigures,
+                           List<WingHinges.Hinge> hinges) {
         public boolean ok() {
             return status == Status.OK;
         }
@@ -399,6 +402,7 @@ public final class WingAssembly {
         List<WingPanels.Panel> panels = snapshot.panels();
         Layout layout = layout(panels, wake), showing = onlyMain ? layout : layout.showing(snapshot, surface);
         int surfaceWing = showing.reference();
+        List<WingHinges.Hinge> hinges = WingHinges.find(panels, wake);
         boolean fin = showing.isUpright(panels, surfaceWing);
         boolean[] shown = new boolean[panels.size()];
         int from = Integer.MAX_VALUE, to = Integer.MIN_VALUE; // its rows
@@ -447,7 +451,7 @@ public final class WingAssembly {
             strips.addAll(Strips.cut(number, patches));
             if (strips.size() > STRIP_LIMIT) {
                 return new Geometry(Status.TOO_LARGE, wake, wing, broadside, -1, strips.size(), null, null, null,
-                        Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, shown, fin, null);
+                        Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, shown, fin, null, hinges);
             }
         }
 
@@ -462,11 +466,13 @@ public final class WingAssembly {
         }
         if (reference < 0 || referenceArea <= 1e-9) {
             return new Geometry(Status.NO_WING, wake, wing, broadside, -1, strips.size(), null, null, null,
-                    Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, shown, fin, null);
+                    Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, shown, fin, null, hinges);
         }
 
         LiftingSystem system = LiftingSystem.of(strips, w);
-        WingFigures figures = new WingFigures(system, UP, reference);
+        LiftingSystem standing = WingHinges.turned(system, hinges.stream().filter(k -> k.fault() == null
+                && (snapshot.craft() == null || snapshot.out().contains(k.first()))).toList(), WingHinges.Hinge::neutral);
+        WingFigures figures = new WingFigures(standing, UP, reference);
         Vector3D centre = Vector3D.ZERO;
         double weight = 0;
         for (Strip s : strips) {
@@ -490,10 +496,10 @@ public final class WingAssembly {
             }
         }
         WingFigures surfaceFigures = surfaceWing == reference ? figures : surfaceWing < 0 ? null
-                : new WingFigures(system, fin ? vector(right(wake)) : UP, s -> s.wing() == surfaceWing
+                : new WingFigures(standing, fin ? vector(right(wake)) : UP, s -> s.wing() == surfaceWing
                         && (!fin || s.quarterChord().getY() >= ends[0] && s.quarterChord().getY() <= ends[1]), true);
         return new Geometry(Status.OK, wake, wing, broadside, reference, strips.size(), system, figures, polar,
-                lo, hi, cleanBest, centre, List.copyOf(bridges), surfaceWing, shown, fin, surfaceFigures);
+                lo, hi, cleanBest, centre, List.copyOf(bridges), surfaceWing, shown, fin, surfaceFigures, hinges);
     }
 
     /**
@@ -531,6 +537,42 @@ public final class WingAssembly {
             lift = g.polar() != null ? g.polar().at(alpha)[0] : f.runtimeCoefficients(alpha)[0];
         }
         return new Flight(damped, clean, handsOff, alpha, lift, stability, roll, yaw);
+    }
+
+    /** How fast a craft is taken to fly where its glide isn't known, m/s. */
+    private static final double USUAL_SPEED = 20;
+
+    /**
+     * What a degree more of a flap does, down (a fin's: to the left), of a wing's two halves both down for the nose, the {@code flap} down and
+     * its {@code mirrored} one up for the rest.
+     *
+     * @param nose  how many degrees the nose settles further up; infinite: past the stall; NaN: it doesn't settle, or
+     *              the centre of mass isn't known
+     * @param roll  degrees a second at {@code speed}, right wing down
+     * @param slip  degrees the nose settles to the left of the way
+     * @param speed of the glide the craft settles into, or a usual one, m/s
+     */
+    public record Effect(double nose, double roll, double slip, double speed) {}
+
+    /** Null where the craft's figures have no angle to fly at. */
+    public static @Nullable Effect effect(Geometry g, Flight f, @Nullable Vector3D centreOfMass, WingHinges.Hinge flap, WingHinges.@Nullable Hinge mirrored) {
+        double alpha = f.handsOff() != null ? f.handsOff().alpha() : f.stabilityAlpha(), speed = f.handsOff() != null ? f.handsOff().speed() : USUAL_SPEED;
+        if (!g.ok() || !Double.isFinite(alpha) || flap.fault() != null) {
+            return null;
+        }
+        Vector3D centre = centreOfMass != null ? centreOfMass : g.referenceCentre();
+        double degree = Math.toRadians(1);
+        List<WingHinges.Hinge> sound = g.hinges().stream().filter(k -> k.fault() == null).toList();
+        LiftingSystem still = turned(g, sound, k -> 0);
+        java.util.function.IntFunction<WingFigures.Response> response = other -> g.figures()
+                .response(still, turned(g, sound, k -> k.equals(flap) ? degree : k.equals(mirrored) ? other * degree : 0), centre, alpha);
+        WingFigures.Response same = response.apply(1), opposed = mirrored == null ? same : response.apply(-1);
+        double nose = centreOfMass == null ? Double.NaN : same.nose() > g.alphaHigh() - alpha ? Double.POSITIVE_INFINITY : same.nose();
+        return new Effect(Math.toDegrees(nose), opposed.roll() * speed / degree, opposed.slip() / degree, speed);
+    }
+
+    private static LiftingSystem turned(Geometry g, List<WingHinges.Hinge> sound, java.util.function.ToDoubleFunction<WingHinges.Hinge> further) {
+        return WingHinges.turned(g.system(), sound, k -> k.neutral() + further.applyAsDouble(k));
     }
 
     // ---- bridges and post-stall --------------------------------------------------------------------------------

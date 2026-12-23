@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,7 +47,11 @@ public final class AeroPanelHistory {
     private final Deque<Step> undo = new ArrayDeque<>();
     private final Deque<Step> redo = new ArrayDeque<>();
 
-    private record Entry(BlockState state, AeroPanelData before, AeroPanelData[] after) {}
+    private record Entry(BlockState state, AeroPanelData before, AeroPanelData[] after) {
+        AeroPanelData at(boolean end) {
+            return end ? after[0] : before;
+        }
+    }
 
     private record Step(ResourceKey<Level> dimension, int stroke, Map<BlockPos, Entry> panels) {}
 
@@ -175,16 +180,28 @@ public final class AeroPanelHistory {
         int restored = 0;
         int skipped = 0;
         Set<BlockPos> put = new HashSet<>();
+        boolean hinges = true; // all of them or none, or part of a flap would be left
+        for (Map.Entry<BlockPos, Entry> e : step.panels().entrySet()) {
+            AeroPanelHinge expected = e.getValue().at(!forward).hinge(), target = e.getValue().at(forward).hinge();
+            if (!Objects.equals(expected, target)) {
+                hinges &= level != null && level.isLoaded(e.getKey()) && (level.getBlockEntity(e.getKey()) instanceof AeroPanelBlockEntity panel
+                        ? sameFrame(panel.getBlockState(), e.getValue().state()) && !panel.hasKeptData() && Objects.equals(panel.getData().hinge(), expected) && allowed.test(e.getKey())
+                        : target == null); // a panel that is gone has no hinge to lose
+            }
+        }
         for (Map.Entry<BlockPos, Entry> e : step.panels().entrySet()) {
             BlockPos pos = e.getKey();
             Entry entry = e.getValue();
-            AeroPanelData expected = forward ? entry.before() : entry.after()[0];
-            AeroPanelData target = forward ? entry.after()[0] : entry.before();
+            AeroPanelData expected = entry.at(!forward), target = entry.at(forward);
+            boolean shaped = !expected.isShapedAs(target), hinged = !Objects.equals(expected.hinge(), target.hinge());
+            // a step of the one kind can be undone whatever has become of the other
             if (level != null && level.isLoaded(pos) && sameFrame(level.getBlockState(pos), entry.state())
-                    && level.getBlockEntity(pos) instanceof AeroPanelBlockEntity panel
-                    && !panel.hasKeptData() && panel.getData().equals(expected) && allowed.test(pos)) {
-                panel.setData(target);
-                put.add(pos);
+                    && level.getBlockEntity(pos) instanceof AeroPanelBlockEntity panel && !panel.hasKeptData()
+                    && (!shaped || panel.getData().isShapedAs(expected)) && (!hinged || hinges) && allowed.test(pos)) {
+                panel.setData((shaped ? target : panel.getData()).withHinge(hinged ? target.hinge() : panel.getData().hinge()));
+                if (shaped) {
+                    put.add(pos);
+                }
                 restored++;
             } else {
                 skipped++;

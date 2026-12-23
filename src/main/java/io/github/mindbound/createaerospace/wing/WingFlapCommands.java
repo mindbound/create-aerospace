@@ -1,6 +1,5 @@
 package io.github.mindbound.createaerospace.wing;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -21,13 +20,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Dev tools for flaps (operators only), until hinges are set in the wing design diagram and wires turn them. Each works on the
+ * Dev tools for flaps (operators only), until wires turn them: which redstone turns one that was set in the wing design diagram. Each works on the
  * block looked at, or on a position (a craft's blocks have theirs far out, in its plot):
  * <ul>
- *   <li>{@code /aerospace flap pick}: a corner of the flap to be, or a flap that is out;</li>
- *   <li>{@code /aerospace flap out <degrees>}: the panels from there to this one become a flap that turns so far each way;</li>
- *   <li>{@code /aerospace flap down} and {@code up}: the redstone signal here turns the picked flap;</li>
- *   <li>{@code /aerospace flap in}: the picked flap becomes part of the wing again.</li>
+ *   <li>{@code /aerospace flap pick}: a flap, by any of its panels;</li>
+ *   <li>{@code /aerospace flap down} and {@code up}: the redstone signal here turns the picked flap.</li>
  * </ul>
  */
 public final class WingFlapCommands {
@@ -44,16 +41,8 @@ public final class WingFlapCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> flap() {
         return Commands.literal("flap")
                 .then(at(Commands.literal("pick"), "Picked", (c, picked, at) -> null))
-                .then(Commands.literal("out").then(at(Commands.argument("degrees", IntegerArgumentType.integer(1, 45)), "The flap is out",
-                        (c, picked, at) -> picked == null ? "Pick its first corner before" : WingFlaps.putOut(c.getSource().getLevel(), picked, at,
-                                IntegerArgumentType.getInteger(c, "degrees")))))
                 .then(at(Commands.literal("down"), "A signal here turns the flap down", (c, picked, at) -> wire(c, picked, at, true)))
-                .then(at(Commands.literal("up"), "A signal here turns the flap up", (c, picked, at) -> wire(c, picked, at, false)))
-                .then(Commands.literal("in").executes(c -> {
-                    BlockPos picked = PICKED.get(owner(c));
-                    boolean in = picked != null && WingFlaps.bringIn(c.getSource().getLevel(), picked);
-                    return tell(c, in ? null : "Pick the flap before", "The flap is in");
-                }));
+                .then(at(Commands.literal("up"), "A signal here turns the flap up", (c, picked, at) -> wire(c, picked, at, false)));
     }
 
     private static @Nullable String wire(CommandContext<CommandSourceStack> c, @Nullable BlockPos picked, BlockPos at, boolean down) {

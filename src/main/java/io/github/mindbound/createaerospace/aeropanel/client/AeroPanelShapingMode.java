@@ -122,7 +122,7 @@ public final class AeroPanelShapingMode {
     private static Marker hovered;
     @Nullable
     private static Drag drag;
-    private static int nextStroke = 1;
+    private static int nextStroke = 1; // one count for all that is undone, or a stroke of one kind could go on with another's
     private static int ticks;
     /** Panels showing a prediction, and the tick their prediction is dropped at the latest. */
     private static final Map<BlockPos, Integer> settling = new HashMap<>();
@@ -348,13 +348,18 @@ public final class AeroPanelShapingMode {
             return;
         }
         if (wrench && hit != null && !player.isShiftKeyDown() && AeroPanelBlock.master(level, hit.getBlockPos()) != null) {
-            player.displayClientMessage(Component.literal("Bring the flap in to shape it"), true);
+            player.displayClientMessage(Component.literal("Take the craft apart to shape this flap"), true);
         }
         if (wrench && onPanel && !player.isShiftKeyDown()) {
             event.setCanceled(true); // the shaping mode takes the click; Copycats+ would take the material back
             event.setSwingHand(false);
             enter(level, hit.getBlockPos());
         }
+    }
+
+    /** A number for the next change that is undone as one. */
+    public static int nextStroke() {
+        return nextStroke++;
     }
 
     // ---- dragging --------------------------------------------------------------------------------------------
@@ -371,7 +376,7 @@ public final class AeroPanelShapingMode {
         Vec3 origin = position(level, marker, upper);
         boolean inPlane = (marker.edgeU() || marker.edgeV()) && (AeroPanelKeys.IN_PLANE.isDown() || AeroPanelKeys.held(AeroPanelKeys.IN_PLANE));
         int i = marker.i(), j = marker.j();
-        int stroke = nextStroke++;
+        int stroke = nextStroke();
         if (inPlane) {
             // a corner moves along the axis more across the view, for a steadier drag
             boolean alongU = marker.edgeU() && (!marker.edgeV() || Math.abs(dir(axes.u()).dot(ray[1])) <= Math.abs(dir(axes.v()).dot(ray[1])));

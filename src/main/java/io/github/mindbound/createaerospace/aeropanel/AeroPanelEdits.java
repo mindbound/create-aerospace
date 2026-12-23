@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,7 +38,7 @@ public final class AeroPanelEdits {
     public enum EdgeAxis { U, V }
 
     /** One edit. Positions are in the level's coordinates (a Sable craft's plot for panels on a craft). */
-    public sealed interface Op permits SetHeight, SetEdge, ClearPanel, ClearGroup, SetDesign, SetDesigns, ClearHeights {
+    public sealed interface Op permits SetHeight, SetEdge, ClearPanel, ClearGroup, SetDesign, SetDesigns, ClearHeights, SetHinges {
         BlockPos pos();
     }
 
@@ -81,6 +82,9 @@ public final class AeroPanelEdits {
      * diagram's; {@code pos} is the diagram's): refused if a panel left out holds one of their points the same now.
      */
     public record ClearHeights(BlockPos pos, List<BlockPos> panels) implements Op {}
+
+    /** Sets what many panels are of a flap, or with null that they are part of none (the wing diagram's; {@code pos} is the diagram's). */
+    public record SetHinges(BlockPos pos, Map<BlockPos, @Nullable AeroPanelHinge> hinges) implements Op {}
 
     /** What happened to one panel: its block state and its data before and after the batch. */
     public record Change(BlockPos pos, BlockState state, AeroPanelData before, AeroPanelData after) {}
@@ -208,6 +212,7 @@ public final class AeroPanelEdits {
                 case SetDesign d -> setDesign(d);
                 case SetDesigns d -> setDesigns(d);
                 case ClearHeights c -> clearHeights(c);
+                case SetHinges h -> setHinges(h);
             };
         }
 
@@ -538,8 +543,7 @@ public final class AeroPanelEdits {
         }
 
         String setDesign(SetDesign op) {
-            data(op.pos());
-            working.put(op.pos().immutable(), new AeroPanelData(op.design(), AeroPanelLayer.ZERO));
+            working.put(op.pos().immutable(), data(op.pos()).withLayers(op.design(), AeroPanelLayer.ZERO));
             spreadEdges(op.pos().immutable());
             return null;
         }
@@ -614,6 +618,11 @@ public final class AeroPanelEdits {
                     }
                 }
             }
+            return null;
+        }
+
+        String setHinges(SetHinges op) {
+            op.hinges().forEach((pos, hinge) -> working.put(pos.immutable(), data(pos).withHinge(hinge)));
             return null;
         }
 

@@ -4,12 +4,15 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-23 (07:11): the first control surface, flaps as sub-levels (Arets, 2026-12-22: "I propose we build a sub-level
+Last updated: 2026-12-23 (12:15): hinges in the wing design diagram (Arets, 2026-12-23: "Yes, that sounds good to me", with "a visible seam or
+hinge on the actual wing surface"): a Flaps tab, hinges kept on the panels, flaps that come out by themselves on a craft, a metal bar drawn along
+the hinge ("The hinge looks very good!"); built in `claude-tmp\claude\aerospace-build-10`, a plan critique (32 of 34 points real) and two
+reviews, 208 game tests (with and without Atmospherics), 120 unit tests, 147 mutation checks of its own; copied into this clone uncommitted on top of 8f8424e;
+commit draft `claude-tmp\claude\aerospace-hinges\COMMIT_MSG.txt`. Next: strip panels or the wires (see Decisions). Before that, 07:11: the first control surface, flaps as sub-levels (Arets, 2026-12-22: "I propose we build a sub-level
 version first and have our ad-hoc implementation as a fallback"): panels at a wing's trailing edge, or a whole tail or fin, put out by
 a command and turned by redstone; built in `claude-tmp\claude\aerospace-build-9`, a plan critique (18 real problems) and two reviews
 (13 and 16 findings, all fixed), 198 game tests (with and without Atmospherics), 117 unit tests, 90 mutation checks of its own, flown in the dev client with levers, with
-Sodium, Atmospherics and packfixes too; copied into this clone uncommitted on top of dbfadac; commit draft
-`claude-tmp\claude\aerospace-flap\COMMIT_MSG.txt`. Next: Arets's look at it, then strip panels or hinge lines in the diagram (see Decisions). Before
+Sodium, Atmospherics and packfixes too; committed and pushed by Arets as 8f8424e, confirmed working. Before
 that, 04:20: wind on the wings (Arets: "I agree! We should try to follow the world's physics instead of
 trying to dodge out of it."): wings read the air from Sable's shared wind hook and an adapter puts Create: Atmospherics' wind there;
 built in `claude-tmp\claude\aerospace-build-8`, reviewed three times, 175 game tests (with and without Atmospherics), 106 unit tests,
@@ -118,7 +121,9 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   collider are the fallback, if flaps come loose, visibly lag or clash with a mod. Then strip panels (Arets's idea: a panel a
   quarter block deep that grows by quarters along the chord, so a 1-block fin can carry a flap), not top priority. Then wires:
   control wires that carry an angle first, wires that carry SU later; servos and spools work weakly on plain redstone; our own
-  wire items (Claude's recommendation, not objected to). The rest of the design: the design doc, "Control surfaces and wires".
+  wire items (Claude's recommendation, not objected to). Hinges in the diagram come before strip panels and wires (Arets, 2026-12-23). The rest of the design: the design doc, "Control surfaces and wires".
+- The hinge is a design element of the wing, not an editing aid, in a colour of its own whatever the wing is made of (Arets, 2026-12-23).
+  Styles for it, or for wings and their parts: not now; Arets may bring ideas later.
 
 ## Build and test
 
@@ -206,7 +211,12 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
-- Flaps, in the scratch copy `claude-tmp\claude\aerospace-build-9` (the newest; `-opt` is its twin with Atmospherics), in `aerospace-flap\`:
+- Hinges in the diagram, in the scratch copy `claude-tmp\claude\aerospace-build-10` (the newest; `-opt` is its twin with Atmospherics), in
+  `aerospace-hinges\`: `PLAN.md` (section 9 wins), `DRAWING.md` (the bar), `critique.md`, `review\result.md`, `one.sh` (the game tests once, 40 s), `gt.sh`
+  (without and with Atmospherics side by side), `client.sh <tag>` (`ph...` the Flaps tab, `pi...` a fin's, a glass and a bent hinge, `kf...` a flight with
+  levers), `pack_flight.sh <tag>` (that flight with Sodium, Atmospherics and packfixes), `sheet.py` (a contact sheet of a run's screenshots), `copy_hinges.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate10.py`
+  run by `mutate_par10.py` (H* and R* are the hinges').
+- Flaps, in the scratch copy `claude-tmp\claude\aerospace-build-9` (`-opt` is its twin with Atmospherics), in `aerospace-flap\`:
   `PLAN.md` (section 4 wins), `critique.md`, `review\result.md` and `review2\result.md`, `one.sh [regex]` (the game tests once, 45 s), `gt.sh`
   (without and with Atmospherics side by side), `client.sh <tag>` (`kf...` a flight with levers, `kp...` a parked craft and the command;
   `ScratchFlap.java`), `pack_flight.sh <tag>` (the flight with Sodium, Atmospherics with the pack's settings and packfixes), `copy_flap.py <target>`,
@@ -251,9 +261,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
 - `src/main/java/.../aeropanel/`: the aero panel (wings steps 1 and 3). `AeroPanelBlock` (extends Copycats+'s
   `CCWaterloggedCopycatBlock`; placement and adoption; the wrench), `AeroPanelBlockEntity` (extends
   `CCCopycatBlockEntity`; the data, and on the client the shaping prediction), `AeroPanelLayer` (one layer: heights
-  and edge offsets), `AeroPanelData` (design + offsets), `AeroPanelShape` (the resolved shape: limits, Coons
+  and edge offsets), `AeroPanelData` (design + offsets + hinge), `AeroPanelHinge` (what a panel knows of
+  its flap: where the first panel is, which side faces the flow, whether it draws the bar; the first one also the flap's size and angles),
+  `AeroPanelHingeBar` (the bar's shape, plain Java), `AeroPanelShape` (the resolved shape: limits, Coons
   places, fold and extent checks), `AeroPanelFrame` (the one table of grid axes for FACING, roll and mirror, the
-  model's assembly transform, the block state's transform), `AeroPanelShapeNbt` (saved form, v2, reads v1),
+  model's assembly transform, the block state's transform), `AeroPanelShapeNbt` (saved form, v2, v3 with a hinge, reads v1),
   `AeroPanelSharing` (shared points, groups, the invariant check, placement adoption), `AeroPanelEdits` (the edit
   service, server and client prediction), `AeroPanelHistory` (undo and redo), `AeroPanelNetwork` (payloads, checks,
   rate limit), `AeroPanelGizmo` (ray-to-axis, picking, snapping), `AeroPanelTestShapes`, `AeroPanelCommands`
@@ -286,7 +298,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingForces` (step 5: the listener on Sable's
   physics step; per craft its panels, flight direction, wing and impulse, and the arrows for Simulated's diagram; `wind`: how the
   air moves at a place), `WingFlaps` (a craft's flaps: put out, wired, turned, brought in; their bodies and joints; `turned`: the wing with
-  its flaps as they are; `whole`: mass, centre and inertia of craft and flaps) and `WingFlapCommands` (`/aerospace flap pick|out|down|up|in`), `WingDesign` (part 2: stations y,
+  its flaps as they are; `whole`: mass, centre and inertia of craft and flaps) and `WingFlapCommands` (`/aerospace flap pick|down|up`: levers only), `WingHinges` (the flaps
+  set on a craft's panels: `find` with why one can't turn, `plan` for a frame drawn on the sheet, `set`; `Box`, `Angles`), `WingDesign` (part 2: stations y,
   LE, TE; presets, split, merge; NBT; part 3: a section and incidence, `meanChord`; part 4: a station's dihedral,
   twist and own section, `smooth`, `rise`, `angleAt`, `sectionAt`, the edits that keep them),
   `WingDesignSampler` (part 2: a design laid onto the main wing's panels: new design layers, marks, the anchor, the
@@ -305,7 +318,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `WingDiagramNetwork` (version 5: craft mass and centre-of-mass request and reply, flight settings, the design
   (save or Apply, for the surface it was made for; an empty save leaves none), the surface, undo and redo, Clear
   heights, the outcome reply; `mayChange` the shared checks). `client/`: `WingDiagramScreen`
-  (tabs Wing, Planform, Span, Chord and NACA: top view, the wing from behind, figures, the design's outline and handles, presets, segments, the
+  (tabs Wing, Planform, Span, Chord, NACA and Flaps: top view, the wing from behind, figures, the design's outline and handles, presets, segments, the
   section's outline and handles, nose and incidence buttons, the library, Apply, Undo, Clear heights, the
   preview on a second solver slot), `WingDiagramRenderer` (the sheet), `WingDiagramClient` (renderer, opening,
   replies). `aeropanel/AeroPanelEdits.SetDesigns`: many panels' design layers at once, checked (edges and heights),
@@ -325,10 +338,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   checks, Apply, Clear heights; `WingSpanGameTests`: the span's data and edits, laying it, steps, flaps, limits,
   refusals, figures, Apply; `WingForcesGameTests`: crafts flown in Sable's physics;
   `WingFlapGameTests`: flaps out, turned, flown, broken, saved and taken apart;
+  `WingHingeGameTests`: hinges found, set, saved, undone, through the payloads, their figures and levers;
   `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
   through Create's print and schematicannon; `WingDiagramDropGameTests`: a bearing, the dropped item, a sheet moved along its
   craft). Tests that gather from the level use their own structure's panels (`gatherHere`) or
-  build their wing high above the field (y 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 250, 270, 290, 320, 350, 370: apart from each other's
+  build their wing high above the field (y 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 250, 270, 290, 305, 320, 335, 350, 370, and 18: apart from each other's
   reach).
 
 ## Status
@@ -450,11 +464,17 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   the pack's Atmospherics settings and packfixes 1.47.0 the 40 kpg glider flew 15.4 to 16.2 m/s through the air sinking 2.8 to 3.1, with
   and without Sodium, where its sheet says 15.7 and 3.0; higher up, in 6.6 m/s of wind that grew weaker below it, it took some 40 s to settle.
   Not checked: the whole pack, two players on a server. Next: a flap as a sub-level.
-- 2026-12-23, flaps as sub-levels, built in `aerospace-build-9` and copied into this clone uncommitted on top of dbfadac: 198 game tests
+- 2026-12-23, flaps as sub-levels, built in `aerospace-build-9`, committed and pushed by Arets as 8f8424e and confirmed working: 198 game tests
   (without and with Create: Atmospherics) and 117 unit tests pass; each of the flap's 90 deliberate breaks fails a test, and all 118 of the hookup's and wind's (W*, U*, N*) and the 85 older ones in the files it changed too. In the dev client a 40 kpg glider (13 x 2, ailerons of 3 panels, a tail of two
   elevators, a rudder) flown with levers: half a second of 15 degree ailerons banks it 12 degrees, a second of 8 degree elevators lifts its nose by 11,
   a second and a half of rudder turns it by 13, all three together bank it 36 and turn it; flaps drawn within 0.7 mm of their hinges, with and without
   Sodium. Not checked: the whole pack, two players on a server, the shaping mode's markers on a flap that is out (client only, no test).
+- 2026-12-23, hinges in the wing design diagram, built in `aerospace-build-10` and copied into this clone uncommitted on top of 8f8424e: 208 game
+  tests (without and with Create: Atmospherics) and 120 unit tests pass; 147 deliberate breaks of the
+  hinges' and the flaps' rules each fail a test. In the dev client the lever glider of
+  the flaps' flight flies as it did, its flaps coming out by themselves, drawn within 1 mm of their hinges, also with Sodium, Atmospherics with the pack's
+  settings and packfixes; the bar seen on a shaped, a glass and a bent hinge edge, on a fin, at rest and turned. Two reviews: 14 and 4 real problems,
+  15 fixed, three listed below. Not checked: the whole pack, two players on a server.
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -537,6 +557,37 @@ Known limits:
 - Every two flaps of a craft get their joint, near each other or not (`shortcut:` in `keepApart`).
 - A player who quit standing on a flap whose craft loads a tick later than the flap's body still waits the 8 seconds.
 - A craft roped or docked to another in a way Sable counts as joined lets the other's flaps pass through it.
+
+## Hinges in the diagram: what was learned (2026-12-23)
+
+- A hinge is kept on the flap's panels (the sheet holds nothing of it), so turning, mirroring, schematics, contraptions and crafts carry it as they
+  carry the shape. Each panel points to the flap's first one; a panel counts only if it lies in the first one's box and points back. A flap with
+  one missing is unsound: it stays home, says so and can still be picked and removed.
+- Which side of a panel faces the flow (`front`) is fixed when the hinge is made, so nothing built later moves the hinge line. A mirrored fin's
+  left and right angles swap, a wing's up and down don't.
+- A flap goes out by itself on any craft that has a wing and a flight direction; `WingForces` says when to look, the keeper looks in the next `Pre`
+  tick. A payload's hinge is therefore out a tick later than a test expects.
+- The neutral angle is in the sheet's figures on the ground for every sound flap, on a craft for those that are out.
+- Undo: a hinge step goes back whole or not at all (a panel gone, unloaded or changed since), or part of a flap would come back. Levers aren't in it.
+- What a degree does: pitch at the hands-off speed from the balance's slope; roll and yaw solved together about the centre of mass, dashes where
+  the craft isn't stable. The slopes come from the system with the flaps at rest, the push from the one with the flap turned.
+- A 17th flap must be refused by what was sound before: flaps are counted by place, so a new one in front could push out an old one.
+- The bar: every face must run counterclockwise seen from outside whatever side of the panel is in front and however the frame is mirrored; read off
+  the drawn quads one by one it went wrong on bent edges (faces missing). `AeroPanelHingeBarTest` checks it closed and its volume positive.
+- The bar's ends stand 1/256 block out of the panel's sides: level with a wing tip they flickered against it (seen in flight only).
+- Marks can outlive their flap (its first panel replaced, a schematic printed over it): only a mark inside its flap's own box counts, and a new
+  flap clears the marks that point to its first panel.
+- With a raised flap and the camera low behind it the bar's top is hidden by the flap: looks like a missing hinge and isn't.
+- `neutral >= -stop`, never `-neutral <= stop`: negating Integer.MIN_VALUE overflows, and saved data can hold it.
+
+Known limits:
+
+- A panel wholly under another can't be started on in the top view. A tail or fin that turns as a whole has no bar.
+- On a hinge edge bent by hand the bar's middle can stand out of the wing.
+- A flap's levers are lost when another flap is drawn from the same first panel between its removal and the undo (`shortcut:` in `AeroPanelBlockEntity`).
+- Only drawing on the sheet is refused over 16 flaps; an undo, a schematic or a joined craft can go over, and the last ones in place stay home.
+- A flap that is out can't be shaped by hand: take the craft apart. A craft of 8f8424e loads with its flaps home and unset.
+- Changing a stop works the sheet's figures out anew, though it changes none.
 
 ## The Sable hookup (step 5): what was learned (2026-12-23)
 

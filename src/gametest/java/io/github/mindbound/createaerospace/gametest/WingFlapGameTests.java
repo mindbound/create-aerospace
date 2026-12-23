@@ -30,6 +30,9 @@ import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.gametest.WingForcesGameTests.Sky;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
 import io.github.mindbound.createaerospace.wing.WingForces;
+import io.github.mindbound.createaerospace.wing.WingHinges;
+import io.github.mindbound.createaerospace.wing.WingHinges.Angles;
+import io.github.mindbound.createaerospace.wing.WingHinges.Hinge;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -117,11 +120,25 @@ public final class WingFlapGameTests {
 
         /** These panels made a flap, its body there. */
         Rig out(BlockPos a, BlockPos b, int degrees) {
-            String refused = WingFlaps.putOut(sky.level, at(a), at(b), degrees);
+            return out(a, b, new Angles(0, 10 * degrees, 10 * degrees));
+        }
+
+        Rig out(BlockPos a, BlockPos b, Angles angles) {
+            String refused = hinge(a, b, angles);
             sky.check(refused == null, "refused: %s", refused);
+            sky.run(); // the physics step sees the hinge, the next tick puts it out
             sky.run();
             sky.check(body(a) != null, "no body for the flap at %s", a);
             return this;
+        }
+
+        /** As the wing design diagram sets it; no angles: none. Why not, or null. */
+        @Nullable String hinge(BlockPos a, BlockPos b, @Nullable Angles angles) {
+            return WingFlapGameTests.hinge(sky, c, a, b, angles);
+        }
+
+        List<Hinge> hinges() {
+            return WingHinges.find(sky.snapshot(c).panels(), sky.wake(c));
         }
 
         /** A block of redstone at one place, wire along the boom from there, so that each block on is one weaker. */
@@ -207,6 +224,16 @@ public final class WingFlapGameTests {
         }
     }
 
+    static @Nullable String hinge(Sky sky, ServerSubLevel c, BlockPos a, BlockPos b, @Nullable Angles angles) {
+        WingPanels.Snapshot s = sky.snapshot(c);
+        WingHinges.Plan plan = WingHinges.plan(s.panels(), WingForces.wakeOf(c), List.of(WingHinges.Box.of(a, b)), angles);
+        if (plan.refusal() != null) {
+            return plan.refusal();
+        }
+        List<String> refused = WingHinges.set(sky.level, s, sky.origin(c), plan, p -> true).refused();
+        return refused.isEmpty() ? null : refused.getFirst();
+    }
+
     private static @Nullable Part partAt(Sky sky, BlockPos pos) {
         BlockState state = sky.level.getBlockState(pos);
         return state.is(AerospaceRegistry.AERO_PANEL) ? state.getValue(AeroPanelBlock.PART) : null;
@@ -228,7 +255,8 @@ public final class WingFlapGameTests {
             Rig r = new Rig(sky, sky.glider());
             WingFlaps.Whole before = WingFlaps.whole(r.c);
             LiftingSystem wing = WingForces.wingOf(r.c);
-            sky.check(WingFlaps.putOut(sky.level, r.at(1, 0, 10), r.at(1, 0, 12), 20) == null, "refused");
+            sky.check(r.hinge(p(1, 0, 10), p(1, 0, 12), new Angles(0, 200, 200)) == null, "refused");
+            sky.run();
             NeoForge.EVENT_BUS.post(new LevelTickEvent.Pre(() -> true, sky.level)); // as the server does before Sable's tick
             sky.check(r.bodies().size() == 1, "the server's tick makes no body");
             Pose3d split = r.body(p(1, 0, 10)).getSplitFromPose(); // the clients draw it from here for a moment: about the point it turns round
@@ -259,14 +287,88 @@ public final class WingFlapGameTests {
                 sky.check(new Matrix3d(before.inertia()).equals(now.inertia(), 1e-3), "its inertia: %s, not %s", now.inertia(), before.inertia());
                 sky.ready(r.c);
                 sky.check(WingForces.wingOf(r.c) == wing, "it flies on another wing");
-                sky.check(r.c.getUserDataTag().contains("create_aerospace:flaps") == (out == 1), "its saved flaps: %s", r.c.getUserDataTag());
+                sky.check(r.hinges().size() == 2 * out, "%d hinges", r.hinges().size());
                 if (out == 1) {
-                    sky.check(WingFlaps.bringIn(sky.level, r.at(1, 0, 11)) && WingFlaps.bringIn(sky.level, r.skin(p(9, 0, 5)).getBlockPos()), "nothing to bring in");
+                    sky.check(r.hinge(p(1, 0, 11), p(1, 0, 11), null) == null && r.hinge(p(9, 0, 5), p(9, 0, 5), null) == null, "not taken away");
+                    sky.run();
                     sky.run();
                     r.home("brought in", p(1, 0, 10), p(1, 0, 11), p(1, 0, 12), p(9, 0, 4), p(9, 0, 8));
                 }
             }
-            sky.check(!WingFlaps.bringIn(sky.level, r.at(1, 0, 11)), "brought in twice");
+        });
+    }
+
+    /** Set on the ground, wired there too: out by itself once it is a craft, home again on the ground, and out again when that is made one anew. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void flapsComeOutWhenAssembled(GameTestHelper helper) {
+        fly(helper, sky -> {
+            List<BlockPos> flat = box(0, 1, 0, 0, 0, 12), all = new ArrayList<>(flat);
+            all.addAll(box(-8, 9, -1, -1, 6, 6));
+            flat.addAll(box(9, 9, 0, 0, 4, 8));
+            all.addAll(box(9, 9, 0, 0, 4, 8));
+            all.forEach(p -> sky.level.setBlock(p, flat.contains(p) ? WingForcesGameTests.panel(Direction.UP) : Blocks.STONE.defaultBlockState(), 2));
+            WingPanels.Snapshot s = WingPanels.gather(sky.level, HOME);
+            WingHinges.Plan plan = WingHinges.plan(s.panels(), Direction.EAST, List.of(new WingHinges.Box(p(1, 0, 10), p(1, 0, 12)), new WingHinges.Box(p(1, 0, 0), p(1, 0, 2))), new Angles(50, 300, 100));
+            sky.check(plan.refusal() == null && WingHinges.set(sky.level, s, HOME, plan, q -> true).refused().isEmpty(), "refused: %s", plan.refusal());
+            sky.check(WingFlaps.wire(sky.level, HOME.offset(1, 0, 11), HOME.offset(-8, 0, 6), true) == null
+                    && WingFlaps.wire(sky.level, HOME.offset(1, 0, 1), HOME.offset(-8, 0, 6), false) == null, "not wired on the ground");
+            sky.level.setBlock(HOME.offset(-8, 0, 6), Blocks.REDSTONE_BLOCK.defaultBlockState(), 2);
+            all.add(HOME.offset(-8, 0, 6));
+            sky.run();
+            sky.check(flat.stream().allMatch(q -> partAt(sky, q) == Part.HOME), "a flap goes out on the ground");
+            Rotation turn = Rotation.CLOCKWISE_90;
+            List<BlockPos> blocks = all;
+            for (int time = 0; time < 2; time++) {
+                Rig r = new Rig(sky, sky.ready(SubLevelAssemblyHelper.assembleBlocks(sky.level, blocks.getFirst(), blocks, BoundingBox3i.from(blocks))));
+                for (int i = 0; i < 25; i++) {
+                    r.tick();
+                }
+                List<Hinge> out = r.hinges();
+                sky.check(out.size() == 2 && r.bodies().size() == 2, "time %d: %d flaps, %d bodies", time, out.size(), r.bodies().size());
+                double[] turned = out.stream().mapToDouble(h -> r.turned(h.first())).sorted().toArray();
+                sky.check(Math.abs(turned[0] - 10) < 0.1 && Math.abs(turned[1] - 30) < 0.1, "time %d: turned %s", time, Arrays.toString(turned));
+                sky.check(sky.snapshot(r.c).out().equals(Set.copyOf(out.stream().flatMap(h -> h.box().cells().stream()).toList())), "time %d: said to be out: %s", time, sky.snapshot(r.c).out());
+                SimAssemblyHelper.disassembleSubLevel(sky.level, r.c, sky.origin(r.c), HOME, turn, false);
+                sky.run();
+                sky.run();
+                sky.check(r.bodies().isEmpty(), "time %d: %d bodies left on the ground", time, r.bodies().size());
+                blocks = BlockPos.betweenClosedStream(HOME.offset(-14, -2, -14), HOME.offset(14, 2, 14)).filter(q -> !sky.level.getBlockState(q).isAir()).map(BlockPos::immutable)
+                        .sorted(Comparator.comparing(q -> !q.equals(HOME))).toList(); // about the same block again
+                List<BlockPos> down = blocks;
+                sky.check(blocks.size() == all.size() && down.stream().allMatch(q -> partAt(sky, q) == null || partAt(sky, q) == Part.HOME), "time %d: %d blocks of %d", time, blocks.size(), all.size());
+            }
+            blocks.forEach(q -> sky.level.setBlock(q, Blocks.AIR.defaultBlockState(), 2));
+        });
+    }
+
+    /** It goes out turned as it rests, and goes out again when a panel was only set back as it was. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aFlapGoesOutAsItRests(GameTestHelper helper) {
+        fly(helper, sky -> {
+            BlockPos flap = p(1, 0, 11);
+            Rig r = new Rig(sky, sky.glider()).out(p(1, 0, 10), p(1, 0, 12), new Angles(200, 300, 100));
+            sky.near("as it goes out", 20, r.turned(flap), 0.5);
+            sky.level.setBlock(r.at(flap), sky.level.getBlockState(r.at(flap)).setValue(AeroPanelBlock.PART, Part.HOME), 2);
+            r.tick();
+            r.home("a panel set back", p(1, 0, 10), flap, p(1, 0, 12));
+            for (int i = 0; i < 25; i++) {
+                r.tick();
+            }
+            sky.check(r.part(flap) == Part.OUT && r.bodies().size() == 1, "it stays at home");
+            sky.near("out again", 20, r.turned(flap), 0.5);
+        });
+    }
+
+    /** An elevator that rests turned trims the craft: with no lever it flies the glide its sheet gives. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aTrimmedGliderFliesAsItsSheetSays(GameTestHelper helper) {
+        fly(helper, sky -> {
+            Rig r = new Rig(sky, sky.glider());
+            double plain = sky.handsOff(r.c).speed();
+            r.out(p(9, 0, 4), p(9, 0, 8), new Angles(-15, 200, 200));
+            sky.check(sky.handsOff(r.c).speed() < 0.95 * plain, "%.2f m/s, %.2f without", sky.handsOff(r.c).speed(), plain);
+            sky.glides(r.c);
+            sky.near("the elevator", 1.5, r.turned(p(9, 0, 6)), 0.05);
         });
     }
 
@@ -463,8 +565,9 @@ public final class WingFlapGameTests {
             r.out(wing.offset(1, 0, 5), wing.offset(1, 0, 8), 30);
             ServerSubLevel outer = sky.ready(WingForcesGameTests.out(sky, c));
             List<BlockPos> rows = sky.panels(outer).stream().map(q -> q.rel().offset(sky.origin(outer))).toList(); // from the nose back
-            String refused = WingFlaps.putOut(sky.level, rows.get(2), rows.get(3), 30);
+            String refused = hinge(sky, outer, rows.get(2).subtract(sky.origin(outer)), rows.get(3).subtract(sky.origin(outer)), new Angles(0, 300, 300));
             sky.check(refused == null, "refused: %s", refused);
+            sky.run();
             sky.run();
             for (String way : List.of("wing", "flap", "off")) { // which of the outer wing's rows comes down on the flap; off its bearing
                 if (way.equals("off")) {
@@ -798,12 +901,13 @@ public final class WingFlapGameTests {
                 Vector3d on = old.logicalPose().transformPosition(JOMLConversion.toJOML(old.getPlot().getCenterBlock().getCenter())), feet = back.c.logicalPose().transformPositionInverse(new Vector3d(on));
                 player.setPos(on.x, on.y, on.z);
                 if (lost) { // already let go by the server
-                    back.c.setUserDataTag(new CompoundTag());
+                    sky.panels(back.c).forEach(p -> sky.at(back.c, p.rel()).setData(p.data().withHinge(null)));
                     ((EntityMovementExtension) player).sable$setTrackingSubLevel(old);
                 } else {
                     ((PlayerFreezeExtension) player).sable$freezeTo(old.getUniqueId(), new Vector3d());
                 }
                 sky.level.players().add(player);
+                sky.run();
                 sky.run();
                 sky.level.players().remove(player);
                 sky.check(old.isRemoved(), "the body that was saved is still there");
@@ -820,7 +924,9 @@ public final class WingFlapGameTests {
                     sky.near("loaded, the tail turned", 30, back.turned(tail), 0.01);
                     near(sky, "the tail's quarter chord", new Vector3d(9.25, front, 6.5), back.drawn(tail, 0.25, front, 0.5), 0.01);
                     near(sky, "the tail's trailing edge", new Vector3d(9.25 + 0.75 * Math.cos(Math.toRadians(30)), front + 0.75 * 0.5, 6.5), back.drawn(tail, 1, front, 0.5), 0.01);
-                    WingFlaps.bringIn(sky.level, back.at(flap)); // the saved body comes later, its craft there but not its flap
+                    back.hinge(tail, tail, null); // whose body may have the plot the saved one is to go to
+                    back.hinge(flap, flap, null); // the saved body comes later, its craft there but not its flap
+                    sky.run();
                     sky.run();
                     old = SubLevelSerializer.fullyLoad(sky.level, SubLevelSerializer.fromData(body));
                     sky.run();
@@ -857,7 +963,7 @@ public final class WingFlapGameTests {
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
     public static void aFaultTakesTheFlapIn(GameTestHelper helper) {
         fly(helper, sky -> {
-            for (String broken : List.of("jointed", "from")) { // the first is asked for in every physics step, the second in every tick too
+            for (String broken : List.of("jointed", "cells")) { // the first is asked for in every physics step, the second in every tick too
                 Rig r = new Rig(sky, sky.glider()).out(p(1, 0, 10), p(1, 0, 12), 30);
                 Object k = WingForcesGameTests.field(WingFlaps.class, "CRAFTS", f -> ((Map<?, ?>) f.get(null)).get(r.c));
                 List<?> flaps = WingForcesGameTests.field(WingFlaps.class, "flaps", f -> (List<?>) f.get(k));
@@ -866,13 +972,18 @@ public final class WingFlapGameTests {
                     f.set(flap, null);
                     return null;
                 });
-                for (int i = 0; i < 3; i++) {
-                    sky.run();
+                for (int i = 0; i < 45; i++) { // nor is it tried again every second
+                    r.tick();
+                    sky.check(i < 3 || flaps.isEmpty() && r.bodies().isEmpty(), "without its %s the flap stays, tick %d", broken, i);
                 }
-                sky.check(flaps.isEmpty() && r.bodies().isEmpty(), "without its %s the flap stays", broken);
                 if (broken.equals("jointed")) {
                     r.home("after a fault", p(1, 0, 10), p(1, 0, 11), p(1, 0, 12));
                 }
+                sky.level.destroyBlock(r.at(1, 0, 0), false); // a panel elsewhere: it is looked at anew
+                for (int i = 0; i < 30; i++) {
+                    r.tick();
+                }
+                sky.check(r.body(p(1, 0, 11)) != null, "without its %s once, it never goes out again", broken);
                 sky.drop(r.c);
             }
         });
@@ -892,7 +1003,7 @@ public final class WingFlapGameTests {
             AeroPanelData first = sky.at(r.c, flap).getData();
             r.out(p(1, 0, 10), p(1, 0, 12), 30);
             ServerSubLevel body = r.body(flap);
-            sky.check(!first.equals(plain) && r.skin(flap).getData().equals(first), "the copy isn't shaped as its panel");
+            sky.check(!first.isShapedAs(plain) && r.skin(flap).getData().equals(sky.at(r.c, flap).getData()), "the copy isn't shaped as its panel");
             for (int j = 0; j <= 8; j += 8) {
                 AeroPanelEdits.apply(sky.level, List.of(new AeroPanelEdits.SetHeight(r.at(flap), 0, j, AeroPanelEdits.Surface.UPPER, true, 0.9)));
             }
@@ -902,8 +1013,8 @@ public final class WingFlapGameTests {
             sky.run();
             sky.check(r.skin(flap).getData().equals(sky.at(r.c, flap).getData()), "the edit taken back doesn't show on the flap");
             AeroPanelEdits.apply(sky.level, List.of(new AeroPanelEdits.SetHeight(r.at(flap), 4, 4, AeroPanelEdits.Surface.UPPER, false, 0.7)));
-            if (sky.at(r.c, flap).getData().equals(first)) {
-                sky.check(history.undo(sky.level.getServer()).restored() == 1 && sky.at(r.c, flap).getData().equals(plain), "a step from before it went out isn't undone");
+            if (sky.at(r.c, flap).getData().isShapedAs(first)) {
+                sky.check(history.undo(sky.level.getServer()).restored() == 1 && sky.at(r.c, flap).getData().isShapedAs(plain), "a step from before it went out isn't undone");
             } else {
                 sky.check(false, "the test's edits don't lead back: %s", sky.at(r.c, flap).getData());
             }
@@ -968,15 +1079,39 @@ public final class WingFlapGameTests {
     public static void whatCantBeAFlap(GameTestHelper helper) {
         fly(helper, sky -> {
             Rig r = new Rig(sky, sky.glider());
-            WingDiagramEntity sheet = sky.hang(r.at(1, 0, 3), 0, UUID.randomUUID());
+            Angles far = new Angles(0, 200, 200);
             record Case(String why, BlockPos a, BlockPos b) {}
-            for (Case k : List.of(new Case("one assembled craft", r.at(1, 0, 0), HOME), new Case("trailing edge", r.at(0, 0, 0), r.at(0, 0, 2)),
-                    new Case("in one plane", r.at(1, 0, 11), r.at(1, 0, 13)), new Case("in one plane", r.at(9, 0, 6), r.at(9, 2, 6)),
-                    new Case("must be panels", r.at(0, -1, 6), r.at(1, 0, 6)), new Case("hangs", r.at(1, 0, 2), r.at(1, 0, 4)),
-                    new Case("in one plane", r.at(1, 0, 6), r.at(0, -1, 6)), new Case("at most", r.at(1, 0, 0), r.at(9, 2, 8)))) {
-                String refused = WingFlaps.putOut(sky.level, k.a, k.b, 20);
+            for (Case k : List.of(new Case("in one plane", p(1, 0, 0), p(1, 0, 40)), new Case("goes on behind", p(0, 0, 0), p(0, 0, 2)),
+                    new Case("in one plane", p(1, 0, 11), p(1, 0, 13)), new Case("in one plane", p(9, 0, 6), p(9, 2, 6)), new Case("must be a panel", p(0, -1, 6), p(1, 0, 6)),
+                    new Case("in one plane", p(1, 0, 6), p(0, -1, 6)), new Case("at most", p(1, 0, 0), p(9, 2, 8)), new Case("at most", p(1, 0, 0), p(1, 0, 64)),
+                    new Case("at most", p(Integer.MIN_VALUE, 0, 0), p(Integer.MAX_VALUE, 0, 12)), new Case("at most", p(-200, 0, -200), p(200, 0, 200)))) {
+                String refused = r.hinge(k.a, k.b, far);
                 sky.check(refused != null && refused.contains(k.why), "%s: %s", k.why, refused);
             }
+            sky.check(r.hinges().isEmpty(), "refused, but set: %s", r.hinges());
+            // set, but not to go out now
+            WingDiagramEntity sheet = sky.hang(r.at(1, 0, 3), 0, UUID.randomUUID());
+            sky.check(r.hinge(p(1, 0, 2), p(1, 0, 4), far) == null, "refused under a sheet");
+            for (int i = 0; i < 25; i++) {
+                r.tick();
+            }
+            r.home("with a sheet on it", p(1, 0, 2), p(1, 0, 4));
+            sheet.discard();
+            for (int i = 0; i < 25; i++) {
+                r.tick();
+            }
+            sky.check(r.body(p(1, 0, 3)) != null, "the sheet gone, it stays in");
+            sky.level.tickRateManager().setFrozen(true);
+            sky.level.tickRateManager().tick();
+            r.hinge(p(1, 0, 5), p(1, 0, 6), far);
+            sky.run();
+            sky.run();
+            sky.check(r.bodies().size() == 1, "one went out with the game frozen");
+            sky.level.tickRateManager().setFrozen(false);
+            sky.level.tickRateManager().tick();
+            sky.run();
+            sky.run();
+            sky.check(r.bodies().size() == 2, "the game goes on, but %d bodies", r.bodies().size());
             AeroPanelBlockEntity newer = sky.at(r.c, p(1, 0, 11));
             CompoundTag shape = newer.saveWithoutMetadata(sky.level.registryAccess());
             for (String key : shape.getAllKeys()) {
@@ -985,31 +1120,36 @@ public final class WingFlapGameTests {
                 }
             }
             newer.loadWithComponents(shape, sky.level.registryAccess());
-            String unknown = WingFlaps.putOut(sky.level, r.at(1, 0, 10), r.at(1, 0, 12), 20);
-            sky.check(newer.hasKeptData() && unknown != null && unknown.contains("newer"), "of a newer version: %s", unknown);
-            sky.level.tickRateManager().setFrozen(true);
-            sky.level.tickRateManager().tick();
-            String frozen = WingFlaps.putOut(sky.level, r.at(1, 0, 4), r.at(1, 0, 6), 20);
-            sky.level.tickRateManager().setFrozen(false);
-            sky.level.tickRateManager().tick();
-            sky.check(frozen != null && frozen.contains("frozen"), "with the game frozen: %s", frozen);
-            r.out(p(1, 0, 4), p(1, 0, 6), 20); // beside the sheet
-            String twice = WingFlaps.putOut(sky.level, r.at(1, 0, 5), r.at(1, 0, 8), 20);
-            sky.check(twice != null && twice.contains("already"), "twice: %s", twice);
-            sky.check(WingFlaps.putOut(sky.level, r.skin(p(1, 0, 4)).getBlockPos(), r.skin(p(1, 0, 6)).getBlockPos(), 20) != null, "a flap of a flap");
-            sheet.discard();
+            String unknown = r.hinge(p(1, 0, 10), p(1, 0, 12), far);
+            sky.check(newer.hasKeptData() && unknown != null && unknown.contains("in one plane"), "of a newer version: %s", unknown);
             sky.drop(r.c);
-            ServerSubLevel light = sky.ready(sky.assemble(box(0, 1, 0, 0, 0, 5), List.of(), List.of()));
-            String heavy = WingFlaps.putOut(sky.level, sky.origin(light).offset(1, 0, 0), sky.origin(light).offset(1, 0, 5), 20);
-            sky.check(heavy == null, "as heavy as the rest: %s", heavy);
-            sky.drop(light);
-            ServerSubLevel wing = sky.ready(sky.assemble(box(0, 2, 0, 0, 0, 7), List.of(), List.of()));
-            heavy = WingFlaps.putOut(sky.level, sky.origin(wing).offset(1, 0, 0), sky.origin(wing).offset(2, 0, 7), 20);
-            sky.check(heavy != null && heavy.contains("lighter"), "heavier than the rest: %s", heavy);
-            heavy = WingFlaps.putOut(sky.level, sky.origin(wing).offset(1, 0, 0), sky.origin(wing).offset(2, 0, 3), 20);
-            sky.check(heavy == null, "8 panels of 24: %s", heavy);
-            heavy = WingFlaps.putOut(sky.level, sky.origin(wing).offset(1, 0, 4), sky.origin(wing).offset(2, 0, 6), 20);
-            sky.check(heavy != null && heavy.contains("lighter"), "10 panels carry 8 and 6: %s", heavy);
+            // too heavy for the rest, until that weighs more
+            record Weight(String name, List<BlockPos> flat, BlockPos a, BlockPos b, boolean out) {}
+            for (Weight w : List.of(new Weight("as heavy as the rest", box(0, 1, 0, 0, 0, 5), p(1, 0, 0), p(1, 0, 5), true),
+                    new Weight("heavier", box(0, 2, 0, 0, 0, 7), p(1, 0, 0), p(2, 0, 7), false))) {
+                Rig light = new Rig(sky, sky.ready(sky.assemble(w.flat, List.of(), List.of())));
+                String no = light.hinge(w.a, w.b, far);
+                sky.check(no == null, "%s: %s", w.name, no);
+                for (int i = 0; i < 25; i++) {
+                    light.tick();
+                }
+                sky.check((light.bodies().size() == 1) == w.out, "%s: %d bodies", w.name, light.bodies().size());
+                if (!w.out) {
+                    sky.level.setBlock(light.at(0, 1, 3), Blocks.STONE.defaultBlockState(), 3);
+                    for (int i = 0; i < 25; i++) {
+                        light.tick();
+                    }
+                    sky.check(light.bodies().size() == 1, "%s, but not with a stone: %d bodies", w.name, light.bodies().size());
+                }
+                sky.drop(light.c);
+            }
+            Rig two = new Rig(sky, sky.ready(sky.assemble(box(0, 2, 0, 0, 0, 7), List.of(), List.of())));
+            two.out(p(1, 0, 0), p(2, 0, 3), 20);
+            two.hinge(p(1, 0, 4), p(2, 0, 6), far);
+            for (int i = 0; i < 25; i++) {
+                two.tick();
+            }
+            sky.check(two.bodies().size() == 1, "10 panels carry 8 and 6");
         });
     }
 
@@ -1021,11 +1161,17 @@ public final class WingFlapGameTests {
             for (BlockState behind : List.of(Blocks.STONE.defaultBlockState(), WingForcesGameTests.panel(Direction.SOUTH))) {
                 sky.level.setBlock(r.at(2, 0, 11), behind, 3);
                 sky.run();
+                sky.run();
                 sky.check(r.part(p(1, 0, 11)) == Part.OUT, "%s behind it takes it in", behind);
             }
             sky.level.setBlock(r.at(2, 0, 11), WingForcesGameTests.panel(Direction.UP), 3);
             sky.run();
+            sky.run();
             r.home("more wing", p(1, 0, 10), p(1, 0, 11), p(1, 0, 12));
+            sky.level.destroyBlock(r.at(2, 0, 11), false);
+            sky.run();
+            sky.run();
+            sky.check(r.body(p(1, 0, 11)) != null, "the end of the wing again, it stays in");
         });
     }
 
@@ -1043,6 +1189,9 @@ public final class WingFlapGameTests {
             sky.turn(r.c, sheet, 2, Direction.WEST);
             sky.run();
             r.home("turned round", p(1, 0, 10), p(1, 0, 11), p(1, 0, 12));
+            sky.turn(r.c, sheet, 0, Direction.EAST);
+            sky.run();
+            sky.check(r.body(p(1, 0, 11)) != null, "turned back, it stays in");
         });
     }
 }

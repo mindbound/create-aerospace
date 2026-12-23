@@ -1,11 +1,14 @@
 package io.github.mindbound.createaerospace.aeropanel;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Objects;
 
 /**
  * Everything an aero panel's block entity keeps of its shape: the design (written by fixed test shapes now and by
  * the wing diagram later) and the hand edits as offsets on top of it. Hand edits change only the offsets and the
- * diagram only the design, so each survives the other. What the panel shows is the sum ({@link #shape}). Immutable.
+ * diagram only the design, so each survives the other. What the panel shows is the sum ({@link #shape}). And, if it is
+ * part of a flap, its {@link AeroPanelHinge}. Immutable.
  */
 public final class AeroPanelData {
 
@@ -15,11 +18,17 @@ public final class AeroPanelData {
     private final AeroPanelLayer design;
     private final AeroPanelLayer offset;
     private final AeroPanelShape shape;
+    private final @Nullable AeroPanelHinge hinge;
 
     public AeroPanelData(AeroPanelLayer design, AeroPanelLayer offset) {
+        this(design, offset, AeroPanelShape.resolve(design, offset), null);
+    }
+
+    private AeroPanelData(AeroPanelLayer design, AeroPanelLayer offset, AeroPanelShape shape, @Nullable AeroPanelHinge hinge) {
         this.design = Objects.requireNonNull(design);
         this.offset = Objects.requireNonNull(offset);
-        this.shape = AeroPanelShape.resolve(design, offset);
+        this.shape = shape;
+        this.hinge = hinge;
     }
 
     /** A fixed shape as the design, with no hand edits. */
@@ -40,12 +49,30 @@ public final class AeroPanelData {
         return shape;
     }
 
+    /** Its part in a flap, or null. */
+    public @Nullable AeroPanelHinge hinge() {
+        return hinge;
+    }
+
     public AeroPanelData withDesign(AeroPanelLayer design) {
-        return new AeroPanelData(design, offset);
+        return withLayers(design, offset);
     }
 
     public AeroPanelData withOffset(AeroPanelLayer offset) {
-        return new AeroPanelData(design, offset);
+        return withLayers(design, offset);
+    }
+
+    public AeroPanelData withLayers(AeroPanelLayer design, AeroPanelLayer offset) {
+        return new AeroPanelData(design, offset, AeroPanelShape.resolve(design, offset), hinge);
+    }
+
+    public AeroPanelData withHinge(@Nullable AeroPanelHinge hinge) {
+        return new AeroPanelData(design, offset, shape, hinge);
+    }
+
+    /** Whether the other is the same to the air: all but the hinge. */
+    public boolean isShapedAs(AeroPanelData other) {
+        return this == other || design.equals(other.design) && offset.equals(other.offset);
     }
 
     public boolean hasHandEdits() {
@@ -54,7 +81,7 @@ public final class AeroPanelData {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof AeroPanelData other && design.equals(other.design) && offset.equals(other.offset);
+        return o instanceof AeroPanelData other && isShapedAs(other) && Objects.equals(hinge, other.hinge);
     }
 
     @Override
@@ -64,6 +91,6 @@ public final class AeroPanelData {
 
     @Override
     public String toString() {
-        return "AeroPanelData[design " + design + ", offset " + offset + "]";
+        return "AeroPanelData[design " + design + ", offset " + offset + ", hinge " + hinge + "]";
     }
 }

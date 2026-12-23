@@ -90,9 +90,15 @@ public final class WingForces {
     }
 
     /** The way a craft's wings face now, in its plot's axes. */
-    static @Nullable Direction wakeOf(ServerSubLevel craft) {
+    public static @Nullable Direction wakeOf(ServerSubLevel craft) {
         WingForces f = CRAFTS.get(craft);
         return f == null ? null : f.wake;
+    }
+
+    /** The craft's panels as of the last physics step, from its plot's centre block: another list whenever one of them has changed. Null before its first. */
+    static @Nullable List<WingPanels.Panel> panelsOf(ServerSubLevel craft) {
+        WingForces f = CRAFTS.get(craft);
+        return f == null ? null : f.panels;
     }
 
     public static void onPrePhysicsTick(ForgeSablePrePhysicsTickEvent event) {
@@ -260,14 +266,27 @@ public final class WingForces {
             }
         }
         turns = shown;
-        if (same && to == wake) {
+        boolean flies = to == wake && isShapedAs(now, panels);
+        if (!same) {
+            panels = now;
+        }
+        wake = to;
+        if (flies) { // a hinge set or moved is nothing to the wing
             return;
         }
-        panels = now;
-        wake = to;
         Direction flown = to;
         // shortcut: builds the sheet's figures too and drops them, split them off when large wings rebuild too slowly
         solver.submit(() -> flown == null ? null : WingAssembly.build(now, flown).system());
+    }
+
+    private static boolean isShapedAs(List<WingPanels.Panel> a, List<WingPanels.Panel> b) {
+        for (int i = 0; i < a.size() && a.size() == b.size(); i++) {
+            WingPanels.Panel p = a.get(i), q = b.get(i);
+            if (!p.rel().equals(q.rel()) || !p.axes().equals(q.axes()) || !p.data().isShapedAs(q.data())) {
+                return false;
+            }
+        }
+        return a.size() == b.size();
     }
 
     /**

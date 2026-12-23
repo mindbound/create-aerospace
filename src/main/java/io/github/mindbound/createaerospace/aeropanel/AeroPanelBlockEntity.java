@@ -5,6 +5,7 @@ import com.copycatsplus.copycats.utility.BlockEntityUtils;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.client.SubLevelRemesh;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -13,6 +14,7 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.client.model.data.ModelProperty;
 
 import javax.annotation.Nullable;
+import java.util.Objects;
 
 /**
  * An aero panel's block entity: the copied material (Copycats+) and the panel's shape data ({@link AeroPanelData}:
@@ -25,6 +27,8 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
 
     /** The panel's shape, in its model data. */
     public static final ModelProperty<AeroPanelShape> SHAPE_PROPERTY = new ModelProperty<>();
+    /** Its part in a flap, in its model data; not there if it has none. */
+    public static final ModelProperty<AeroPanelHinge> HINGE_PROPERTY = new ModelProperty<>();
 
     private AeroPanelData data = AeroPanelData.DEFAULT;
     /** Shape data in a format this version can't read, kept to be written back unchanged. */
@@ -37,6 +41,13 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
     /** The panel this one is a flap's copy of; never saved, so a copy that was moved or loaded belongs to no flap. */
     @Nullable
     private BlockPos master;
+    /**
+     * On a flap's first panel: the blocks whose signals turn it away from the panel's FACING and toward it, as steps along u, v
+     * and FACING. Kept when it is no longer one, for an undo.
+     * shortcut: another flap drawn from this panel in between clears them for good; keep them in the undo's step once wires set them.
+     */
+    @Nullable
+    private BlockPos leverAway, leverToward;
 
     public AeroPanelBlockEntity(BlockPos pos, BlockState state) {
         super(AerospaceRegistry.AERO_PANEL_ENTITY.get(), pos, state);
@@ -95,6 +106,39 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
         notifyUpdate();
     }
 
+    /** The place whose signal turns the flap this is the first panel of, away from FACING or toward it; null: none. */
+    @Nullable
+    public BlockPos lever(boolean away) {
+        BlockPos lever = away ? leverAway : leverToward;
+        AeroPanelFrame.Axes axes = AeroPanelFrame.axes(getBlockState());
+        return lever == null ? null : worldPosition.relative(axes.u(), lever.getX()).relative(axes.v(), lever.getY()).relative(axes.facing(), lever.getZ());
+    }
+
+    public void setLever(boolean away, @Nullable BlockPos at) {
+        AeroPanelFrame.Axes axes = AeroPanelFrame.axes(getBlockState());
+        BlockPos by = at == null ? null : at.subtract(worldPosition);
+        BlockPos lever = by == null ? null : new BlockPos(along(by, axes.u()), along(by, axes.v()), along(by, axes.facing()));
+        if (away) {
+            leverAway = lever;
+        } else {
+            leverToward = lever;
+        }
+        notifyUpdate();
+    }
+
+    private static int along(BlockPos by, Direction way) {
+        return by.getX() * way.getStepX() + by.getY() * way.getStepY() + by.getZ() * way.getStepZ();
+    }
+
+    private void writeLevers(CompoundTag tag) {
+        if (leverAway != null) {
+            tag.putLong("LeverAway", leverAway.asLong());
+        }
+        if (leverToward != null) {
+            tag.putLong("LeverToward", leverToward.asLong());
+        }
+    }
+
     /** The panel this one is a flap's copy of, or null. */
     @Nullable
     public BlockPos master() {
@@ -127,6 +171,7 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
     public void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
         AeroPanelShapeNbt.write(tag, data, keptShapeData);
+        writeLevers(tag); // to the client too, whose Create saves schematics
         if (clientPacket && master != null) {
             tag.putLong("Master", master.asLong());
         }
@@ -136,6 +181,7 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
     public void writeSafe(CompoundTag tag, HolderLookup.Provider registries) {
         super.writeSafe(tag, registries);
         AeroPanelShapeNbt.write(tag, data, keptShapeData);
+        writeLevers(tag);
     }
 
     @Override
@@ -143,22 +189,25 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
         super.read(tag, registries, clientPacket);
         AeroPanelShapeNbt.Read read = AeroPanelShapeNbt.read(tag);
         AeroPanelShape previous = getShape();
+        AeroPanelHinge hinge = data.hinge();
         data = read.data();
         keptShapeData = read.kept();
+        leverAway = tag.contains("LeverAway") ? BlockPos.of(tag.getLong("LeverAway")) : null;
+        leverToward = tag.contains("LeverToward") ? BlockPos.of(tag.getLong("LeverToward")) : null;
         if (clientPacket) {
             serverUpdates++;
             master = tag.contains("Master") ? BlockPos.of(tag.getLong("Master")) : null;
         }
         // the first data from the server redraws too: a panel moved by Sable can be meshed before its data is in,
         // and Copycats+ redraws only for a new material (a blank flat panel has neither)
-        if ((!getShape().equals(previous) || (clientPacket && serverUpdates == 1)) && level != null && level.isClientSide) {
+        if ((!getShape().equals(previous) || !Objects.equals(hinge, data.hinge()) || (clientPacket && serverUpdates == 1)) && level != null && level.isClientSide) {
             BlockEntityUtils.redraw(this); // new model data and a re-mesh
         }
     }
 
     @Override
     public ModelData getModelData() {
-        return super.getModelData().derive().with(SHAPE_PROPERTY, getShape()).build();
+        return super.getModelData().derive().with(SHAPE_PROPERTY, getShape()).with(HINGE_PROPERTY, data.hinge()).build();
     }
 
     @Override
@@ -174,6 +223,8 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
         if (other instanceof AeroPanelBlockEntity panel) {
             data = panel.data;
             keptShapeData = panel.keptShapeData == null ? null : panel.keptShapeData.copy();
+            leverAway = panel.leverAway;
+            leverToward = panel.leverToward;
         }
         super.accept(other); // material, then an update
     }

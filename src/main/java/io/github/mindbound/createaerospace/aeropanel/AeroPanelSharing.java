@@ -146,7 +146,7 @@ public final class AeroPanelSharing {
         AeroPanelLayer.Builder o = data.offset().toBuilder().upper(i, j, values.offsetUpper()).lower(i, j, values.offsetLower());
         d.edgeU(i, j, dot(values.designEdge(), axes.u())).edgeV(i, j, dot(values.designEdge(), axes.v()));
         o.edgeU(i, j, dot(values.offsetEdge(), axes.u())).edgeV(i, j, dot(values.offsetEdge(), axes.v()));
-        return new AeroPanelData(d.build(), o.build());
+        return data.withLayers(d.build(), o.build());
     }
 
     /** The world vector of an in-plane offset given along a panel's u and v. */
@@ -294,7 +294,7 @@ public final class AeroPanelSharing {
         if (!any) {
             return data;
         }
-        AeroPanelData filled = new AeroPanelData(fill(data.design(), adopted, true), fill(data.offset(), adopted, false));
+        AeroPanelData filled = data.withLayers(fill(data.design(), adopted, true), fill(data.offset(), adopted, false));
         return keepFreeEdgesIn(level, pos, axes, filled, adopted);
     }
 

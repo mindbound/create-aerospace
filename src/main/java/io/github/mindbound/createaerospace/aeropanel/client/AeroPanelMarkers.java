@@ -63,7 +63,7 @@ public final class AeroPanelMarkers {
             if (pose != null) {
                 p = pose.transformPosition(p);
             }
-            p = p.add(cam.subtract(p).normalize().scale(0.02)); // a little toward the camera, clear of the surface
+            p = p.add(cam.subtract(p).normalize().scale(0.08)); // toward the camera, clear of the surface and of a hinge's bar
             boolean dragged = drag != null && drag.marker.equals(marker);
             boolean hover = marker.equals(hovered);
             float scale = dragged || hover ? 1.8f : 1f;

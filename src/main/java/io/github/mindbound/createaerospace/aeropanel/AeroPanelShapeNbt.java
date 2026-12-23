@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 /**
  * The saved form of an aero panel's shape data, versioned: a compound "AeroPanel" with "Version" and "Grid" (9).
  * <ul>
+ *   <li>Version 3, written only for a panel that is part of a flap: as version 2, and "Hinge" ({@link AeroPanelHinge}, 4 or 12 whole numbers).</li>
  *   <li>Version 2: "Design" and "Offset" ({@link AeroPanelData}), each a compound with "Upper" and "Lower" (81
  *       values in grid index order) and "EdgeU" and "EdgeV" (18 values, {@link AeroPanelLayer} has the layout).
  *       Parts that are all zero are left out: "Offset" for a panel with no hand edits, "EdgeU" and "EdgeV" with no
@@ -23,7 +24,7 @@ import java.nio.ByteBuffer;
 public final class AeroPanelShapeNbt {
 
     public static final String TAG = "AeroPanel";
-    public static final int VERSION = 2;
+    public static final int VERSION = 3, WITHOUT_HINGE = 2;
 
     private AeroPanelShapeNbt() {}
 
@@ -42,11 +43,12 @@ public final class AeroPanelShapeNbt {
         CompoundTag data = tag.getCompound(TAG);
         if (data.getInt("Grid") == AeroPanelShape.GRID) {
             int version = data.getInt("Version");
-            if (version == 2 && data.contains("Design", Tag.TAG_COMPOUND)) {
+            if ((version == VERSION || version == WITHOUT_HINGE) && data.contains("Design", Tag.TAG_COMPOUND)) {
                 AeroPanelLayer design = readLayer(data.getCompound("Design"));
                 AeroPanelLayer offset = data.contains("Offset", Tag.TAG_COMPOUND) ? readLayer(data.getCompound("Offset")) : AeroPanelLayer.ZERO;
-                if (design != null && offset != null) {
-                    return new Read(new AeroPanelData(design, offset), null);
+                AeroPanelHinge hinge = version == VERSION ? AeroPanelHinge.decode(data.getIntArray("Hinge")) : null;
+                if (design != null && offset != null && (hinge != null || version == WITHOUT_HINGE)) {
+                    return new Read(new AeroPanelData(design, offset).withHinge(hinge), null);
                 }
             } else if (version == 1) {
                 short[] upper = decode(data.getByteArray("Upper"), AeroPanelShape.POINTS);
@@ -67,11 +69,14 @@ public final class AeroPanelShapeNbt {
 
     public static CompoundTag encode(AeroPanelData data) {
         CompoundTag out = new CompoundTag();
-        out.putInt("Version", VERSION);
+        out.putInt("Version", data.hinge() == null ? WITHOUT_HINGE : VERSION);
         out.putInt("Grid", AeroPanelShape.GRID);
         out.put("Design", encodeLayer(data.design()));
         if (!data.offset().isZero()) {
             out.put("Offset", encodeLayer(data.offset()));
+        }
+        if (data.hinge() != null) {
+            out.putIntArray("Hinge", data.hinge().encode());
         }
         return out;
     }

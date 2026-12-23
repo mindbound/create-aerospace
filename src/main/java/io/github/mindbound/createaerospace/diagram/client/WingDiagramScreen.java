@@ -9,15 +9,18 @@ import io.github.mindbound.createaerospace.aero.Glide;
 import io.github.mindbound.createaerospace.aero.Section;
 import io.github.mindbound.createaerospace.aero.Strip;
 import io.github.mindbound.createaerospace.aero.WingFigures;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelHinge;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelShape;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelKeys;
+import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelShapingMode;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.wing.WingAssembly;
 import io.github.mindbound.createaerospace.wing.WingDesign;
 import io.github.mindbound.createaerospace.wing.WingDesignSampler;
 import io.github.mindbound.createaerospace.wing.WingForces;
+import io.github.mindbound.createaerospace.wing.WingHinges;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import io.github.mindbound.createaerospace.wing.WingSolver;
 import net.minecraft.client.gui.GuiGraphics;
@@ -60,7 +63,8 @@ import java.util.Optional;
  * its stations, presets, segments, and Apply, which lays it onto the main wing's panels; the view and figures show
  * the panels as Apply would leave them), Span (the wing from behind: dihedral, the section's angle along the span and
  * how near each strip is to its stall), Chord (the section at the station picked on the Span tab: its outline with
- * handles on it, the nose, its angle) and NACA (a library of sections to start from). The design is edited here, saved to the sheet at once and
+ * handles on it, the nose, its angle) and NACA (a library of sections to start from), and Flaps, which makes panels of the
+ * wing as it is into flaps and says what they do. The design is edited here, saved to the sheet at once and
  * then at most once a second, and applied by the server through the same sampler.
  */
 public class WingDiagramScreen extends Screen {
@@ -69,7 +73,7 @@ public class WingDiagramScreen extends Screen {
     private static final int VIEW_X = 6, VIEW_Y = 22, VIEW_W = 168, VIEW_H = 164;
     private static final int FIG_X = 180, FIG_Y = 24, FIG_W = 130, ROW = 8;
     /** Each tab's width, in {@link Tab} order, 2 pixels apart. */
-    private static final int[] TAB_W = {40, 52, 32, 36, 32};
+    private static final int[] TAB_W = {34, 52, 32, 36, 32, 36};
     /** The chord view, in the view's pixels: the chord CHORD_LEN long from CHORD_X, on line CHORD_Y; drawn above CHORD_FOOT. */
     private static final int CHORD_X = 8, CHORD_Y = 60, CHORD_LEN = 144, CHORD_FOOT = 122;
     /** Where the incidence handle sits along the chord, past the trailing edge. */
@@ -97,7 +101,10 @@ public class WingDiagramScreen extends Screen {
             SELECT_FILL = 0x402F6FA8, HELD_FILL = 0x50D9A33A, HELD_EDGE = 0xFFC98A1E, OUT_FILL = 0x50B23A34,
             OUT_EDGE = 0xFFB23A34, PLACE = 0xFF2F6FA8;
 
-    enum Tab { WING, PLANFORM, SPAN, CHORD, NACA }
+    enum Tab { WING, PLANFORM, SPAN, CHORD, NACA, FLAPS }
+
+    /** Which of a flap's angles the Flaps tab's buttons change. */
+    enum Setting { DOWN, UP, NEUTRAL }
 
     /** The preset button's choices: the design's presets and the wing as it is built now. */
     enum Choice { RECTANGULAR, TAPERED, DELTA, ELLIPTIC, AS_BUILT }
@@ -140,6 +147,8 @@ public class WingDiagramScreen extends Screen {
     private @Nullable WingDesign previewDesign;
     private @Nullable WingDiagramNetwork.Outcome outcome;
     private int outcomeTick;
+    /** When an undo or redo was last sent: until its panels are here nobody knows what angle a flap's next step starts from. */
+    private int undoneTick = -ADOPT_TICKS;
     private Choice choice = Choice.RECTANGULAR;
     private @Nullable Button flightButton, sideButton, splitButton, mergeButton, applyButton, undoButton;
     private @Nullable CycleButton<Choice> presetButton;
@@ -176,6 +185,22 @@ public class WingDiagramScreen extends Screen {
     /** When a click last picked a surface: another waits for the sheet's answer. */
     private int pickedTick = -PICK_TICKS;
     private @Nullable Button rootButton;
+    /** The craft's flaps and the panels of the surface shown, as submitted; places from the block the sheet hangs on. */
+    private List<WingHinges.Hinge> hinges = List.of();
+    private java.util.Set<BlockPos> shownPanels = java.util.Set.of();
+    /** The flap the Flaps tab's buttons work on. */
+    private WingHinges.@Nullable Box picked;
+    private Setting setting = Setting.DOWN;
+    private @Nullable Frame frame;
+    /** What was last sent of flaps, until the panels show it. */
+    private @Nullable Sent sent;
+    /** The change now being made step by step (a flap and which of its angles), and its number for the undo. */
+    private @Nullable Object stroke;
+    private int strokeNumber;
+    /** Since when the picked flap could be out but isn't; -1: it is, or can't. */
+    private int homeSince = -1;
+    private @Nullable CycleButton<Setting> settingButton;
+    private @Nullable Button stopDown, stopUp, removeButton;
     /** The panels an Apply was sent for: Apply waits for the panels it leaves (or for a refusal) before it is offered again. */
     private @Nullable WingPanels.Snapshot appliedOn;
     /** The designs applied here: laid, one reads as the fin as built, but it is the player's (an older one too, once undone to). */
@@ -341,6 +366,29 @@ public class WingDiagramScreen extends Screen {
         }
     }
 
+    /** A frame drawn over panels on the Flaps tab, from the one pressed on ({@code from}: none of the surface shown), in its plane. */
+    private static final class Frame {
+        final double mx, my;
+        final View view;
+        final @Nullable BlockPos from;
+        /** For this side alone, not the other half of the wing too. */
+        final boolean alone;
+        boolean started;
+        WingHinges.@Nullable Box box;
+        List<WingHinges.Box> boxes = List.of();
+        @Nullable String refusal;
+
+        Frame(double mx, double my, View view, @Nullable BlockPos from, boolean alone) {
+            this.mx = mx;
+            this.my = my;
+            this.view = view;
+            this.from = from;
+            this.alone = alone;
+        }
+    }
+
+    private record Sent(List<WingHinges.Box> boxes, WingHinges.Angles angles, int tick) {}
+
     public WingDiagramScreen(WingDiagramEntity diagram) {
         super(Component.translatable(KEY + "title"));
         this.diagram = diagram;
@@ -380,7 +428,7 @@ public class WingDiagramScreen extends Screen {
                 .bounds(bx + 74, by, 14, 18).tooltip(Tooltip.create(Component.translatable(KEY + "merge.tip"))).build());
         applyButton = addRenderableWidget(Button.builder(Component.translatable(KEY + "apply"), b -> apply())
                 .bounds(bx + 90, by, 40, 18).build());
-        undoButton = addRenderableWidget(Button.builder(Component.translatable(KEY + "undo"), b -> undoPanels())
+        undoButton = addRenderableWidget(Button.builder(Component.translatable(KEY + "undo"), b -> undoPanels(false))
                 .bounds(bx + 132, by, 36, 18).tooltip(Tooltip.create(Component.translatable(KEY + "undo.tip"))).build());
         rootButton = addRenderableWidget(Button.builder(Component.empty(), b -> turnRoot())
                 .bounds(bx + VIEW_W - 66, y0 + VIEW_Y + 13, 64, 12).tooltip(Tooltip.create(Component.translatable(KEY + "root.tip"))).build());
@@ -402,6 +450,16 @@ public class WingDiagramScreen extends Screen {
                 .bounds(bx + 58, by, 14, 18).tooltip(Tooltip.create(words("dihedral.tip"))).build());
         dihedralUp = addRenderableWidget(Button.builder(Component.literal("+"), b -> dihedral(1))
                 .bounds(bx + 74, by, 14, 18).tooltip(Tooltip.create(words("dihedral.tip"))).build());
+        settingButton = addRenderableWidget(CycleButton.<Setting>builder(s -> words("flap." + s.name().toLowerCase(Locale.ROOT)))
+                .withValues(Setting.values()).withInitialValue(setting).displayOnlyValue()
+                .withTooltip(s -> Tooltip.create(words("flap.setting.tip")))
+                .create(bx, by, 56, 18, Component.translatable(KEY + "flap.setting"), (b, s) -> setting = s));
+        stopDown = addRenderableWidget(Button.builder(Component.literal("\u2212"), b -> turnStop(-1))
+                .bounds(bx + 58, by, 14, 18).tooltip(Tooltip.create(words("flap.step.tip"))).build());
+        stopUp = addRenderableWidget(Button.builder(Component.literal("+"), b -> turnStop(1))
+                .bounds(bx + 74, by, 14, 18).tooltip(Tooltip.create(words("flap.step.tip"))).build());
+        removeButton = addRenderableWidget(Button.builder(Component.translatable(KEY + "flap.remove"), b -> removeFlap())
+                .bounds(bx + 90, by, 40, 18).tooltip(Tooltip.create(Component.translatable(KEY + "flap.remove.tip"))).build());
         applyTip = "";
         refresh();
         updateButtons();
@@ -437,11 +495,19 @@ public class WingDiagramScreen extends Screen {
         }
         if (tab != Tab.WING && hasControlDown()) {
             if (key == GLFW.GLFW_KEY_Z && !hasShiftDown()) {
-                undoDesign();
+                if (tab == Tab.FLAPS) {
+                    undoPanels(false);
+                } else {
+                    undoDesign();
+                }
                 return true;
             }
             if (key == GLFW.GLFW_KEY_Y || key == GLFW.GLFW_KEY_Z) {
-                redoDesign();
+                if (tab == Tab.FLAPS) {
+                    undoPanels(true);
+                } else {
+                    redoDesign();
+                }
                 return true;
             }
         }
@@ -464,7 +530,7 @@ public class WingDiagramScreen extends Screen {
                 track.removeFirst();
             }
         }
-        if (ticks % 10 == 0) {
+        if (ticks % 10 == 0 || tab == Tab.FLAPS && ticks == outcomeTick + 2) { // the changed panels come just after the outcome
             refresh();
         }
         if (ticks % 20 == 0) {
@@ -508,6 +574,9 @@ public class WingDiagramScreen extends Screen {
         Preview p = shownPreview();
         WingSolver.Result<Preview> pr = previewSolver.latest();
         previewFlyer.update(pr, p == null ? null : p.after());
+        WingHinges.Hinge flap = pickedHinge();
+        boolean home = flap != null && flap.fault() == null && submitted != null && submitted.onCraft() && !submitted.out().contains(flap.first());
+        homeSince = !home ? -1 : homeSince < 0 ? ticks : homeSince;
         updateButtons();
     }
 
@@ -526,6 +595,7 @@ public class WingDiagramScreen extends Screen {
         endDrag();
         appliedOn = null;
         applied.clear();
+        pick(null);
         submitted = null;
         previewSnapshot = null;
         turnView = true;
@@ -543,6 +613,12 @@ public class WingDiagramScreen extends Screen {
             BlockPos surface = shownSurface;
             WingAssembly.Layout layout = wake == null ? null : surfaceLayout(snapshot, wake, surface);
             upright = layout == null || layout.reference() < 0 ? null : layout.isUpright(snapshot.panels(), layout.reference());
+            shownPanels = upright == null ? java.util.Set.of() : java.util.stream.IntStream.range(0, snapshot.panels().size())
+                    .filter(i -> layout.wing()[i] == layout.reference()).mapToObj(i -> snapshot.panels().get(i).rel()).collect(java.util.stream.Collectors.toSet());
+            hinges = WingHinges.find(snapshot.panels(), wake);
+            if (sent != null && sent.boxes().stream().allMatch(b -> hinges.stream().anyMatch(h -> h.box().equals(b) && h.angles().equals(sent.angles())))) {
+                sent = null;
+            }
             solver.submit(() -> {
                 WingAssembly.Geometry geometry = wake == null ? null : WingAssembly.build(snapshot, wake, surface, false);
                 return Built.of(snapshot, geometry, wake, surface);
@@ -556,7 +632,7 @@ public class WingDiagramScreen extends Screen {
             design = null;
             unsent = false;
         }
-        if (tab != Tab.WING && design == null) {
+        if (designing() && design == null) {
             design = asBuilt(0);
             untouched = design != null;
         }
@@ -622,6 +698,11 @@ public class WingDiagramScreen extends Screen {
         return b != null && java.util.Objects.equals(b.surface(), shownSurface) ? b : null;
     }
 
+    /** Whether the tab open works on the design, not on the wing as it is. */
+    private boolean designing() {
+        return tab != Tab.WING && tab != Tab.FLAPS;
+    }
+
     /** Whether the view looks from the side: as chosen on the Wing tab, at a fin's planform. */
     private boolean fromSide() {
         return tab == Tab.WING ? beside : finWords;
@@ -662,8 +743,12 @@ public class WingDiagramScreen extends Screen {
         if (o.entity() == diagram.getId()) {
             outcome = o;
             outcomeTick = ticks;
+            if (!o.message().isEmpty()) { // an undo's answer, a step of a flap has none; the look at the panels comes in two ticks
+                undoneTick = Math.min(undoneTick, ticks + 2 - ADOPT_TICKS);
+            }
             if (!o.done()) {
                 appliedOn = null;
+                sent = null;
             }
         }
     }
@@ -698,7 +783,12 @@ public class WingDiagramScreen extends Screen {
     private final class Flyer {
         private long generation = -1;
         private @Nullable WingDiagramNetwork.CraftInfo seen;
+        private WingAssembly.@Nullable Air through;
         private @Nullable WingAssembly.Flight flight;
+        private @Nullable Vector3D centre;
+        // the last flap's effect, as notes are written every frame
+        private @Nullable List<Object> of;
+        private WingAssembly.@Nullable Effect effect;
 
         void update(@Nullable WingSolver.Result<?> result, @Nullable Built built) {
             if (result == null || built == null || built.geometry() == null) {
@@ -706,11 +796,12 @@ public class WingDiagramScreen extends Screen {
                 generation = -1;
                 return;
             }
-            if (result.generation() == generation && craft == seen) {
+            if (result.generation() == generation && java.util.Objects.equals(craft, seen) && air.equals(through)) {
                 return;
             }
             generation = result.generation();
             seen = craft;
+            through = air;
             double mass = onThisCraft(built) ? craft.mass() : Double.NaN;
             Vector3D com = null;
             if (sameCraft(built)) {
@@ -718,6 +809,23 @@ public class WingDiagramScreen extends Screen {
                 com = new Vector3D(craft.comX() - o.getX(), craft.comY() - o.getY(), craft.comZ() - o.getZ());
             }
             flight = WingAssembly.fly(built.geometry(), mass, com, air);
+            centre = com;
+            of = null;
+        }
+
+        /** What a degree of a flap does ({@code twin}: with its like on the other half), null where that isn't known (yet). */
+        WingAssembly.@Nullable Effect effect(@Nullable Built built, WingHinges.Box flap, WingHinges.@Nullable Box twin) {
+            WingAssembly.Geometry g = built == null ? null : built.geometry();
+            if (g == null || flight == null) {
+                return null;
+            }
+            List<Object> now = java.util.Arrays.asList(g, flight, flap, twin);
+            if (!now.equals(of)) {
+                of = now;
+                WingHinges.Hinge h = hingeWith(g.hinges(), flap);
+                effect = h == null ? null : WingAssembly.effect(g, flight, centre, h, twin == null ? null : hingeWith(g.hinges(), twin));
+            }
+            return effect;
         }
     }
 
@@ -741,18 +849,23 @@ public class WingDiagramScreen extends Screen {
     // ---- editing the design ----------------------------------------------------------------------------------------
 
     private boolean editable() {
-        return design != null && !diagram.hasKeptData() && minecraft != null && minecraft.player != null
+        return design != null && mayEdit();
+    }
+
+    private boolean mayEdit() {
+        return !diagram.hasKeptData() && minecraft != null && minecraft.player != null
                 && !minecraft.player.isSpectator() && minecraft.player.mayBuild();
     }
 
     private boolean dragging() {
-        return drag != null || chordDrag != null || spanDrag != null;
+        return drag != null || chordDrag != null || spanDrag != null || frame != null;
     }
 
     private void endDrag() {
         drag = null;
         chordDrag = null;
         spanDrag = null;
+        frame = null;
     }
 
     // Another design on the screen: the selected segment and station stay where they were as nearly as they can.
@@ -886,10 +999,12 @@ public class WingDiagramScreen extends Screen {
         sentTick = ticks;
     }
 
-    private void undoPanels() {
+    private void undoPanels(boolean redo) {
         if (!diagram.hasKeptData()) {
-            PacketDistributor.sendToServer(new WingDiagramNetwork.Undo(diagram.getId(), false));
+            PacketDistributor.sendToServer(new WingDiagramNetwork.Undo(diagram.getId(), redo));
             appliedOn = null; // the panels may be back as they were before the next look at them
+            sent = null;
+            undoneTick = ticks;
         }
     }
 
@@ -984,7 +1099,13 @@ public class WingDiagramScreen extends Screen {
         for (AbstractWidget b : new AbstractWidget[] {presetButton, splitButton, mergeButton}) {
             b.visible = plan;
         }
-        applyButton.visible = undoButton.visible = tab != Tab.WING;
+        applyButton.visible = designing();
+        undoButton.visible = tab != Tab.WING;
+        settingButton.visible = stopDown.visible = stopUp.visible = removeButton.visible = tab == Tab.FLAPS;
+        WingHinges.Hinge flap = pickedHinge();
+        settingButton.active = removeButton.active = flap != null && mayEdit();
+        stopDown.active = settingButton.active && !stepped(flap, -1, 1).equals(settings(flap));
+        stopUp.active = settingButton.active && !stepped(flap, 1, 1).equals(settings(flap));
         rootButton.visible = plan && design != null && design.upright();
         rootButton.active = editable();
         rootButton.setMessage(Component.translatable(KEY + (design != null && design.side() < 0 ? "root.upper" : "root.lower")));
@@ -1096,6 +1217,10 @@ public class WingDiagramScreen extends Screen {
             pickSurface(v, mx, my);
             return true;
         }
+        if (tab == Tab.FLAPS && v != null && inView) {
+            frame = new Frame(mx, my, v, panelAt(v, mx, my), hasShiftDown());
+            return true;
+        }
         if (tab == Tab.PLANFORM && editable() && v != null && v.maps() && inView) {
             List<Near> near = handlesNear(v, mx, my);
             if (!near.isEmpty()) {
@@ -1119,6 +1244,10 @@ public class WingDiagramScreen extends Screen {
         }
         if (spanDrag != null && button == 0) {
             dragSpan(spanDrag, my);
+            return true;
+        }
+        if (frame != null && button == 0) {
+            dragFrame(frame, mx, my);
             return true;
         }
         Drag d = drag;
@@ -1172,7 +1301,11 @@ public class WingDiagramScreen extends Screen {
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         if (dragging() && button == 0) {
+            Frame f = frame;
             endDrag();
+            if (f != null) {
+                leaveFrame(f);
+            }
             return true;
         }
         return super.mouseReleased(mx, my, button);
@@ -1412,7 +1545,7 @@ public class WingDiagramScreen extends Screen {
                 .filter(i -> g.wing()[i] >= 0 && isUnder(panels.get(i).rel(), q, toViewer)).boxed()
                 .sorted(Comparator.comparingDouble(i -> -WingAssembly.middle(panels.get(i).rel()).dotProduct(toViewer))).toList();
         java.util.function.Predicate<Integer> upright = i -> panels.get(i).axes().facing().getAxis() != Direction.Axis.Y;
-        if (beside && under.stream().anyMatch(upright)) {
+        if (fromSide() && under.stream().anyMatch(upright)) {
             under = under.stream().filter(upright).toList();
         }
         WingAssembly.Layout layout = new WingAssembly.Layout(g.wake(), g.wing(), g.broadside(), g.reference(), List.of());
@@ -1441,6 +1574,265 @@ public class WingDiagramScreen extends Screen {
         if (minecraft != null) {
             minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1));
         }
+    }
+
+    // ---- the flaps -------------------------------------------------------------------------------------------------
+
+    private static WingHinges.@Nullable Hinge hingeWith(List<WingHinges.Hinge> hinges, WingHinges.@Nullable Box box) {
+        return hinges.stream().filter(h -> h.box().equals(box)).findFirst().orElse(null);
+    }
+
+    private WingHinges.@Nullable Hinge pickedHinge() {
+        return hingeWith(hinges, picked);
+    }
+
+    private WingHinges.@Nullable Hinge hingeAt(@Nullable BlockPos rel) {
+        return hinges.stream().filter(h -> h.holds(rel)).findFirst().orElse(null);
+    }
+
+    private void pick(WingHinges.@Nullable Box box) {
+        picked = box;
+        homeSince = -1;
+    }
+
+    /** The other half's flap that goes with this one: its mirror image, set as it is; null for a fin's. */
+    private WingHinges.@Nullable Hinge twin(WingHinges.Hinge h) {
+        WingHinges.Box there = mirrored(h.box());
+        return hinges.stream().filter(o -> o != h && o.box().equals(there) && settings(o).equals(settings(h))).findFirst().orElse(null);
+    }
+
+    private WingHinges.@Nullable Box mirrored(WingHinges.Box box) {
+        Direction wake = submitted == null ? null : wake(submitted, submittedTurns);
+        return wake == null || upright == null || upright ? null : WingHinges.mirrored(box, shownPanels, wake);
+    }
+
+    private WingHinges.Angles settings(WingHinges.Hinge h) {
+        return sent != null && ticks - sent.tick() < ADOPT_TICKS && sent.boxes().contains(h.box()) ? sent.angles() : h.angles();
+    }
+
+    // The nearest panel of the surface shown under the mouse.
+    private @Nullable BlockPos panelAt(View v, double mx, double my) {
+        Vector3D q = v.plane(mx, my), toViewer = v.x().crossProduct(v.y());
+        return shownPanels.stream().filter(p -> isUnder(p, q, toViewer))
+                .max(Comparator.comparingDouble(p -> WingAssembly.middle(p).dotProduct(toViewer))).orElse(null);
+    }
+
+    private void dragFrame(Frame f, double mx, double my) {
+        if (f.from == null || !mayEdit() || !f.started && Math.hypot(mx - f.mx, my - f.my) < (hingeAt(f.from) == null ? 1 : 2) * DRAG_START) {
+            return;
+        }
+        Vector3D by = f.view.plane(mx, my).subtract(WingAssembly.middle(f.from));
+        WingHinges.Box box = WingHinges.Box.of(f.from, f.from.offset(whole(f.view.x(), by)).offset(whole(f.view.y(), by)));
+        if (!f.started && hingeAt(f.from) != null && box.equals(WingHinges.Box.of(f.from, f.from))) {
+            return; // a click on a flap that slipped, not a cut
+        }
+        f.started = true;
+        if (!box.equals(f.box)) {
+            f.box = box;
+            judge(f);
+        }
+    }
+
+    // How many whole blocks a way goes along one of a view's axes.
+    private static BlockPos whole(Vector3D axis, Vector3D by) {
+        Vector3D v = axis.scalarMultiply(Math.round(by.dotProduct(axis)));
+        return BlockPos.containing(v.getX() + 0.5, v.getY() + 0.5, v.getZ() + 0.5);
+    }
+
+    // What a frame would make: a flap on both halves of the wing where the other can take it too, else here alone.
+    private void judge(Frame f) {
+        WingHinges.Hinge begun = hingeAt(f.from);
+        WingHinges.Box there = f.alone ? null : mirrored(f.box);
+        f.boxes = List.of(f.box);
+        f.refusal = refusal(f.boxes, begun);
+        if (f.refusal == null && there != null && refusal(List.of(f.box, there), begun) == null) {
+            f.boxes = List.of(f.box, there);
+        }
+    }
+
+    private @Nullable String refusal(List<WingHinges.Box> boxes, WingHinges.@Nullable Hinge begun) {
+        WingHinges.Hinge twin = begun == null ? null : twin(begun);
+        if (submitted == null) {
+            return "there is no wing here";
+        }
+        if (hinges.stream().anyMatch(h -> h != begun && (h != twin || boxes.size() == 1) && boxes.stream().anyMatch(b -> b.meets(h.box())))) {
+            return "another flap has a panel there";
+        }
+        return WingHinges.plan(submitted.panels(), wake(submitted, submittedTurns), boxes, WingHinges.Angles.USUAL).refusal();
+    }
+
+    // The mouse let go: a frame makes a flap, which goes on with what the one it began on had; a click picks one, or another surface.
+    private void leaveFrame(Frame f) {
+        WingHinges.Hinge begun = hingeAt(f.from);
+        if (!f.started) {
+            if (f.from == null) {
+                pickSurface(f.view, f.mx, f.my);
+            } else {
+                pick(begun == null || begun.box().equals(picked) ? null : begun.box());
+            }
+            return;
+        }
+        judge(f); // the panels may have changed under it
+        if (f.refusal != null) {
+            outcome = new WingDiagramNetwork.Outcome(diagram.getId(), false, f.refusal);
+            outcomeTick = ticks;
+            return;
+        }
+        pick(f.box);
+        sendFlaps(f.boxes, begun == null ? WingHinges.Angles.USUAL : settings(begun), null);
+    }
+
+    // With the flap's like on the other half, unless Ctrl is held.
+    private List<WingHinges.Box> withTwin(WingHinges.Hinge h) {
+        WingHinges.Hinge twin = hasControlDown() ? null : twin(h);
+        return twin == null ? List.of(h.box()) : List.of(h.box(), twin.box());
+    }
+
+    // The flap's angles with the one set moved to the next whole step of {@code step} tenths of a degree, as far as they go.
+    private WingHinges.Angles stepped(WingHinges.Hinge h, int way, int step) {
+        WingHinges.Angles a = settings(h);
+        int was = switch (setting) {
+            case DOWN -> a.down();
+            case UP -> a.up();
+            case NEUTRAL -> a.neutral();
+        };
+        int to = way * (Math.floorDiv(way * was, step) + 1) * step, most = AeroPanelHinge.MOST;
+        return switch (setting) {
+            case DOWN -> new WingHinges.Angles(a.neutral(), Math.clamp(to, a.neutral(), most), a.up());
+            case UP -> new WingHinges.Angles(a.neutral(), a.down(), Math.clamp(to, -a.neutral(), most));
+            case NEUTRAL -> new WingHinges.Angles(Math.clamp(to, -a.up(), a.down()), a.down(), a.up());
+        };
+    }
+
+    private void turnStop(int way) {
+        WingHinges.Hinge h = pickedHinge();
+        if (h != null && mayEdit() && ticks - undoneTick >= ADOPT_TICKS) {
+            WingHinges.Angles to = stepped(h, way, hasShiftDown() ? 1 : 10);
+            if (!to.equals(settings(h))) {
+                List<WingHinges.Box> boxes = withTwin(h);
+                sendFlaps(boxes, to, List.of(boxes, setting));
+            }
+        }
+    }
+
+    private void removeFlap() {
+        WingHinges.Hinge h = pickedHinge();
+        if (h != null && mayEdit()) {
+            sendFlaps(withTwin(h), null, null);
+            pick(null);
+        }
+    }
+
+    // {@code step}: what this goes on changing, so all of it is undone at once; null: a change of its own.
+    private void sendFlaps(List<WingHinges.Box> boxes, WingHinges.@Nullable Angles angles, @Nullable Object step) {
+        if (step == null || !step.equals(stroke)) {
+            strokeNumber = AeroPanelShapingMode.nextStroke();
+        }
+        stroke = step;
+        sent = angles == null ? null : new Sent(boxes, angles, ticks);
+        PacketDistributor.sendToServer(new WingDiagramNetwork.Hinges(diagram.getId(), submittedTurns, Optional.ofNullable(shownSurface), boxes, Optional.ofNullable(angles), strokeNumber));
+    }
+
+    private void drawFlaps(VertexConsumer out, Matrix4f pose, View v) {
+        Vector3D depth = v.x().crossProduct(v.y());
+        WingHinges.Hinge now = pickedHinge(), twin = now == null ? null : twin(now);
+        for (WingHinges.Hinge h : hinges) {
+            if (Math.abs(WingAssembly.vector(h.facing()).dotProduct(depth)) < 0.5) {
+                continue; // seen edge on
+            }
+            boolean here = h.box().cells().stream().anyMatch(shownPanels::contains);
+            float[] s = square(v, h.box());
+            if (h == now || h == twin) {
+                quad(out, pose, s, h == now ? SELECT_FILL : SELECT_FILL >>> 25 << 24 | SELECT_FILL & 0xFFFFFF);
+            }
+            int colour = h.fault() != null ? RED : here ? DESIGN_LINE : GREY;
+            frame(out, pose, inset(s, 1), colour, h == now);
+            if (h.point() != null) {
+                Vector3D half = h.axis().scalarMultiply(0.5 * h.box().size(WingAssembly.right(h.flow()).getAxis() == h.facing().getAxis() ? Direction.Axis.Y : WingAssembly.right(h.flow()).getAxis()));
+                float[] a = v.screen(h.point().subtract(half)), b = v.screen(h.point().add(half));
+                line(out, pose, a[0], a[1], b[0], b[1], 2, h.fault() != null ? RED : here ? INK : GREY);
+            }
+        }
+        Frame f = frame;
+        List<WingHinges.Box> coming = f != null && f.started ? f.boxes : sent == null || ticks - sent.tick() >= ADOPT_TICKS ? List.of()
+                : sent.boxes().stream().filter(b -> hingeWith(hinges, b) == null).toList();
+        boolean bad = f != null && f.started && f.refusal != null;
+        for (WingHinges.Box b : coming) {
+            float[] s = square(v, b);
+            quad(out, pose, s, bad ? OUT_FILL : SELECT_FILL);
+            for (int k = 0; k < 4; k++) {
+                int m = (k + 1) % 4;
+                dashed(out, pose, s[2 * k], s[2 * k + 1], s[2 * m], s[2 * m + 1], bad ? OUT_EDGE : PLACE);
+            }
+        }
+    }
+
+    private static void frame(VertexConsumer out, Matrix4f pose, float[] s, int colour, boolean thick) {
+        for (int k = 0; k < 4; k++) {
+            int m = (k + 1) % 4;
+            line(out, pose, s[2 * k], s[2 * k + 1], s[2 * m], s[2 * m + 1], thick ? 2 : 1, colour);
+        }
+    }
+
+    // A box as the view sees it, as four screen corners.
+    private static float[] square(View v, WingHinges.Box b) {
+        float[] p = cell(v, b.from()), q = cell(v, b.to());
+        float x1 = Math.min(p[0], q[0]), x2 = Math.max(p[4], q[4]), y1 = Math.max(p[1], q[1]), y2 = Math.min(p[5], q[5]);
+        return new float[] {x1, y1, x2, y1, x2, y2, x1, y2};
+    }
+
+    private static String degrees(int tenths) {
+        return tenths % 10 == 0 ? Integer.toString(tenths / 10) : fmt("%.1f", tenths / 10.0);
+    }
+
+    private static String perDegree(double v, String unit) {
+        return Double.isNaN(v) ? dash() : fmt("%+.1f", v) + unit;
+    }
+
+    private void flapNotes(@Nullable Built built) {
+        if (frame != null && frame.started) {
+            WingHinges.Box b = frame.box;
+            String size = b == null ? "" : sizeOf(b, upright != null && upright);
+            notes.add(new Row(frame.refusal != null ? Character.toUpperCase(frame.refusal.charAt(0)) + frame.refusal.substring(1) + "."
+                    : Component.translatable(KEY + (frame.boxes.size() == 2 ? "flap.pair" : "flap.one"), size).getString(), "", frame.refusal != null ? RED : INK, null, false));
+            return;
+        }
+        WingHinges.Hinge h = pickedHinge();
+        if (h == null) {
+            notes.add(new Row(Component.translatable(KEY + (hinges.isEmpty() ? "flap.none" : "flap.hint")).getString(), "", INK_SOFT,
+                    Component.translatable(KEY + "flap.hint.tip"), false));
+            return;
+        }
+        WingHinges.Hinge twin = twin(h);
+        WingHinges.Angles a = settings(h);
+        String size = Component.translatable(KEY + (twin != null ? "flap.pair" : "flap.one"), sizeOf(h.box(), h.facing().getAxis() != Direction.Axis.Y)).getString();
+        String neutral = words(a.neutral() > 0 ? "flap.angle.down" : a.neutral() < 0 ? "flap.angle.up" : "flap.angle.level", degrees(Math.abs(a.neutral()))).getString();
+        notes.add(new Row(words("flap.readout", size, degrees(a.down()), degrees(a.up()), neutral).getString(), "", INK, words("flap.readout.tip"), false));
+        if (h.fault() != null) {
+            notes.add(new Row(Component.translatable(KEY + "flap.stays", h.fault()).getString(), "", RED, null, false));
+            return;
+        }
+        WingHinges.Hinge other = twin != null && twin.fault() == null ? twin : null;
+        boolean isRight = other != null && WingAssembly.vector(WingAssembly.right(h.flow())).dotProduct(h.point().subtract(other.point())) > 0; // the left one goes first
+        WingAssembly.Effect e = flyer.effect(built, isRight ? other.box() : h.box(), other == null ? null : isRight ? h.box() : other.box());
+        if (e != null) {
+            boolean fin = h.facing().getAxis() != Direction.Axis.Y;
+            String nose = Double.isInfinite(e.nose()) ? Component.translatable(KEY + "flap.stall").getString() : perDegree(e.nose(), "\u00b0"), roll = perDegree(e.roll(), "\u00b0/s");
+            notes.add(new Row(Component.translatable(KEY + (fin ? "flap.effect.fin" : other != null ? "flap.effect.pair" : "flap.effect.one"), fin ? perDegree(e.slip(), "\u00b0") : nose, roll).getString(),
+                    "", INK, Component.translatable(KEY + (fin ? "flap.effect.fin.tip" : other != null ? "flap.effect.pair.tip" : "flap.effect.one.tip"), fmt("%.0f", e.speed()), perDegree(e.slip(), "\u00b0")), false));
+        }
+        if (submitted != null && !submitted.onCraft()) {
+            notes.add(new Row(Component.translatable(KEY + "flap.ground").getString(), "", INK_SOFT, Component.translatable(KEY + "flap.ground.tip"), false));
+        } else if (homeSince >= 0 && ticks - homeSince > 30) { // the server tries once a second
+            boolean hung = WingHinges.isHungOn(diagram.level(), origin(), h);
+            notes.add(new Row(Component.translatable(KEY + (hung ? "flap.hung" : "flap.heavy")).getString(), "", RED, Component.translatable(KEY + (hung ? "flap.hung.tip" : "flap.heavy.tip")), false));
+        }
+    }
+
+    // Along the span and along the chord, in blocks.
+    private String sizeOf(WingHinges.Box b, boolean fin) {
+        Direction wake = submitted == null ? null : wake(submitted, submittedTurns);
+        return wake == null ? "" : b.size(fin ? Direction.Axis.Y : WingAssembly.right(wake).getAxis()) + " \u00d7 " + b.size(wake.getAxis());
     }
 
     // Whether a block's cell lies under a view's point, whatever its depth.
@@ -1625,7 +2017,7 @@ public class WingDiagramScreen extends Screen {
         Built built = result == null ? null : result.value();
         figures(built, result, flyer.flight);
         Preview p = shownPreview();
-        if (tab != Tab.WING && p != null && p.after() != null) {
+        if (designing() && p != null && p.after() != null) {
             // the design's figures, values that differ from the wing's now in blue, the wing's now in the tooltip
             List<Row> now = new ArrayList<>(rows);
             rows.clear();
@@ -1645,6 +2037,8 @@ public class WingDiagramScreen extends Screen {
             planformNotes(p);
         } else if (tab == Tab.SPAN) {
             spanNotes(p);
+        } else if (tab == Tab.FLAPS) {
+            flapNotes(built);
         } else if (tab != Tab.WING) {
             chordNotes(p);
         } else {
@@ -1829,8 +2223,8 @@ public class WingDiagramScreen extends Screen {
             drawTab(g, t, tx, TAB_W[t.ordinal()], "tab." + t.name().toLowerCase(Locale.ROOT));
             tx += TAB_W[t.ordinal()] + 2;
         }
-        String where = font.plainSubstrByWidth(craftName().getString(), x0 + WIDTH - 6 - tx - 4);
-        g.drawString(font, where, x0 + WIDTH - 6 - font.width(where), y0 + 9, INK_SOFT, false);
+        String where = font.plainSubstrByWidth(craftName().getString(), Math.round((x0 + WIDTH - 6 - tx - 2) / TEXT));
+        small(g, Component.literal(where), x0 + WIDTH - 6 - Math.round(font.width(where) * TEXT), y0 + 10, INK_SOFT);
 
         int vx = x0 + VIEW_X, vy = y0 + VIEW_Y;
         g.fill(vx - 1, vy - 1, vx + VIEW_W + 1, vy + VIEW_H + 1, EDGE);
@@ -2179,6 +2573,8 @@ public class WingDiagramScreen extends Screen {
         View v;
         if (drag != null) {
             v = drag.view;
+        } else if (frame != null) {
+            v = frame.view;
         } else {
             float[] box = {d.minX(), d.maxX(), d.minY(), d.maxY()};
             if (planform) {
@@ -2199,7 +2595,7 @@ public class WingDiagramScreen extends Screen {
             }
             float margin = 10;
             float spanX = Math.max(box[1] - box[0], 1), spanY = Math.max(box[3] - box[2], 1);
-            int foot = planform ? PLANFORM_NOTES : onThisCraft(built) ? FLIGHT_NOTES : 0, head = planform && side ? 12 : 0; // the root button's row
+            int foot = planform ? PLANFORM_NOTES : tab == Tab.FLAPS || onThisCraft(built) ? FLIGHT_NOTES : 0, head = planform && side ? 12 : 0; // the root button's row
             float scale = Math.min(Math.min((VIEW_W - 2 * margin) / spanX, (VIEW_H - 2 * margin - 10 - foot - head) / spanY), 32);
             float cx = vx + VIEW_W / 2F - (box[0] + box[1]) / 2 * scale;
             float cy = vy + (VIEW_H - foot + head) / 2F + 4 + (box[2] + box[3]) / 2 * scale;
@@ -2238,7 +2634,9 @@ public class WingDiagramScreen extends Screen {
             float[] l = d.lines().get(k);
             line(out, pose, cx + l[0] * scale, cy - l[1] * scale, cx + l[2] * scale, cy - l[3] * scale, 1, d.lineColours().get(k));
         }
-        if (design != null && v.maps() && p != null && p.result() != null && side == (v.anchor().side() != 0)) {
+        if (tab == Tab.FLAPS) {
+            drawFlaps(out, pose, v);
+        } else if (design != null && v.maps() && p != null && p.result() != null && side == (v.anchor().side() != 0)) {
             drawGhost(out, pose, v, p);
             drawDesign(out, pose, v, planform, mouseX, mouseY);
         }
@@ -2699,6 +3097,7 @@ public class WingDiagramScreen extends Screen {
         int room = switch (tab) {
             case SPAN -> 4;
             case CHORD, NACA -> 5;
+            case FLAPS -> 4;
             default -> Integer.MAX_VALUE;
         };
         if (noteLines(width) <= room) {
