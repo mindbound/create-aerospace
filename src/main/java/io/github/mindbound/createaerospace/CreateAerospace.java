@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelCommands;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
+import io.github.mindbound.createaerospace.compat.AtmosphericsWind;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
 import io.github.mindbound.createaerospace.wing.WingForces;
@@ -53,6 +54,9 @@ public final class CreateAerospace {
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
+        if (ModList.get().isLoaded("aeronauticswinds")) {
+            event.enqueueWork(AtmosphericsWind::register);
+        }
         // One line in the log with the versions Aerospace runs against, for reading crash reports and logs.
         String deps = HARD_DEPENDENCIES.stream()
                 .map(id -> id + " " + ModList.get().getModContainerById(id)

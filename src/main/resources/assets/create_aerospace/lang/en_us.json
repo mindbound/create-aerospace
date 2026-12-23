@@ -87,7 +87,7 @@
   "create_aerospace.wing_diagram.hands_off": "Hands off: %s m/s, sinks %s m/s",
   "create_aerospace.wing_diagram.hands_off.none": "Hands off: no steady glide",
   "create_aerospace.wing_diagram.flying": "Now: %s m/s, sinks %s m/s",
-  "create_aerospace.wing_diagram.hands_off.tip": "The glide the craft settles into by itself, at the angle where its wings neither lift nor drop the nose, and how it flies now (over the last second). Straight and level-winged, without thrust or wind, the two should agree within a few percent after a minute. No steady glide: move weight forward or aft, or tilt the tail.",
+  "create_aerospace.wing_diagram.hands_off.tip": "The glide the craft settles into by itself, at the angle where its wings neither lift nor drop the nose, and how it flies now through the air (over the last second), wind taken out. Straight and level-winged, without thrust and in a steady wind, the two should agree within a few percent after a minute; gusts, or wind that changes with height, move them apart. No steady glide: move weight forward or aft, or tilt the tail.",
   "create_aerospace.wing_diagram.status.error": "Couldn't work out the figures: %s",
   "create_aerospace.wing_diagram.status.kept": "Made by a newer Aerospace: read only.",
   "create_aerospace.wing_diagram.status.truncated": "Nearest %s panels only.",

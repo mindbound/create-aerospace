@@ -17,6 +17,7 @@ import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.wing.WingAssembly;
 import io.github.mindbound.createaerospace.wing.WingDesign;
 import io.github.mindbound.createaerospace.wing.WingDesignSampler;
+import io.github.mindbound.createaerospace.wing.WingForces;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import io.github.mindbound.createaerospace.wing.WingSolver;
 import net.minecraft.client.gui.GuiGraphics;
@@ -1666,8 +1667,8 @@ public class WingDiagramScreen extends Screen {
         }
     }
 
-    // The glide the craft settles into by itself, and how it flies now: from its places, as Sable's own velocity reads a
-    // little too much sink. Flying straight and hands off the two agree.
+    // The glide the craft settles into by itself, and how it flies now, through the air: from its places, as Sable's own velocity reads a
+    // little too much sink. Flying straight in a steady wind and hands off the two agree.
     private void flightNotes(@Nullable Built built, @Nullable WingAssembly.Flight fl) {
         if (built == null || fl == null || fl.damped() == null || !onThisCraft(built)) {
             return;
@@ -1677,7 +1678,9 @@ public class WingDiagramScreen extends Screen {
         notes.add(new Row((p == null ? Component.translatable(KEY + "hands_off.none")
                 : Component.translatable(KEY + "hands_off", fmt("%.1f", p.speed()), fmt("%.1f", p.sinkRate()))).getString(), "", INK, tip, false));
         Vector3d flown = track.size() < 21 ? new Vector3d() : new Vector3d(track.getLast()).sub(track.getFirst());
-        if (flown.length() > 1) {
+        boolean parked = flown.length() < 0.1;
+        flown.sub(WingForces.wind(diagram.level(), new Vector3d(diagram.getX(), diagram.getY(), diagram.getZ())));
+        if (!parked && flown.length() > 1) {
             notes.add(new Row(Component.translatable(KEY + "flying", fmt("%.1f", flown.length()), fmt("%.1f", -flown.y)).getString(), "", INK, tip, false));
         }
     }

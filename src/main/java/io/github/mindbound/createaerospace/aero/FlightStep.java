@@ -35,7 +35,7 @@ public final class FlightStep {
     private LiftingSystem.StripLoad[] loads = {};
     private Vector3D way = Vector3D.ZERO;
 
-    /** The craft's velocity the last loads were worked out at, craft axes. */
+    /** The craft's velocity through the air the last loads were worked out at, craft axes. */
     public Vector3D way() {
         return way;
     }
@@ -43,6 +43,22 @@ public final class FlightStep {
     /** The strips' loads of the last step, in the lifting system's order; empty if there was none. */
     public LiftingSystem.StripLoad[] loads() {
         return loads;
+    }
+
+    /** The last loads just as they are, on a craft that something holds so that it doesn't give way to them. */
+    public Impulse unyielding(Vector3D centre, double dt) {
+        Vector3D[] sum = sum(centre);
+        return new Impulse(sum[0].scalarMultiply(dt), sum[1].scalarMultiply(dt));
+    }
+
+    // the loads' force, and their moment about the centre of mass
+    private Vector3D[] sum(Vector3D centre) {
+        Vector3D force = Vector3D.ZERO, moment = Vector3D.ZERO;
+        for (LiftingSystem.StripLoad l : loads) {
+            force = force.add(l.force());
+            moment = moment.add(l.point().subtract(centre).crossProduct(l.force())).add(l.moment());
+        }
+        return new Vector3D[] {force, moment};
     }
 
     /** Forgets the last step: the wings did nothing for a while (at rest, no air, no wing). */
@@ -56,11 +72,12 @@ public final class FlightStep {
      * @param centre  its centre of mass in the lifting system's frame
      * @param inertia about the centre of mass, craft axes
      * @param v       the velocity of its centre of mass, world axes; {@code w} its spin
+     * @param wind    how the air itself moves at each strip, world axes, m/s; null: it doesn't
      * @param gravity world axes, m/s^2
      * @param late    the share of the step by which the integrator's own velocity runs ahead of the one it moves the craft with
      */
     public Impulse step(LiftingSystem wing, double density, Vector3D[] axes, Vector3D centre, double mass, double[][] inertia,
-                        Vector3D v, Vector3D w, Vector3D gravity, double dt, double late) {
+                        Vector3D v, Vector3D w, Vector3D[] wind, Vector3D gravity, double dt, double late) {
         if (lastV == null) {
             otherV = Vector3D.ZERO;
             otherW = Vector3D.ZERO;
@@ -68,17 +85,20 @@ public final class FlightStep {
             otherV = otherV.scalarMultiply(1 - LEARN).add(LEARN, toCraft(lastAxes, v.subtract(lastV).subtract(addedV).subtract(dt, gravity)));
             otherW = otherW.scalarMultiply(1 - LEARN).add(LEARN, toCraft(lastAxes, w.subtract(lastW).subtract(addedW)));
         }
-        Vector3D v0 = toCraft(axes, v), spin = toCraft(axes, w), g = toCraft(axes, gravity), u = v0.subtract(late * dt, g);
+        // from here on as seen by someone who drifts with the air: a steady wind carries a craft along and changes nothing else
+        Vector3D drift = mean(wing, wind);
+        Vector3D v0 = toCraft(axes, v.subtract(drift)), spin = toCraft(axes, w), g = toCraft(axes, gravity), u = v0.subtract(late * dt, g);
         way = u;
         int n = wing.size();
-        Vector3D[] air = new Vector3D[n];
+        Vector3D[] air = new Vector3D[n], gust = new Vector3D[n];
         double[] rho = new double[n];
         Arrays.fill(rho, density);
         double[][] a = new double[6][6], d = new double[6][6];
         for (int i = 0; i < n; i++) {
             Strip s = wing.strip(i);
             Vector3D r = s.quarterChord().subtract(centre);
-            air[i] = u.add(spin.crossProduct(r)).negate();
+            gust[i] = wind == null ? Vector3D.ZERO : toCraft(axes, wind[i].subtract(drift));
+            air[i] = gust[i].subtract(u).subtract(spin.crossProduct(r));
             double k = DAMPING * 0.5 * density * air[i].getNorm() * s.area() * s.section().liftSlope();
             double[] b = six(s.normal(), r.crossProduct(s.normal()));
             for (int p = 0; p < 6; p++) {
@@ -88,13 +108,13 @@ public final class FlightStep {
             }
         }
         loads = wing.loads(air, rho);
-        Vector3D force = Vector3D.ZERO, moment = Vector3D.ZERO;
-        for (LiftingSystem.StripLoad l : loads) {
-            force = force.add(l.force());
-            moment = moment.add(l.point().subtract(centre).crossProduct(l.force())).add(l.moment());
+        double given = 0; // what the air's own motion about its mean can add to the craft's energy
+        for (int i = 0; i < n; i++) {
+            given += Math.max(0, 2 * dt * loads[i].force().dotProduct(gust[i]));
         }
         // (M + dt D) x = dt (F - D e): e is what the rest adds meanwhile, and the turning of the craft under its velocity
-        double[] f = six(force, moment), rhs = new double[6];
+        Vector3D[] sum = sum(centre);
+        double[] f = six(sum[0], sum[1]), rhs = new double[6];
         double[] e = six(otherV.add(dt, g.add(u.crossProduct(spin))), otherW);
         for (int p = 0; p < 6; p++) {
             double met = 0;
@@ -118,9 +138,9 @@ public final class FlightStep {
             return Impulse.NONE;
         }
         Vector3D dv = new Vector3D(x[0], x[1], x[2]), dw = new Vector3D(x[3], x[4], x[5]);
-        // still air takes energy from a craft, never gives it any (what gravity gives in a step aside)
+        // air that moves as one takes energy from a craft, never gives it any (what gravity gives in a step aside)
         Vector3D v1 = v0.add(dv), w1 = spin.add(dw);
-        double before = mass * (v0.getNorm2Sq() + g.getNorm2Sq() * dt * dt) + spin.dotProduct(times(inertia, spin));
+        double before = mass * (v0.getNorm2Sq() + g.getNorm2Sq() * dt * dt) + spin.dotProduct(times(inertia, spin)) + given;
         double after = mass * v1.getNorm2Sq() + w1.dotProduct(times(inertia, w1));
         if (after > before) {
             double k = Math.sqrt(before / after);
@@ -138,6 +158,17 @@ public final class FlightStep {
         addedV = toWorld(axes, dv);
         addedW = toWorld(axes, dw);
         return out;
+    }
+
+    /** The wind over the wings as a whole; world axes. */
+    public static Vector3D mean(LiftingSystem wing, Vector3D[] wind) {
+        Vector3D sum = Vector3D.ZERO;
+        double area = 0;
+        for (int i = 0; wind != null && i < wind.length; i++) {
+            sum = sum.add(wing.strip(i).area(), wind[i]);
+            area += wing.strip(i).area();
+        }
+        return area > 0 ? sum.scalarMultiply(1 / area) : Vector3D.ZERO;
     }
 
     private static double[] six(Vector3D a, Vector3D b) {

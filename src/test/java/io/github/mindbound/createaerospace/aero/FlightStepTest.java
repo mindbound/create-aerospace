@@ -116,7 +116,7 @@ class FlightStepTest {
     }
 
     private static FlightStep.Impulse impulse(FlightStep step, LiftingSystem wing, Body b, double dt) {
-        return step.step(wing, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, GRAVITY, dt, LATE);
+        return step.step(wing, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, null, GRAVITY, dt, LATE);
     }
 
     /** At the angle of attack that carries the craft's weight at that speed, flying level. */
@@ -165,6 +165,95 @@ class FlightStepTest {
     @Test
     void aSteadyOutsidePushIsLearned() {
         glides(0.5, 0.005);
+    }
+
+    // ---- in wind ---------------------------------------------------------------------------------------------------
+
+    private static Vector3D[] everywhere(LiftingSystem wing, Vector3D wind) {
+        Vector3D[] all = new Vector3D[wing.size()];
+        Arrays.fill(all, wind);
+        return all;
+    }
+
+    private static FlightStep.Impulse impulse(FlightStep step, LiftingSystem wing, Body b, Vector3D[] wind, double dt) {
+        return step.step(wing, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, wind, GRAVITY, dt, LATE);
+    }
+
+    /** Twenty seconds in a wind from the side and behind, with Sable's drag taken against the air: the still flight, carried along. */
+    @Test
+    void aSteadyWindOnlyCarriesIt() {
+        LiftingSystem wing = craft(Math.toRadians(-3));
+        Vector3D wind = new Vector3D(-6, 9, 1);
+        Body still = level(wing, 15, 25), b = level(wing, 15, 25);
+        still.w = b.w = new Vector3D(0.8, 0.2, -0.3);
+        b.v = b.v.add(wind);
+        FlightStep one = new FlightStep(), other = new FlightStep();
+        for (int i = 0; i < 800; i++) {
+            still.push(impulse(one, wing, still, DT));
+            still.move(DT);
+            b.push(impulse(other, wing, b, everywhere(wing, wind), DT));
+            b.v = b.v.add(UNIVERSAL_DRAG * DT, wind);
+            b.move(DT);
+        }
+        // the wind's push goes in before Sable's drag comes out, and it moves the craft in between
+        assertEquals(0, b.x.subtract(20 * (1 + UNIVERSAL_DRAG * DT), wind).distance(still.x), 1e-3);
+        assertEquals(0, b.axes[1].distance(still.axes[1]), 1e-6);
+        assertEquals(0, other.way().distance(one.way()), 1e-6);
+    }
+
+    /** Air that rises under one half of the wing only rolls the craft as much as the same in steps 20 times as short does. */
+    @Test
+    void aGustUnderOneWingRollsIt() {
+        LiftingSystem wing = craft(0);
+        double[] roll = new double[2];
+        for (int k = 0; k < 2; k++) {
+            double dt = k == 0 ? DT : DT / 20;
+            Vector3D[] gust = everywhere(wing, Vector3D.ZERO);
+            for (int i = 0; i < gust.length; i++) {
+                gust[i] = wing.strip(i).quarterChord().getY() > 0 ? new Vector3D(0, 0, 3) : Vector3D.ZERO;
+            }
+            Body b = level(wing, 40, 20);
+            FlightStep step = new FlightStep();
+            for (int i = 0; i < Math.round(0.4 / dt); i++) {
+                b.push(impulse(step, wing, b, gust, dt));
+                b.move(dt);
+            }
+            roll[k] = b.own(b.w).getX();
+        }
+        assertTrue(roll[1] > 0.1, "it hardly rolls: " + roll[1]);
+        assertEquals(roll[1], roll[0], 0.05 * roll[1]);
+    }
+
+    /** The craft, its weight and the wind turned together: it feels the same. */
+    @Test
+    void whichWayTheWorldLiesDoesntMatter() {
+        LiftingSystem wing = craft(0);
+        Vector3D[] gust = everywhere(wing, new Vector3D(4, 1, 0));
+        gust[0] = new Vector3D(0, 2, 3);
+        Body b = level(wing, 40, 20);
+        Rotation r = new Rotation(new Vector3D(1, 2, 3), 1.3, RotationConvention.VECTOR_OPERATOR);
+        FlightStep.Impulse plain = impulse(new FlightStep(), wing, b, gust, DT);
+        FlightStep.Impulse turned = new FlightStep().step(wing, RHO, turned(r, b.axes), CENTRE, b.mass, b.inertia, r.applyTo(b.v), r.applyTo(b.w),
+                turned(r, gust), r.applyTo(GRAVITY), DT, LATE);
+        assertEquals(0, plain.linear().distance(turned.linear()), 1e-9 * plain.linear().getNorm());
+        assertEquals(0, plain.angular().distance(turned.angular()), 1e-9 * plain.angular().getNorm());
+    }
+
+    private static Vector3D[] turned(Rotation r, Vector3D[] all) {
+        return Arrays.stream(all).map(r::applyTo).toArray(Vector3D[]::new);
+    }
+
+    /** Air that turns about a craft at rest sets it turning, though its mean is still. */
+    @Test
+    void airThatTurnsTakesARestingCraftWithIt() {
+        LiftingSystem wing = craft(0);
+        Vector3D[] gust = everywhere(wing, Vector3D.ZERO);
+        for (int i = 0; i < gust.length; i++) {
+            gust[i] = new Vector3D(0, 0, 0.5 * wing.strip(i).quarterChord().getY());
+        }
+        Body b = new Body(4);
+        Vector3D about = new FlightStep().step(wing, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, gust, Vector3D.ZERO, DT, 0).angular();
+        assertTrue(about.getX() > 0.01 * b.mass, "no push: " + about);
     }
 
     // ---- fast ------------------------------------------------------------------------------------------------------

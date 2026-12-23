@@ -21,7 +21,7 @@ gradle-app.setting
 .classpath
 
 # The pack's jars (libs/README.md, runmods/README.md) and the dev runs
-libs/*.jar
+libs/**/*.jar
 runmods/**/*.jar
 run/
 run-server/

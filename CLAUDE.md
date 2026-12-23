@@ -4,11 +4,15 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-23 (01:57): wings step 5, the Sable hookup (Arets, 2026-12-22: "Yes, I agree, Sable hookup comes next"):
+Last updated: 2026-12-23 (04:20): wind on the wings (Arets: "I agree! We should try to follow the world's physics instead of
+trying to dodge out of it."): wings read the air from Sable's shared wind hook and an adapter puts Create: Atmospherics' wind there;
+built in `claude-tmp\claude\aerospace-build-8`, reviewed three times, 175 game tests (with and without Atmospherics), 106 unit tests,
+118 mutation checks of the wind's and the hookup's rules, flown in the dev client with the pack's settings; copied into this clone uncommitted on top of ce59452; commit
+draft `claude-tmp\claude\aerospace-hookup\COMMIT_MSG-wind.txt`. Next: the first control surface, a flap as a sub-level. Before
+that, 01:57: wings step 5, the Sable hookup (Arets, 2026-12-22: "Yes, I agree, Sable hookup comes next"):
 crafts fly on their aero panels; built in `claude-tmp\claude\aerospace-build-7`, two critiques of the plan and four reviews
 (17, 13, 8 and 5 real problems, fixed or listed as known limits), 163 game tests, 102 unit tests, 381 mutation checks, dev client with and
-without Sodium, gliders flown; copied into this clone uncommitted on top of 3f00479; commit draft
-`claude-tmp\claude\aerospace-hookup\COMMIT_MSG.txt`. Next: the first control surface, a flap as a sub-level (see Decisions). Before
+without Sodium, gliders flown; committed and pushed by Arets as ce59452. Next: the first control surface, a flap as a sub-level (see Decisions). Before
 that, 2026-12-22 (13:20): wings step 6 part 5, fins (a side view, a fin picked, designed and laid like a wing, yaw
 stability, a deeper flap no longer taken for the wing; Arets's go-ahead after part 4: "Yeah, that sounds right to me. The
 next part's checklist also looks good."): built in `aerospace-build-6`, a plan critique and three review rounds (20, 7
@@ -195,7 +199,14 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   other's copies), `copy_part5.py <target>`, `screenshots-part5\`, `COMMIT_MSG-part5.txt`, `flap\` (Python models that fit the
   flap rule's weights on made-up wings: `fit3.py`, `gap3.py`), `fins\gt.sh` (the game tests); `ScratchPlanform.java` runs the fin
   scene for tags starting with `pf`.
-- The Sable hookup (step 5), in the scratch copy `claude-tmp\claude\aerospace-build-7` (the newest); everything else in
+- Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
+  `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
+- The wind (after step 5), in the scratch copy `claude-tmp\claude\aerospace-build-8` (the newest), in `aerospace-hookup\`:
+  `wind_gt.sh` (the game tests without and with Atmospherics, side by side, 45 s; `EXTRA=<jar>` adds a mod to the second),
+  `wind_flight.sh <f...>` (a flight in the dev client with the pack's Atmospherics settings and packfixes), `copy_wind.py <target>`,
+  `COMMIT_MSG-wind.txt`, `scratchSails.java.txt` (how hard Create sails are pushed). Breaks: `aerospace-diagram\mutate8.py` run by
+  `mutate_par8.py` (N* are the wind's). Sable's source to study: `C:\Users\astro\Downloads\sable` (Arets's fork, 2.0.7; no PRs).
+- The Sable hookup (step 5), in the scratch copy `claude-tmp\claude\aerospace-build-7`; everything else in
   `claude-tmp\claude\aerospace-hookup\`: `PLAN.md` (the plan built from), `review\result.md` to `result-4.md`, `copy_hookup.py
   <target>`, `COMMIT_MSG.txt`, `sim\` (Sable's integrator with a craft in it, plain Java), `jitter.py`, `atm.sh` (Create: Atmospherics'
   settings compared, `atmospherics-measured.md`). Breaks: `aerospace-diagram\mutate7.py` run by `mutate_par7.py` (W* and U* are
@@ -263,13 +274,16 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   lifting system, figures and the polar table; `fly` for mass, centre of mass and air), `WingSolver` (one daemon
   thread, newest job per slot wins; `surfaceWing`, `sameSurface` and `MAIN`: which wing a sheet's surface offset
   picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingForces` (step 5: the listener on Sable's
-  physics step; per craft its panels, flight direction, wing and impulse, and the arrows for Simulated's diagram), `WingDesign` (part 2: stations y,
+  physics step; per craft its panels, flight direction, wing and impulse, and the arrows for Simulated's diagram; `wind`: how the
+  air moves at a place), `WingDesign` (part 2: stations y,
   LE, TE; presets, split, merge; NBT; part 3: a section and incidence, `meanChord`; part 4: a station's dihedral,
   twist and own section, `smooth`, `rise`, `angleAt`, `sectionAt`, the edits that keep them),
   `WingDesignSampler` (part 2: a design laid onto the main wing's panels: new design layers, marks, the anchor, the
   cells to fill, refusals; `asBuilt`; `point`/`coords` map design and snapshot coordinates; part 3: the heights pass
   laying a section, `reachRefusal`; part 4: `Levels`, the steps and the one dihedral that fits them, each line at its
   own height, angle and section, the refusal of a torn wing).
+- `src/main/java/.../compat/`: code for optional mods, loaded only with them. `AtmosphericsWind`: Create: Atmospherics' wind for
+  Sable's hook (4-block cells, one reading a tick; still air under solid blocks and water).
 - `src/main/java/.../aero/Airfoil.java` (part 3): a wing section as designed: camber and thickness at six stations,
   nose radius, trailing edge, all in 1/65536 of the chord; monotone cubics; `moved` (the handles' drags), the NACA
   library (`LIBRARY`, `naca`, `entryOf`), `section(points)` for the estimates.
@@ -413,10 +427,56 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   checked by a second, the flap rule's by models) found 20, 7 and 4 real problems, all fixed but one known limit. Dev client with and without
   Sodium (`claude-tmp\claude\aerospace-diagram\screenshots-part5\`). Next: the Sable hookup (step 5).
 - 2026-12-23, wings step 5 (the Sable hookup: a craft's panels carry it in Sable's physics; two lines on the sheet), built in
-  `aerospace-build-7` and copied into this clone uncommitted on top of 3f00479: 163 game tests and 102 unit tests pass, `gradlew
+  `aerospace-build-7`, committed and pushed by Arets as ce59452: 163 game tests and 102 unit tests pass, `gradlew
   build` clean; each of 381 deliberate breaks fails a test. In the tests a glider's speed and sink come out within 0.3 % of the
   sheet's; in the dev client one of 40 kpg (13 x 2 as NACA 2412, tail at -1.5 degrees) flew 15.7 m/s sinking 2.9 where the sheet said
-  15.7 and 3.0. Not checked: the whole pack, two players on a server. Next: a flap as a sub-level.
+  15.7 and 3.0. Not checked: the whole pack, two players on a server. Next: the wind, then a flap as a sub-level.
+- 2026-12-23, wind on the wings, built in `aerospace-build-8` and copied into this clone uncommitted on top of ce59452: 175 game
+  tests (without and with Create: Atmospherics; once with Create: Mechanical Drive and Offroad Step Up too) and 106 unit tests pass; each of
+  118 deliberate breaks of the wind's and the hookup's rules fails a test (the other parts' weren't run again: nothing of theirs
+  changed). In the dev client with
+  the pack's Atmospherics settings and packfixes 1.47.0 the 40 kpg glider flew 15.4 to 16.2 m/s through the air sinking 2.8 to 3.1, with
+  and without Sodium, where its sheet says 15.7 and 3.0; higher up, in 6.6 m/s of wind that grew weaker below it, it took some 40 s to settle.
+  Not checked: the whole pack, two players on a server. Next: a flap as a sub-level.
+
+## Wind on the wings: what was learned (2026-12-23)
+
+- Sable's hook: `SubLevelHelper.registerWindProvider` (a function of place and level, m/s; places are mostly plot coordinates, the
+  client asks too, there is no taking it back) and `getVelocityRelativeToAir`. Wind Tunnel registers its tunnels there; Gadgets &
+  Gizmos, Create Propulsion, Create Stats and Dashpanels Extra read it; Atmospherics 2.1.0 doesn't register.
+- With Wind Tunnel installed Create's sails and every other lift block read the hook as well, so Atmospherics' wind pushes ships
+  with sails about twice as hard as its own hull drag alone does (4.3 instead of 2.4 m/s after a second in 10 m/s).
+- Sable's universal drag (0.09 a second) works against the ground. With wind that is wrong by its share of the wind's speed: a 10 m/s
+  headwind cut a glider's sink from 3.95 to 2.44 m/s, a crosswind turned its nose by 25 degrees. `WingForces` gives back mass x 0.09 x
+  wind, so a steady wind only carries a craft along (tested against the same flight in still air).
+- Sable wakes a sleeping body only when the impulse on it changed by more than about 0.003 since the last step: a push repeated
+  exactly lets a parked craft sleep in wind. So at rest the push is held, worked out anew every 21st step and changed only if it
+  differs by over 5 % of the weight.
+- At rest the plain sum of the strips' forces is given (`FlightStep.unyielding`): the implicit step counts on the craft giving way,
+  and gave one that something holds only 80 to 90 % of its lift and a false pitching moment.
+- A craft on Offroad's wheel mounts or a rope never reads a velocity near zero in the physics step (gravity's 0.13 m/s, and what the
+  mounts just did): rest is judged by the way it went since the last step.
+- Offroad's wheels have no static hold: along their way they only resist, in proportion to speed (four small tyres: 60 N for each m/s,
+  300 with the brake full on). Hence the drag's share of the wind fades out below 2 m/s over the ground for a craft that stands on them,
+  or on those of a craft joined to it (`WingForces.stands`): any block named `*wheel_mount` (Create: Mechanical Drive's roll the same but
+  aren't Offroad's class) with ground or another craft within three blocks below it. The mounts are asked, not the craft's box: a scan of
+  a 100-block airship's box took 5 to 8 ms, 40 times a second. A 40 kpg glider on four small wheels stays put in up to 6 m/s and creeps
+  2.6 blocks a minute in 8.
+- What touches nothing (an airship at rest, a plane hovering) gets each new reading of the wind as it comes, or it would hang still in
+  a gale. Sable tells no contacts, so the world's blocks and the crafts near its box are asked, every 21st step at rest.
+- A parked glider without wheels (40 kpg, 26 m2, level) holds until about 28 m/s head-on (worked out: lift takes weight off the ground,
+  then the push beats its friction of 0.525); in the tests 5 m/s leaves it and 36 m/s carries it off.
+- What a held push leaves behind when the wing changes under it is the old wing's: it is worked out anew at once.
+- In game tests only Sable's physics runs, no block entity ticks: a bearing's joint never holds there.
+- Whether a craft flies nose first is asked of its way over the ground and through the air both, or a parked one in a headwind, or one
+  adrift with the wind, would fix its direction.
+- Atmospherics' wind is read once per tick and 4-block cell and kept by level in a weak map (or the client's level would never go);
+  a kept reading costs under 1 us.
+
+Known limits: a heavy craft already rolling on unbraked wheels can roll on with the wind; a craft with wheels hovering within three blocks
+of the ground counts as standing, so does an airship roped to a craft that stands on its wheels (both only below 2 m/s); hulls without panels under a rotor or a swing
+wing are still slowed against the ground; crafts with fins only feel no wind; a roof that is part of another craft isn't seen. Before a
+public release: ProtoManly's Weather (`pmweather`) and Atmospherics both giving wind would add up.
 
 ## The Sable hookup (step 5): what was learned (2026-12-23)
 
@@ -449,7 +509,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   craft longer than wide flew sideways.
 - Create: Atmospherics 2.1.0 with the pack's settings puts its own drag on every craft: the glider dives, then flies 12 m/s and is
   carried 200 blocks sideways. `hullDragCoefficient = 0.0` alone (`config\aeronauticswinds-common.toml`) puts it right and leaves its
-  Windcatchers their force (read, not flown). The pack's setting is Arets's to decide.
+  Windcatchers their force (read, not flown). Arets chose a packfix instead (packfixes 1.47.0, `atmospherics_wing_hull_drag`): no
+  hull drag on crafts that fly on aero panels.
 - A camera moved once a tick makes a flying craft look as if it shook along its length; the craft itself is drawn within a millimetre
   of its path. Camera moves in a test client belong in the frame, at `renderPose`.
 - Gliders as people build them: level plain panels trim near no lift and dive at 25 to 40 m/s, depending on their weight; without
@@ -475,7 +536,7 @@ Known limits:
 - A sheet turned while a hull has no wing can lose to an untouched one that comes aboard with the wing.
 - Impulses other blocks give Sable directly (Create sails, levitite) count twice in what is learned: about 1 % with a few
   sails, 4.5 % when such a push carries half the weight, 8 % at four fifths.
-- A real stall comes 2 to 4 % slower than the sheet's stall row. Wings feel no wind (Create: Atmospherics').
+- A real stall comes 2 to 4 % slower than the sheet's stall row.
 
 For the flaps: a flap's air force and hinge moment come per strip; its loads go to the parent craft beside `FlightStep`, never
 into its `moment`; one function should give a craft's panels with the flaps at home; trailing edge down is positive; the row a

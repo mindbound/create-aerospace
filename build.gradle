@@ -40,12 +40,20 @@ def packJars = [
         'create-aeronautics-bundled-1.21.1-*.jar',
         'copycats-*+mc.1.21.1-neoforge.jar',
 ]
+// Mods Aerospace has code for but runs without. They go to libs/optional/, and into a run only with -Poptional.
+def optionalPackJars = [
+        'create_atmospherics-*.jar',
+]
 
 tasks.register('syncPackJars', Sync) {
     group = 'aerospace'
     description = "Copies the hard dependencies from the pack's mods folder (-PpackMods) into libs/."
     onlyIf("the pack's mods folder exists") { packMods.isDirectory() }
     from(packMods) { include packJars }
+    from(packMods) {
+        include optionalPackJars
+        into 'optional'
+    }
     into 'libs'
     preserve { include '*.md' }
 }
@@ -78,7 +86,7 @@ def hipparchusModules = ['core', 'geometry', 'ode', 'fitting', 'optim', 'filteri
 
 dependencies {
     // Compile-only: the pack provides these mods at run time; nothing of theirs is bundled.
-    compileOnly fileTree('libs') { include '*.jar'; builtBy 'syncPackJars' }
+    compileOnly fileTree('libs') { include '*.jar', 'optional/*.jar'; builtBy 'syncPackJars' }
     compileOnly files(nestedJars.map { it.asFileTree.matching { include '*.jar' } }).builtBy('extractNestedJars')
 
     // Bundled (jar-in-jar): Orekit for orbital mechanics and the Hipparchus maths it is built on, both
@@ -158,6 +166,9 @@ dependencies {
         description = "Puts the jars from libs/ and runmods/ into ${dir}/mods."
         dependsOn 'syncPackJars'
         from('libs') { include '*.jar' }
+        if (project.hasProperty('optional')) {
+            from('libs/optional') { include '*.jar' }
+        }
         from('runmods') { include '*.jar' }
         if (run == 'Client') {
             from('runmods/client') { include '*.jar' }

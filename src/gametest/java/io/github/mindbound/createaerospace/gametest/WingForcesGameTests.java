@@ -1,8 +1,12 @@
 package io.github.mindbound.createaerospace.gametest;
 
+import com.enzonic.aeronauticswinds.WindsSim;
+import com.enzonic.aeronauticswinds.config.WindsConfig;
 import com.mojang.authlib.GameProfile;
 import com.simibubi.create.content.contraptions.glue.SuperGlueEntity;
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.physics.constraint.ConstraintJointAxis;
 import dev.ryanhcode.sable.api.physics.constraint.GenericConstraintConfiguration;
 import dev.ryanhcode.sable.api.physics.force.ForceGroups;
@@ -10,6 +14,7 @@ import dev.ryanhcode.sable.api.physics.force.QueuedForceGroup;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
+import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlockEntity;
 import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -40,18 +45,24 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -75,6 +86,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 
 /**
@@ -92,12 +104,16 @@ public final class WingForcesGameTests {
     private WingForcesGameTests() {}
 
     private static void fly(GameTestHelper helper, Consumer<Sky> test) {
+        listen();
         for (int x = -5; x <= 5; x++) {
             for (int z = -5; z <= 5; z++) {
                 helper.getLevel().setChunkForced((HOME.getX() >> 4) + x, (HOME.getZ() >> 4) + z, true);
             }
         }
         helper.runAfterDelay(40, () -> {
+            if (ModList.get().isLoaded("aeronauticswinds")) {
+                Atmospherics.blows(false);
+            }
             Sky sky = new Sky(helper);
             try {
                 test.accept(sky);
@@ -345,15 +361,21 @@ public final class WingForcesGameTests {
             return p;
         }
 
-        /** Lets a craft go off its trim and holds the last 20 of 80 seconds against the sheet's glide. */
         Glide.Point glides(ServerSubLevel c) {
+            return glides(c, new Vector3d());
+        }
+
+        /** Lets a craft go off its trim and holds the last 20 of 80 seconds against the sheet's glide, as seen from the air. */
+        Glide.Point glides(ServerSubLevel c, Vector3dc wind) {
             Glide.Point p = handsOff(c);
             double path = Math.atan2(1, p.ratio());
-            set(c, home, new Quaterniond().rotateZ(path - p.alpha()), new Vector3d(-1.1 * p.speed() * Math.cos(path), -p.speed() * Math.sin(path), 0), new Vector3d());
+            Quaterniond heading = new Quaterniond().rotateY(1); // along none of the world's axes
+            set(c, home, new Quaterniond(heading).rotateZ(path - p.alpha()),
+                    heading.transform(new Vector3d(-1.1 * p.speed() * Math.cos(path), -p.speed() * Math.sin(path), 0)).add(wind), new Vector3d());
             double fell = 0, went = 0;
             for (int i = 0; i < 1600; i++) {
                 container.tick();
-                Vector3dc at = c.logicalPose().position(); // the height it lost, not the velocity Sable gives, which runs ahead
+                Vector3dc at = c.logicalPose().position().fma(-0.05, wind, new Vector3d()); // the height it lost, not the velocity Sable gives, which runs ahead
                 if (i >= 1200) {
                     fell += (home.y - at.y()) / 20;
                     went += Math.hypot(at.x() - home.x, at.z() - home.z) / 20;
@@ -387,6 +409,7 @@ public final class WingForcesGameTests {
         void clear() {
             carried = null;
             watched = null;
+            air = null;
             List.copyOf(container.getAllSubLevels()).forEach(this::drop);
             floor(false);
             // a dropped craft leaves its sheets where the next one is built, which would take them aboard
@@ -480,6 +503,7 @@ public final class WingForcesGameTests {
     }
 
     private static @Nullable ServerSubLevel carried, watched;
+    private static double share; // of the carried one's weight
     private static final List<Vector3d> SPEEDS = new ArrayList<>(); // the watched craft's, before each physics step
     private static boolean listening;
 
@@ -495,7 +519,7 @@ public final class WingForcesGameTests {
             SPEEDS.add(e.getPhysicsSystem().getPipeline().getLinearVelocity(watched, new Vector3d()));
         }
         if (carried != null && !carried.isRemoved()) {
-            Vector3d up = carried.logicalPose().transformNormalInverse(new Vector3d(0, 5.5 * carried.getMassTracker().getMass() * e.getTimeStep(), 0));
+            Vector3d up = carried.logicalPose().transformNormalInverse(new Vector3d(0, share * 11 * carried.getMassTracker().getMass() * e.getTimeStep(), 0));
             carried.getOrCreateQueuedForceGroup(ForceGroups.LEVITATION.get()).getForceTotal().applyLinearAndAngularImpulse(up, new Vector3d());
         }
     }
@@ -503,11 +527,11 @@ public final class WingForcesGameTests {
     /** A force of someone else's holds half the weight: the glide is that of half the weight. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
     public static void aHalfCarriedGliderFliesAsHalfItsWeight(GameTestHelper helper) {
-        listen();
         fly(helper, sky -> {
             ServerSubLevel c = sky.glider();
             Glide.Point p = sky.handsOff(c);
             carried = c;
+            share = 0.5;
             // half the lift at the same angle; universal drag stays that of the whole craft
             double cl = p.lift(), cd = p.drag(), area = WingAssembly.build(sky.snapshot(c), sky.wake(c), null, true).figures().area();
             double q = 0.5 * sky.density(sky.home) * area, mass = c.getMassTracker().getMass(), speed = p.speed();
@@ -530,6 +554,376 @@ public final class WingForcesGameTests {
             sky.near("half carried, speed", speed, Math.hypot(fell, went), 0.01);
             sky.near("half carried, sink", sink, fell, 0.01);
         });
+    }
+
+    // ---- in wind ---------------------------------------------------------------------------------------------------
+
+    // how the air moves at a place in the world; null: it doesn't
+    private static @Nullable UnaryOperator<Vector3d> air;
+    private static boolean told;
+
+    private static void blow(Sky sky, UnaryOperator<Vector3d> wind) {
+        air = wind;
+        if (!told) { // Sable takes a wind for good
+            told = true;
+            SubLevelHelper.registerWindProvider((pos, level) -> air == null || level != sky.level ? null
+                    : air.apply(Sable.HELPER.projectOutOfSubLevel(level, new Vector3d(pos))));
+        }
+    }
+
+    /** From the side, a little from behind and rising: through the air it glides as its sheet says. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aSteadyWindOnlyCarriesAGlider(GameTestHelper helper) {
+        fly(helper, sky -> {
+            ServerSubLevel c = sky.glider();
+            Vector3d wind = new Vector3d(7, 1, 9);
+            blow(sky, p -> new Vector3d(wind));
+            c.enableIndividualQueuedForcesTracking(true);
+            sky.glides(c, wind);
+            Vector3d lift = new Vector3d();
+            c.getOrCreateQueuedForceGroup(ForceGroups.LIFT.get()).getRecordedPointForces().forEach(a -> lift.add(a.force()));
+            Vector3d through = c.logicalPose().transformNormalInverse(sky.velocity(c).sub(wind));
+            sky.check(Math.abs(lift.angleCos(through)) < 0.02, "the lift arrows aren't square to its way through the air: %.4f", lift.angleCos(through));
+        });
+    }
+
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aStormMovesAParkedGlider(GameTestHelper helper) {
+        fly(helper, sky -> {
+            sky.floor(true);
+            ServerSubLevel c = sky.glider();
+            Vector3d at = new Vector3d();
+            int[] now = {0};
+            for (double breeze : new double[] {1.5, 5}) { // the second pushes it with a twelfth of its weight, which the ground holds
+                blow(sky, p -> new Vector3d(breeze + 0.1 * Math.sin(now[0] * 0.1), 0, 0));
+                for (now[0] = 0; now[0] < 400; now[0]++) {
+                    sky.container.tick();
+                }
+                at.set(c.logicalPose().position());
+                Object loads = ((FlightStep) inside(c, "step")).loads();
+                int solved = 0;
+                for (; now[0] < 500; now[0]++) {
+                    sky.container.tick();
+                    Object next = ((FlightStep) inside(c, "step")).loads();
+                    solved += next == loads ? 0 : 1;
+                    loads = next;
+                }
+                sky.check(at.equals(c.logicalPose().position()), "%s m/s moves it from %s to %s", breeze, at, c.logicalPose().position());
+                sky.check(breeze < 2 || solved > 5 && solved < 20, "%s m/s: worked out in %d of 100 ticks", breeze, solved);
+                sky.system.getPipeline().applyLinearAndAngularImpulse(c, new Vector3d(0, c.getMassTracker().getMass(), 0), new Vector3d(), false);
+                sky.check(sky.velocity(c).length() < 0.5, "%s m/s keeps it awake: %s", breeze, sky.velocity(c));
+            }
+            blow(sky, p -> new Vector3d(36, 0, 0)); // it had gone to sleep
+            for (int i = 0; i < 60; i++) {
+                sky.container.tick();
+            }
+            double back = c.logicalPose().position().x() - at.x;
+            sky.check(back > 3, "a storm leaves it where it is: %.2f", back);
+        });
+    }
+
+    /** An airship with wings, at rest: a wind that rises slowly takes it along. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aFloatingCraftGoesWithTheWind(GameTestHelper helper) {
+        fly(helper, sky -> {
+            ServerSubLevel c = sky.glider();
+            sky.set(c, sky.home, new Quaterniond(), new Vector3d(0, -0.13, 0), new Vector3d());
+            carried = c;
+            share = 1 - 0.13 * 0.09 / 11; // a push once a step and gravity all along it leave it rising by 0.13 m/s
+            double[] wind = {0};
+            blow(sky, p -> new Vector3d(wind[0], 0, 0));
+            for (int i = 0; i < 100; i++) {
+                sky.container.tick();
+            }
+            double off = c.logicalPose().position().distance(sky.home);
+            sky.check(off < 0.1 && inside(c, "held") != null, "it moves %.2f blocks in still air", off);
+            for (int i = 0; i < 400; i++) {
+                wind[0] = Math.min(4, i * 0.04);
+                sky.container.tick();
+            }
+            Vector3d v = sky.velocity(c);
+            sky.check(v.x > 2.5 && v.x < 4.1, "after 20 s 4 m/s of wind take it along at %s", v);
+        });
+    }
+
+    /** Its push is held for half a second, but not over a change of its wing: the arrows would be drawn from the old wing's strips. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aParkedPlaneCanLoseAPanelInWind(GameTestHelper helper) {
+        fly(helper, sky -> {
+            sky.floor(true);
+            ServerSubLevel c = sky.glider();
+            blow(sky, p -> new Vector3d(8, 0, 0));
+            for (int i = 0; i < 100; i++) {
+                sky.container.tick();
+            }
+            c.enableIndividualQueuedForcesTracking(true);
+            LiftingSystem whole = WingForces.wingOf(c);
+            sky.check(inside(c, "held") instanceof FlightStep.Impulse i && i.linear().getNorm() > 0, "no push: %s", inside(c, "held"));
+            List<BlockPos> tip = List.of(sky.panels(c).get(12).rel(), sky.panels(c).get(25).rel());
+            tip.forEach(p -> sky.level.setBlock(p.offset(sky.origin(c)), Blocks.AIR.defaultBlockState(), 3));
+            sky.repeat(() -> WingForces.wingOf(c) != whole, sky.container::tick);
+            for (int i = 0; i < 30; i++) {
+                sky.container.tick();
+            }
+            sky.check(WingForces.wingOf(c).size() < whole.size(), "%d strips, before %d", WingForces.wingOf(c).size(), whole.size());
+            sky.check(inside(c, "failed").equals(false), "its wings gave up");
+        });
+    }
+
+    /** Four small wheels on the boom, two to a side. */
+    private static void wheels(Sky sky, ServerSubLevel c, BlockPos nose) {
+        for (int x : new int[] {-7, 8}) {
+            for (Direction side : new Direction[] {Direction.NORTH, Direction.SOUTH}) {
+                BlockPos at = nose.offset(sky.origin(c)).offset(x, -1, 6).relative(side);
+                sky.level.setBlock(at, BuiltInRegistries.BLOCK.get(ResourceLocation.parse("offroad:wheel_mount")).defaultBlockState()
+                        .setValue(BlockStateProperties.HORIZONTAL_FACING, side), 3);
+                ((WheelMountBlockEntity) sky.level.getBlockEntity(at)).getInventory()
+                        .setItem(0, new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("offroad:small_tire"))));
+            }
+        }
+    }
+
+    /** An aileron on a bearing stands on the wheels of the craft that holds it, while they reach the ground. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void anAileronStandsOnItsCraftsWheels(GameTestHelper helper) {
+        fly(helper, sky -> {
+            sky.floor(true);
+            ServerSubLevel c = withBearing(sky, box(0, 1, 0, 0, 0, 8), box(-8, 9, -1, -1, 4, 4), HOME.offset(1, 0, 9), Direction.SOUTH, box(1, 1, 0, 0, 10, 11), true);
+            ServerSubLevel aileron = out(sky, c);
+            Vector3d low = new Vector3d(sky.home).sub(0, 3.5, 0);
+            for (boolean there : new boolean[] {false, true}) {
+                if (there) {
+                    wheels(sky, c, sky.panels(c).getFirst().rel().offset(0, 0, -2));
+                }
+                for (Vector3d at : List.of(low, sky.home)) {
+                    sky.set(c, at, new Quaterniond(), new Vector3d(), new Vector3d());
+                    sky.container.tick();
+                    boolean stands = WingForces.stands(sky.level, aileron, true);
+                    sky.check(stands == (there && at == low), "wheels %s, at %s: stands %s", there, c.logicalPose().position(), stands);
+                }
+            }
+        });
+    }
+
+    /** Every mod's wheel mounts count, over the ground or a ship's deck three blocks down; what only a wingtip is beside doesn't. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void wheelsStandOnWhatTheyReach(GameTestHelper helper) {
+        fly(helper, sky -> {
+            List<Block> mounts = BuiltInRegistries.BLOCK.stream().filter(b -> BuiltInRegistries.BLOCK.getKey(b).getPath().endsWith("wheel_mount")).toList();
+            CreateAerospace.LOGGER.info("[wing forces] wheel mounts: {}", mounts);
+            sky.check(!mounts.isEmpty(), "no wheel mounts");
+            for (Block mount : mounts) {
+                ServerSubLevel c = sky.glider();
+                BlockPos at = sky.panels(c).getFirst().rel().offset(sky.origin(c)).offset(8, -1, 7);
+                sky.level.setBlock(at, mount.defaultBlockState(), 3);
+                BlockPos tip = BlockPos.containing(c.logicalPose().transformPosition(Vec3.atCenterOf(sky.panels(c).getFirst().rel().offset(sky.origin(c))))).below();
+                sky.level.setBlock(tip, Blocks.STONE.defaultBlockState(), 2);
+                sky.check(WingForces.stands(sky.level, c, false), "%s: a block at its wingtip isn't seen", mount);
+                sky.check(!WingForces.stands(sky.level, c, true), "%s: a block at its wingtip holds its wheels", mount);
+                sky.level.setBlock(tip, Blocks.AIR.defaultBlockState(), 2);
+                sky.check(!WingForces.stands(sky.level, c, false), "%s: it stands on air", mount);
+                Vec3 under = c.logicalPose().transformPosition(Vec3.atBottomCenterOf(at));
+                for (double gap : new double[] {2.5, 3.5}) {
+                    BlockPos ground = BlockPos.containing(under.x, HOME.getY() - 20, under.z);
+                    Vector3d low = new Vector3d(c.logicalPose().position()).add(0, ground.getY() + 1 + gap - under.y, 0);
+                    under = under.add(0, low.y - c.logicalPose().position().y(), 0);
+                    sky.set(c, low, new Quaterniond(), new Vector3d(), new Vector3d());
+                    sky.container.tick();
+                    sky.check(!WingForces.stands(sky.level, c, true), "%s: it stands on air down there", mount);
+                    sky.level.setBlock(ground, Blocks.STONE.defaultBlockState(), 2);
+                    sky.check(WingForces.stands(sky.level, c, true) == gap < 3, "%s, %s above the ground: %s", mount, gap, gap >= 3);
+                    // the same block as a craft of its own: a deck
+                    ServerSubLevel deck = SubLevelAssemblyHelper.assembleBlocks(sky.level, ground, List.of(ground), BoundingBox3i.from(List.of(ground)));
+                    sky.container.tick();
+                    sky.check(sky.level.getBlockState(ground).isAir(), "the deck is still ground");
+                    sky.check(WingForces.stands(sky.level, c, true) == gap < 3, "%s, %s above a deck: %s", mount, gap, gap >= 3);
+                    sky.drop(deck);
+                }
+                sky.drop(c);
+            }
+        });
+    }
+
+    /** Offroad's wheels never hold a craft quite still, their brakes only slow it: a breeze leaves it parked all the same. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aBreezeDoesntRollAPlaneAway(GameTestHelper helper) {
+        fly(helper, sky -> {
+            sky.floor(true);
+            ServerSubLevel c = sky.glider();
+            wheels(sky, c, sky.panels(c).getFirst().rel());
+            for (int i = 0; i < 300; i++) {
+                sky.container.tick();
+            }
+            blow(sky, p -> new Vector3d(4, 0, 0));
+            for (double taxi : new double[] {0, 1}) {
+                sky.set(c, new Vector3d(c.logicalPose().position()), new Quaterniond(c.logicalPose().orientation()), new Vector3d(-taxi, 0, 0), new Vector3d());
+                for (int i = 0; i < 600 * taxi; i++) { // it rolls to a stop
+                    sky.container.tick();
+                }
+                Vector3d at = new Vector3d(c.logicalPose().position());
+                int still = 0;
+                for (int i = 0; i < 600; i++) {
+                    sky.container.tick();
+                    still += inside(c, "held") == null ? 0 : 1;
+                }
+                double rolled = c.logicalPose().position().distance(at);
+                sky.check(still > 500, "parked on its wheels it counts as at rest in %d of 600 ticks only", still);
+                sky.check(rolled < 0.1, "a breeze rolls it %.2f blocks in half a minute, after %s m/s", rolled, taxi);
+            }
+        });
+    }
+
+    /** Held at 20 m/s of wind, on a stand: the wings push with all they have, as nothing gives way. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aHeldCraftFeelsAllOfTheWind(GameTestHelper helper) {
+        fly(helper, sky -> {
+            ServerSubLevel c = sky.glider();
+            blow(sky, p -> new Vector3d(20, 0, 0));
+            for (int i = 0; i < 2; i++) {
+                // nose up; what hangs on a rope reads as sinking by what gravity does in a step
+                sky.set(c, sky.home, new Quaterniond().rotateZ(-0.09), new Vector3d(0, -0.13, 0), new Vector3d());
+                ((Vector3d) inside(c, "last")).set(sky.home); // put there, it didn't move there
+                SPEEDS.clear();
+                watched = c;
+                sky.container.tick();
+            }
+            Vector3d got = SPEEDS.get(1).sub(SPEEDS.get(0), new Vector3d()).mul(40).add(0, 11, 0).mul(c.getMassTracker().getMass());
+            LiftingSystem wing = WingForces.wingOf(c);
+            Vector3d wind = c.logicalPose().transformNormalInverse(new Vector3d(20, 0, 0));
+            Vector3D[] air = new Vector3D[wing.size()];
+            double[] rho = new double[wing.size()];
+            Arrays.fill(air, new Vector3D(wind.x, wind.y, wind.z));
+            Arrays.fill(rho, sky.density(sky.home));
+            Vector3D whole = Arrays.stream(wing.loads(air, rho)).map(LiftingSystem.StripLoad::force).reduce(Vector3D.ZERO, Vector3D::add);
+            sky.check(whole.getNorm() > 300, "no wind: %s", whole);
+            whole = whole.add(0.09 * c.getMassTracker().getMass(), air[0]); // Sable's universal drag, against the air
+            sky.near("held", whole.getNorm(), got.length(), 0.02);
+        });
+    }
+
+    /** Up under one half of a flat wing and down on the other: that only turns it, and wakes it all the same. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aWhirlTurnsAParkedGlider(GameTestHelper helper) {
+        fly(helper, sky -> {
+            sky.floor(true);
+            ServerSubLevel c = sky.ready(sky.assemble(box(0, 1, 0, 0, 0, 12), List.of(), box(-8, 9, -1, -1, 6, 6)));
+            for (int i = 0; i < 200; i++) {
+                sky.container.tick();
+            }
+            Quaterniond before = new Quaterniond(c.logicalPose().orientation());
+            double middle = c.logicalPose().position().z();
+            blow(sky, p -> new Vector3d(0, Math.abs(p.z - middle) < 0.4 ? 0 : 20 * Math.signum(p.z - middle), 0)); // no push on the whole
+            double turned = 0;
+            for (int i = 0; i < 40; i++) {
+                sky.container.tick();
+                turned = Math.max(turned, before.difference(c.logicalPose().orientation(), new Quaterniond()).angle());
+            }
+            CreateAerospace.LOGGER.info("[wing forces] parked in a whirl: turned {}", turned);
+            sky.check(turned > 0.02, "a whirl leaves it as it is: %.4f", turned);
+        });
+    }
+
+    /** Rising air under the half towards +z only. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aGustUnderOneWingRollsAGlider(GameTestHelper helper) {
+        fly(helper, sky -> {
+            ServerSubLevel c = sky.glider();
+            sky.send(c, 16);
+            blow(sky, p -> new Vector3d(0, p.z > c.logicalPose().position().z() ? 3 : 0, 0));
+            for (int i = 0; i < 10; i++) {
+                sky.tick(c);
+            }
+            double roll = sky.spin(c).x;
+            sky.check(roll < -0.1 && roll > -1, "rolls at %.3f rad/s", roll); // +z up
+        });
+    }
+
+    /** Hanging from a balloon that drifts, or parked in a gale, a craft isn't flying the way its nose happens to point; in still air it is. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void driftingWithTheWindIsNotFlying(GameTestHelper helper) {
+        fly(helper, sky -> {
+            for (double[] speedAndWind : new double[][] {{12, -12}, {0, 12}, {12, 0}}) { // nose towards -x
+                ServerSubLevel c = sky.stubby();
+                blow(sky, p -> new Vector3d(speedAndWind[1], 0, 0));
+                for (int i = 0; i < 4; i++) {
+                    sky.send(c, speedAndWind[0]);
+                    sky.container.tick();
+                }
+                CompoundTag tag = c.getUserDataTag();
+                sky.check((tag != null && tag.contains("create_aerospace:wake")) == (speedAndWind[1] == 0), "direction kept at %s m/s in %s: %s",
+                        speedAndWind[0], speedAndWind[1], tag);
+                sky.drop(c);
+            }
+        });
+    }
+
+    /** Create: Atmospherics' own wind, when a run has that mod (-Poptional). */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void atmosphericsWindReachesTheWings(GameTestHelper helper) {
+        if (!ModList.get().isLoaded("aeronauticswinds")) {
+            helper.succeed();
+            return;
+        }
+        fly(helper, Atmospherics::check);
+    }
+
+    private static final class Atmospherics {
+
+        static void blows(boolean on) {
+            WindsConfig.COMMON.enableWindOnContraptions.set(on);
+        }
+
+        static void check(Sky sky) {
+            Vector3d wind = new Vector3d(5, 1, -7);
+            WindsSim.forLevel(sky.level).setWindOverrideVec(wind.x, wind.y, wind.z);
+            try {
+                ServerSubLevel c = sky.glider();
+                BlockPos panel = sky.panels(c).getFirst().rel().offset(sky.origin(c));
+                Vector3d plot = new Vector3d(panel.getX() + 0.5, panel.getY() + 0.5, panel.getZ() + 0.5);
+                blows(true);
+                sky.set(c, sky.home, new Quaterniond().rotateY(1), new Vector3d(-20, 0, 3), new Vector3d(0, 1, 0)); // the craft's own motion isn't wind
+                for (Vector3d at : List.of(plot, new Vector3d(sky.home))) {
+                    Vector3d told = WingForces.wind(sky.level, at);
+                    sky.check(told.distance(wind) < 1e-6, "the wind at %s: %s", at, told);
+                }
+                long from = System.nanoTime();
+                for (int i = 0; i < 20000; i++) {
+                    WingForces.wind(sky.level, plot);
+                }
+                CreateAerospace.LOGGER.info("[wing forces] a cached reading of Atmospherics' wind: {} us", (System.nanoTime() - from) / 2e7);
+                Vector3d under = c.logicalPose().transformPosition(plot, new Vector3d());
+                BlockPos roof = BlockPos.containing(under.x, under.y + 5, under.z);
+                sky.level.setBlock(roof, Blocks.GLASS.defaultBlockState(), 2);
+                sky.check(WingForces.wind(sky.level, plot).length() == 0, "wind under a roof");
+                sky.level.setBlock(roof, Blocks.AIR.defaultBlockState(), 2);
+                sky.check(WingForces.wind(sky.level, plot).length() > 0, "no wind once the roof is gone");
+                // read once a tick
+                WindsSim.forLevel(sky.level).setWindOverrideVec(1, 0, 0);
+                sky.check(WingForces.wind(sky.level, plot).x > 1, "read anew within a tick");
+                ServerLevelData time = (ServerLevelData) sky.level.getLevelData();
+                time.setGameTime(time.getGameTime() + 1);
+                sky.check(WingForces.wind(sky.level, plot).distance(1, 0, 0) < 1e-6, "still the last tick's wind");
+                // and where it was asked for
+                WindsSim.forLevel(sky.level).clearWindOverride();
+                time.setGameTime(time.getGameTime() + 1);
+                Vector3d least = new Vector3d(1e9), most = new Vector3d(-1e9);
+                for (int i = 0; i < 12; i++) {
+                    Vector3d at = new Vector3d(sky.home).add(900 * Math.cos(i), 4 * i, 900 * Math.sin(i));
+                    sky.level.getChunk(BlockPos.containing(at.x, at.y, at.z));
+                    Vector3dc there = WindsSim.forLevel(sky.level).sampleWind(sky.level, at.x, at.y, at.z);
+                    Vector3d told = WingForces.wind(sky.level, at);
+                    sky.check(told.distance(there) < 0.2, "the wind at %s: %s, not %s", at, told, there);
+                    least.min(told);
+                    most.max(told);
+                }
+                sky.check(most.distance(least) > 0.6, "the same wind everywhere: %s to %s", least, most);
+                blows(false);
+                sky.check(WingForces.wind(sky.level, plot).length() == 0, "wind though its switch is off");
+            } finally {
+                WindsSim.forLevel(sky.level).clearWindOverride();
+                blows(false);
+            }
+        }
     }
 
     // ---- fast, high, low -------------------------------------------------------------------------------------------
@@ -558,7 +952,6 @@ public final class WingForcesGameTests {
     /** Three times its weight hung on it by a joint, which the wings' step knows nothing of. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
     public static void aLoadOnAJointDoesntShakeIt(GameTestHelper helper) {
-        listen();
         fly(helper, sky -> {
             for (double speed : new double[] {20, 100}) {
                 List<BlockPos> stones = box(-2, 2, -6, -3, 5, 7);
@@ -610,6 +1003,26 @@ public final class WingForcesGameTests {
             sky.near("free fall", -11 / 0.09 * (1 - Math.exp(-0.09)), sky.velocity(c).y, 0.005);
             sky.near("speed kept", -30 * Math.exp(-0.09), sky.velocity(c).x, 0.005);
             sky.check(sky.spin(c).length() < 1e-6, "turned by something: %s", sky.spin(c));
+            // back in the air it flies as if it had never been away: what it did up there isn't taken for a push
+            double[] sinks = new double[2];
+            for (int k = 0; k < 2; k++) {
+                sky.send(c, 16);
+                sky.tick(c);
+                if (k == 1) {
+                    sky.send(c, 16);
+                    sky.tick(c);
+                    sky.set(c, high, new Quaterniond(), new Vector3d(-16, -40, 0), new Vector3d());
+                    sky.tick(c, high);
+                } else {
+                    sky.set(c, high, new Quaterniond(), new Vector3d(), new Vector3d());
+                    sky.tick(c, high);
+                    sky.tick(c, high);
+                }
+                sky.send(c, 16);
+                sky.tick(c);
+                sinks[k] = sky.velocity(c).y;
+            }
+            sky.check(Math.abs(sinks[1] - sinks[0]) < 1e-3, "back from up there it sinks %.4f, else %.4f", sinks[1], sinks[0]);
         });
     }
 
@@ -892,6 +1305,7 @@ public final class WingForcesGameTests {
                 Direction alone = sky.wake(c);
                 BlockPos first = sky.panels(c).getFirst().rel();
                 for (int x = 1; x <= 6; x++) {
+                    sky.ready(c);
                     sky.set(c, sky.home, new Quaterniond(), drift, new Vector3d());
                     sky.tick(c);
                     sky.level.setBlock(first.offset(x, 0, 0).offset(sky.origin(c)), panel(Direction.UP), 3);

@@ -13,4 +13,8 @@ jars here are git-ignored.
 
 Their nested jars are unpacked into `build/libs-nested/` for the compiler (`extractNestedJars`). Where the pack's
 folder isn't there (a cloud build), put the same jars here by hand; the sync then leaves them alone.
-Optional dependencies get added to `packJars` in `build.gradle` when Aerospace starts integrating with them.
+
+Mods Aerospace has code for but runs without go to `libs/optional/` the same way (`optionalPackJars` in `build.gradle`), and
+into a dev run only with `-Poptional`:
+
+- `create_atmospherics-<version>.jar`: Create: Atmospherics, for its wind

@@ -1,11 +1,14 @@
 package io.github.mindbound.createaerospace.wing;
 
+import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.force.ForceGroups;
 import dev.ryanhcode.sable.api.physics.force.QueuedForceGroup;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.physics.mass.MassData;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -22,9 +25,14 @@ import io.github.mindbound.createaerospace.aero.LiftingSystem;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3dc;
@@ -32,6 +40,7 @@ import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,8 +54,11 @@ public final class WingForces {
 
     // by the craft itself: Sable makes a new object when it loads one, and drops it when the craft goes. Server thread only.
     private static final Map<ServerSubLevel, WingForces> CRAFTS = new WeakHashMap<>();
-    /** Slower than this (m/s and rad/s, squared) a craft is at rest and its wings aren't worked out. */
-    private static final double REST = 1e-4;
+    /** Slower than this (m/s and rad/s) a craft is at rest. */
+    private static final double REST = 0.05;
+    /** A craft at rest is asked again after so many steps, and keeps the push it had unless it changed by this share of its weight. */
+    private static final double STIR = 0.05;
+    private static final int LOOK_AGAIN = 20;
     /**
      * Faster than this (m/s), and mostly nose first, a craft flies the way its wings face, and keeps that direction from
      * then on. Slower, it may be drifting while someone builds on it.
@@ -62,6 +74,11 @@ public final class WingForces {
     private @Nullable Direction wake;
     private @Nullable LiftingSystem wing;
     private boolean failed;
+    // what the wind gives a craft at rest in each step, null while it moves, and the steps left until the wind is asked again.
+    // Always the same, as Sable wakes a craft whose force changes
+    private FlightStep.@Nullable Impulse held;
+    private @Nullable Vector3d last; // where the craft was a step ago
+    private int calm;
 
     private WingForces() {}
 
@@ -167,6 +184,17 @@ public final class WingForces {
         }
     }
 
+    private static boolean ahead(Vector3dc v, Direction wake) {
+        double ahead = -(v.x() * wake.getStepX() + v.z() * wake.getStepZ());
+        return ahead > FLYING && ahead > 0.7 * v.length();
+    }
+
+    // through the air as well: carried along by the wind it isn't flying
+    private static boolean flies(ServerSubLevel craft, BlockPos origin, Vector3dc v, Direction wake) {
+        return ahead(v, wake) && ahead(v.sub(craft.logicalPose().transformNormalInverse(
+                wind(craft.getLevel(), new Vector3d(origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5))), new Vector3d()), wake);
+    }
+
     private static int turns(Direction base, Direction wake) {
         return Math.floorMod(wake.get2DDataValue() - base.get2DDataValue(), 4);
     }
@@ -205,8 +233,7 @@ public final class WingForces {
             if (told && turns >= 0 && hinge != null && !rotor) { // the craft it hangs on goes the same way
                 keep(hinge.holder(), WingAssembly.turned(to, -hinge.off()));
             }
-            double ahead = -(v.x * to.getStepX() + v.z * to.getStepZ());
-            if (kept != to && (kept != null || to != base || ahead > FLYING && ahead > 0.7 * v.length())) {
+            if (kept != to && (kept != null || to != base || flies(craft, origin, v, to))) {
                 keep(craft, kept = to);
             }
             int right = turns(base, to);
@@ -236,6 +263,27 @@ public final class WingForces {
         solver.submit(() -> flown == null ? null : WingAssembly.build(now, flown).system());
     }
 
+    /**
+     * How the air itself moves at a place of the level or of a craft's plot, m/s along the world's axes: what the mods that make
+     * wind have told Sable. On the client, too.
+     */
+    public static Vector3d wind(Level level, Vector3dc at) {
+        Vector3d v = Sable.HELPER.getVelocity(level, at, new Vector3d());
+        return v.sub(SubLevelHelper.getVelocityRelativeToAir(level, at, new Vector3d()));
+    }
+
+    // the wind at each strip: one reading a block, so that a gust under one wing tip rolls the craft
+    private Vector3D[] winds(ServerLevel level, BlockPos origin) {
+        Map<BlockPos, Vector3D> read = new HashMap<>();
+        Vector3D[] winds = new Vector3D[wing.size()];
+        for (int k = 0; k < winds.length; k++) {
+            Vector3D p = wing.strip(k).quarterChord();
+            winds[k] = read.computeIfAbsent(BlockPos.containing(p.getX(), p.getY(), p.getZ()).offset(origin),
+                    b -> of(wind(level, new Vector3d(b.getX() + 0.5, b.getY() + 0.5, b.getZ() + 0.5))));
+        }
+        return winds;
+    }
+
     // ---- the force ------------------------------------------------------------------------------------------------
 
     private void step(SubLevelPhysicsSystem system, ServerSubLevel craft, double dt) {
@@ -249,23 +297,110 @@ public final class WingForces {
         if (built != null && built.error() == null && built.value() != wing) { // the old wing flies on until the new one is ready, or if it can't be built
             wing = built.value();
             failed = false;
+            calm = 0; // what is held is the old wing's
         }
         MassData body = craft.getMassTracker();
         double density = Glide.DENSITY_PER_PRESSURE * DimensionPhysicsData.getAirPressure(level, craft.logicalPose().position());
-        if (wing == null || failed || body.isInvalid() || !(density > 0) || v.lengthSquared() + w.lengthSquared() < REST) {
+        // by the way it went: with a craft that stands on wheels or hangs on a rope, v is off by what gravity or they do in a step
+        Vector3d at = new Vector3d(craft.logicalPose().position());
+        double speed = last == null ? v.length() : at.distance(last) / dt;
+        last = at;
+        boolean rest = speed < REST && w.length() < REST && v.length() < 0.5;
+        if (wing == null || failed || body.isInvalid() || !(density > 0)) {
+            held = null;
+            calm = 0;
             step.reset();
             return;
+        }
+        if (!rest) {
+            held = null;
+            calm = 0;
+        } else if (calm > 0) {
+            calm--;
+            give(craft, origin, held, dt);
+            return;
+        } else {
+            step.reset();
         }
         Vector3D[] axes = {of(q.transform(new Vector3d(1, 0, 0))), of(q.transform(new Vector3d(0, 1, 0))), of(q.transform(new Vector3d(0, 0, 1)))};
         Matrix3dc i = body.getInertiaTensor(); // symmetric
         double[][] inertia = {{i.m00(), i.m01(), i.m02()}, {i.m10(), i.m11(), i.m12()}, {i.m20(), i.m21(), i.m22()}};
+        Vector3D[] winds = winds(level, origin);
         // the velocity read here runs ahead of the one Sable moves the craft with, by gravity over its solver's iterations
         double late = (1 - 1.0 / Math.max(1, system.getConfig().solverIterations)) / 2;
+        Vector3dc gravity = DimensionPhysicsData.getGravity(level);
+        Vector3D centre = of(body.getCenterOfMass()).subtract(new Vector3D(origin.getX(), origin.getY(), origin.getZ()));
         // shortcut: what Sable has already put on the craft in this step (Create sails, levitite) is in v and in what the step
         // learned, so it counts twice: about 1 % off with some sails, 4.5 % where they carry half the weight. Read v before
         // Sable's own forces if that ever shows
-        FlightStep.Impulse add = step.step(wing, density, axes, of(body.getCenterOfMass()).subtract(new Vector3D(origin.getX(), origin.getY(), origin.getZ())),
-                body.getMass(), inertia, of(v), of(w), of(DimensionPhysicsData.getGravity(level)), dt, late);
+        FlightStep.Impulse add = step.step(wing, density, axes, centre, body.getMass(), inertia, rest ? Vector3D.ZERO : of(v), of(w), winds,
+                rest ? Vector3D.ZERO : of(gravity), dt, late);
+        if (rest) {
+            add = step.unyielding(centre, dt);
+        }
+        // Sable slows every craft against the ground, as air at rest would; air that moves takes the craft along by as much. Not one that
+        // stands or hardly moves on wheels: they only slow it, and a breeze would roll it away
+        boolean rolls = speed < 2 && stands(level, craft, true);
+        double slowed = body.getMass() * DimensionPhysicsData.getUniversalDrag(level) * dt * (rolls ? speed * speed / 4 : 1);
+        add = new FlightStep.Impulse(add.linear().add(of(q.transformInverse(to(FlightStep.mean(wing, winds))).mul(slowed))), add.angular());
+        if (rest) {
+            calm = LOOK_AGAIN;
+            double stir = STIR * body.getMass() * gravity.length() * dt;
+            FlightStep.Impulse before = held == null ? FlightStep.Impulse.NONE : held;
+            held = add.linear().distance(before.linear()) > stir || add.angular().distance(before.angular()) > stir
+                    || !rolls && !stands(level, craft, false) ? add : before; // what floats goes with every breeze
+            add = held;
+            if (add == FlightStep.Impulse.NONE) {
+                step.reset();
+            }
+        }
+        give(craft, origin, add, dt);
+    }
+
+    /**
+     * Whether a craft, or one joined to it (landing gear on a bearing), is within reach of the world or of a craft apart from them, a
+     * ship's deck; by wheels, whether one of their wheels is.
+     */
+    // shortcut: near is taken for on: a wall that touches an airship's box, or ground close below the wheels of a craft that hovers.
+    // Ask Sable for the contacts if it ever tells them
+    public static boolean stands(ServerLevel level, ServerSubLevel craft, boolean byWheels) {
+        Collection<SubLevel> joined = SubLevelHelper.getConnectedChain(craft);
+        for (SubLevel s : joined) {
+            if (!byWheels) {
+                if (near(level, joined, s.boundingBox().toMojang().inflate(0.1))) {
+                    return true;
+                }
+                continue;
+            }
+            for (BlockEntitySubLevelActor actor : s.getPlot().getBlockEntityActors()) {
+                // by name: Create: Mechanical Drive's mounts roll as Offroad's do, but aren't made from them
+                if (actor instanceof BlockEntity mount
+                        && BuiltInRegistries.BLOCK.getKey(mount.getBlockState().getBlock()).getPath().endsWith("wheel_mount")
+                        // the largest wheel ends three blocks below the middle of its mount
+                        && near(level, joined, AABB.ofSize(s.logicalPose().transformPosition(Vec3.atCenterOf(mount.getBlockPos())), 3, 7, 3))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean near(ServerLevel level, Collection<SubLevel> joined, AABB box) {
+        if (!level.noBlockCollision(null, box)) {
+            return true;
+        }
+        for (SubLevel other : Sable.HELPER.getAllIntersecting(level, new BoundingBox3d(box))) {
+            if (!joined.contains(other)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void give(ServerSubLevel craft, BlockPos origin, FlightStep.Impulse add, double dt) {
+        if (add == FlightStep.Impulse.NONE) {
+            return;
+        }
         QueuedForceGroup lift = craft.getOrCreateQueuedForceGroup(ForceGroups.LIFT.get());
         lift.getForceTotal().applyLinearAndAngularImpulse(to(add.linear()), to(add.angular()));
         if (craft.isTrackingIndividualQueuedForces() && step.way().getNorm() > 0.1) {
@@ -292,7 +427,7 @@ public final class WingForces {
         }
     }
 
-    // For Simulated's contraption diagram: each surface's lift (square to the craft's way) and drag (against it), an arrow each.
+    // For Simulated's contraption diagram: each surface's lift (square to the craft's way through the air) and drag (against it), an arrow each.
     private void record(ServerSubLevel craft, QueuedForceGroup lift, BlockPos origin, Vector3D way, double dt) {
         Map<Integer, Arrow[]> surfaces = new HashMap<>();
         LiftingSystem.StripLoad[] loads = step.loads();
