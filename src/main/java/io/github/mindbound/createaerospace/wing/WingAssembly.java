@@ -95,17 +95,18 @@ public final class WingAssembly {
      * and without it ({@code clean}), and the static margin at {@code stabilityAlpha} (where the craft's lift
      * coefficient is {@code stabilityLift}); at that angle also the shown surface's own rolling moment coefficient per
      * degree of sideslip ({@link WingFigures#rollPerSideslip}; NaN for a fin, whose figures stand on their side) and the whole craft's yawing one
-     * ({@link WingFigures#yawPerSideslip}). Null and NaN parts couldn't be worked out (no mass, no air, no stall, no
+     * ({@link WingFigures#yawPerSideslip}). {@code handsOff}: the glide it settles into by itself, at the angle it trims at,
+     * null if it has none. Null and NaN parts couldn't be worked out (no mass, no air, no stall, no
      * surface).
      */
-    public record Flight(@Nullable Glide.Result damped, @Nullable Glide.Result clean, double stabilityAlpha,
+    public record Flight(@Nullable Glide.Result damped, @Nullable Glide.Result clean, @Nullable Glide.Point handsOff, double stabilityAlpha,
                          double stabilityLift, @Nullable WingFigures.Stability stability, double rollPerSideslip, double yawPerSideslip) {}
 
     // ---- flight direction ------------------------------------------------------------------------------------------
 
     /**
-     * The craft's default wake, from its horizontal panels: the chord runs along the horizontal axis they reach less
-     * far on (on a tie, the axis most of their grids' u lies on, then the one their votes below agree on more), and
+     * The craft's default wake, from its horizontal panels: the chord runs along the horizontal axis its largest wing
+     * reaches less far on (on a tie, the axis most of its grids' u lies on, then the one all votes below agree on more), and
      * downstream is the way most of them point along it, each panel by whichever of its u and v lies along it (a
      * panel's leading edge is at i = 0, so u points downstream). All of it follows the panels through every rotation
      * and mirror, so turns stored relative to this direction stay right when a craft is turned or copied; only a craft
@@ -114,12 +115,8 @@ public final class WingAssembly {
     public static @Nullable Direction defaultWake(List<WingPanels.Panel> panels) {
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
         int uAlongX = 0, uAlongZ = 0;
-        boolean any = false;
-        for (WingPanels.Panel p : panels) {
-            if (p.axes().facing().getAxis() != Direction.Axis.Y) {
-                continue;
-            }
-            any = true;
+        List<WingPanels.Panel> largest = largest(panels);
+        for (WingPanels.Panel p : largest) {
             minX = Math.min(minX, p.rel().getX());
             maxX = Math.max(maxX, p.rel().getX());
             minZ = Math.min(minZ, p.rel().getZ());
@@ -130,7 +127,7 @@ public final class WingAssembly {
                 uAlongZ++;
             }
         }
-        if (!any) {
+        if (largest.isEmpty()) {
             return null;
         }
         int ex = maxX - minX, ez = maxZ - minZ;
@@ -141,6 +138,34 @@ public final class WingAssembly {
         int votes = chord == Direction.Axis.X ? vx : vz;
         return Direction.fromAxisAndDirection(chord,
                 votes < 0 ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE);
+    }
+
+    // The horizontal panels of the largest wing: of the pieces that hang together (a corner or a step up or down is enough)
+    // the one with the most panels, and any with three quarters as many: a wing's halves across a fuselage, one of them
+    // short of a panel or an aileron. Its tail far behind isn't in it, or a craft longer than it is wide would fly sideways.
+    private static List<WingPanels.Panel> largest(List<WingPanels.Panel> panels) {
+        Map<BlockPos, WingPanels.Panel> left = new LinkedHashMap<>();
+        for (WingPanels.Panel p : panels) {
+            if (p.axes().facing().getAxis() == Direction.Axis.Y) {
+                left.put(p.rel(), p);
+            }
+        }
+        List<List<WingPanels.Panel>> pieces = new ArrayList<>();
+        while (!left.isEmpty()) {
+            List<WingPanels.Panel> piece = new ArrayList<>(List.of(left.remove(left.keySet().iterator().next())));
+            for (int i = 0; i < piece.size(); i++) {
+                BlockPos at = piece.get(i).rel();
+                for (BlockPos near : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 1, 1))) {
+                    WingPanels.Panel p = left.remove(near);
+                    if (p != null) {
+                        piece.add(p);
+                    }
+                }
+            }
+            pieces.add(piece);
+        }
+        int most = pieces.stream().mapToInt(List::size).max().orElse(0);
+        return pieces.stream().filter(p -> 4 * p.size() >= 3 * most).flatMap(List::stream).toList();
     }
 
     // Each horizontal panel's say on the way downstream along a horizontal axis: its u or v, whichever lies along it.
@@ -477,14 +502,17 @@ public final class WingAssembly {
      */
     public static Flight fly(Geometry g, double mass, @Nullable Vector3D centreOfMass, Air air) {
         if (!g.ok()) {
-            return new Flight(null, null, Double.NaN, Double.NaN, null, Double.NaN, Double.NaN);
+            return new Flight(null, null, null, Double.NaN, Double.NaN, null, Double.NaN, Double.NaN);
         }
         WingFigures f = g.figures();
         Glide.Result damped = null, clean = null;
+        Glide.Point handsOff = null;
         if (g.polar() != null && mass > 0 && air.density() > 0 && air.gravity() > 0) {
             Glide.Conditions k = new Glide.Conditions(air.density(), f.area(), mass, air.gravity(), air.universalDrag(), 0);
             damped = Glide.solve(g.polar(), g.alphaLow(), g.alphaHigh(), k);
             clean = Glide.solve(g.polar(), g.alphaLow(), g.alphaHigh(), k.withoutUniversalDrag());
+            double trim = centreOfMass == null ? Double.NaN : f.trimAngle(g.polar(), g.alphaLow(), g.alphaHigh(), centreOfMass);
+            handsOff = Double.isNaN(trim) ? null : Glide.at(f.polar(), trim, k);
         }
         // at the clean best glide, but well below the stall (plain panels glide best right at it, where the
         // margin is meaningless)
@@ -502,7 +530,7 @@ public final class WingAssembly {
             yaw = f.yawPerSideslip(centre, alpha);
             lift = g.polar() != null ? g.polar().at(alpha)[0] : f.runtimeCoefficients(alpha)[0];
         }
-        return new Flight(damped, clean, alpha, lift, stability, roll, yaw);
+        return new Flight(damped, clean, handsOff, alpha, lift, stability, roll, yaw);
     }
 
     // ---- bridges and post-stall --------------------------------------------------------------------------------

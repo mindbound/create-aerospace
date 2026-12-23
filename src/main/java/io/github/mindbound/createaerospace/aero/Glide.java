@@ -15,7 +15,7 @@ public final class Glide {
      */
     public static final double DENSITY_PER_PRESSURE = 0.2;
 
-    /** Lift and drag coefficients at an angle of attack (radians): {CL, CD}. */
+    /** Lift and drag coefficients at an angle of attack (radians): {CL, CD}, and what else a polar adds after them. */
     @FunctionalInterface
     public interface Polar {
         double[] at(double alpha);
@@ -74,8 +74,11 @@ public final class Glide {
             }
             int s = (int) x;
             double t = x - s;
-            double[] a = table[s], b = table[s + 1];
-            return new double[] {a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])};
+            double[] a = table[s].clone(), b = table[s + 1];
+            for (int k = 0; k < a.length; k++) {
+                a[k] += t * (b[k] - a[k]);
+            }
+            return a;
         };
     }
 

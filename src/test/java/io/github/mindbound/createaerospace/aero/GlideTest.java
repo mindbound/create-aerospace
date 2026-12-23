@@ -2,6 +2,7 @@ package io.github.mindbound.createaerospace.aero;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -131,5 +132,15 @@ class GlideTest {
             assertEquals(MASS * G, Math.hypot(lift, drag), 1e-6 * MASS * G);
             assertEquals(lift / drag, p.ratio(), 1e-9);
         }
+    }
+
+    @Test
+    void aTableHoldsWhateverThePolarReturns() {
+        Glide.Polar table = Glide.tabulate(a -> new double[] {a, 2 * a, 7 - 3 * a}, 0, 1, 4);
+        double[] c = table.at(0.3);
+        assertArrayEquals(new double[] {0.3, 0.6, 6.1}, c, 1e-12);
+        c[0] = c[2] = 99; // the caller's to change
+        assertArrayEquals(new double[] {0.3, 0.6, 6.1}, table.at(0.3), 1e-12);
+        assertArrayEquals(new double[] {1, 2, 4}, table.at(2), 1e-12);
     }
 }

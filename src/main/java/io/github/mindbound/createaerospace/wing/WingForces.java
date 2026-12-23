@@ -1,0 +1,319 @@
+package io.github.mindbound.createaerospace.wing;
+
+import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
+import dev.ryanhcode.sable.api.physics.force.ForceGroups;
+import dev.ryanhcode.sable.api.physics.force.QueuedForceGroup;
+import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
+import dev.ryanhcode.sable.api.physics.mass.MassData;
+import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent;
+import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
+import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
+import dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlock;
+import dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlockEntity;
+import dev.simulated_team.simulated.content.blocks.swivel_bearing.link_block.SwivelBearingPlateBlock;
+import dev.simulated_team.simulated.content.blocks.swivel_bearing.link_block.SwivelBearingPlateBlockEntity;
+import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aero.FlightStep;
+import io.github.mindbound.createaerospace.aero.Glide;
+import io.github.mindbound.createaerospace.aero.LiftingSystem;
+import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import org.hipparchus.geometry.euclidean.threed.Vector3D;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3dc;
+import org.joml.Quaterniondc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+/**
+ * The air's force on one craft's wings, put on it just before each of Sable's physics steps (two a tick). The craft's
+ * panels are read again each time, so whatever changes them, in whatever way, gives it a new wing.
+ */
+public final class WingForces {
+
+    // by the craft itself: Sable makes a new object when it loads one, and drops it when the craft goes. Server thread only.
+    private static final Map<ServerSubLevel, WingForces> CRAFTS = new WeakHashMap<>();
+    /** Slower than this (m/s and rad/s, squared) a craft is at rest and its wings aren't worked out. */
+    private static final double REST = 1e-4;
+    /**
+     * Faster than this (m/s), and mostly nose first, a craft flies the way its wings face, and keeps that direction from
+     * then on. Slower, it may be drifting while someone builds on it.
+     */
+    private static final double FLYING = 5;
+    private static final String WAKE = "create_aerospace:wake";
+
+    private final WingSolver.Slot<LiftingSystem> solver = new WingSolver.Slot<>();
+    private final FlightStep step = new FlightStep();
+    private List<WingPanels.Panel> panels = List.of();
+    private @Nullable Direction base; // the direction the panels give by themselves
+    private int turns = -1; // its sheets' turns from there; -1: no sheet
+    private @Nullable Direction wake;
+    private @Nullable LiftingSystem wing;
+    private boolean failed;
+
+    private WingForces() {}
+
+    /** The wing a craft flies on now, or null: none, or its first one isn't ready. */
+    public static @Nullable LiftingSystem wingOf(ServerSubLevel craft) {
+        WingForces f = CRAFTS.get(craft);
+        return f == null ? null : f.wing;
+    }
+
+    public static void onPrePhysicsTick(ForgeSablePrePhysicsTickEvent event) {
+        SubLevelPhysicsSystem system = event.getPhysicsSystem();
+        // newest first: a part that just left a craft asks for the direction that had, before the craft looks at what is left of it
+        for (ServerSubLevel craft : SubLevelContainer.getContainer(system.getLevel()).getAllSubLevels().reversed()) {
+            if (craft.isRemoved()) {
+                continue;
+            }
+            WingForces f = CRAFTS.computeIfAbsent(craft, c -> new WingForces());
+            try {
+                f.step(system, craft, event.getTimeStep());
+            } catch (RuntimeException e) { // let through, it would stop the game, and again each time this world loads
+                if (!f.failed) {
+                    CreateAerospace.LOGGER.error("Craft {} gets no lift until its panels change", craft.getUniqueId(), e);
+                }
+                f.failed = true;
+            }
+        }
+    }
+
+    // ---- the flight direction --------------------------------------------------------------------------------------
+
+    /**
+     * The flight direction a craft keeps, in its plot's axes; null while it has none of its own and takes what its panels
+     * give. That can turn by 90 degrees with one panel more or less (a tail shot off), so a craft keeps the direction a
+     * player set on a sheet, the one it flew in, or the one it had when a part of its wings left it.
+     */
+    private static @Nullable Direction kept(ServerSubLevel craft) {
+        CompoundTag tag = craft.getUserDataTag();
+        return tag != null && tag.contains(WAKE, Tag.TAG_BYTE) ? Direction.from2DDataValue(tag.getByte(WAKE)) : null;
+    }
+
+    // The direction of the craft this one broke off from (or was made a bearing's part of). If what is left of that one says
+    // another by itself, it keeps its own from then on; else it may still be being built. Sable tells of it only at first.
+    private static @Nullable Direction parents(ServerSubLevel craft) {
+        if (craft.getSplitFromSubLevel() == null || !(SubLevelContainer.getContainer(craft.getLevel())
+                .getSubLevel(craft.getSplitFromSubLevel()) instanceof ServerSubLevel parent)) {
+            return null;
+        }
+        Direction wake = kept(parent);
+        if (wake == null) {
+            WingForces whole = CRAFTS.get(parent);
+            wake = whole != null && whole.wake != null ? whole.wake : parents(parent); // one that broke off in this step itself
+            Direction left = WingAssembly.defaultWake(WingPanels.onCraft(parent, parent.getPlot().getCenterBlock()));
+            if (wake != null && left != null && left != wake) {
+                keep(parent, wake);
+            }
+        }
+        return wake;
+    }
+
+    // in the craft's own saved tag, which other mods write in too: a copy with our key set, never the tag Sable may be saving
+    private static void keep(ServerSubLevel craft, @Nullable Direction wake) {
+        CompoundTag tag = craft.getUserDataTag();
+        tag = tag == null ? new CompoundTag() : tag.copy();
+        if (wake == null) {
+            tag.remove(WAKE);
+        } else {
+            tag.putByte(WAKE, (byte) wake.get2DDataValue());
+        }
+        craft.setUserDataTag(tag);
+    }
+
+    /**
+     * Where a craft hangs on another's swivel bearing. An aileron or a folding wing flies the holder's way, a rotor (on a
+     * bearing that faces up or down) its own. {@code off}: quarter turns from the holder's axes to the craft's, which are the
+     * same when the bearing puts it out, and no longer once the holder landed on another heading and was assembled anew.
+     */
+    private record Hinge(ServerSubLevel holder, boolean rotor, int off) {
+
+        static @Nullable Hinge of(ServerSubLevel craft) {
+            for (BlockEntitySubLevelActor actor : craft.getPlot().getBlockEntityActors()) {
+                Iterable<SubLevel> on = actor instanceof SwivelBearingPlateBlockEntity plate ? plate.sable$getConnectionDependencies() : null;
+                if (on == null || !(on.iterator().next() instanceof ServerSubLevel holder) || holder == craft) {
+                    continue;
+                }
+                BlockPos plate = ((SwivelBearingPlateBlockEntity) actor).getBlockPos();
+                for (BlockEntitySubLevelActor other : holder.getPlot().getBlockEntityActors()) {
+                    if (other instanceof SwivelBearingBlockEntity bearing && plate.equals(bearing.getPlatePos())) {
+                        Direction from = bearing.getBlockState().getValue(SwivelBearingBlock.FACING);
+                        Direction to = ((SwivelBearingPlateBlockEntity) actor).getBlockState().getValue(SwivelBearingPlateBlock.FACING);
+                        boolean rotor = from.getAxis() == Direction.Axis.Y;
+                        return new Hinge(holder, rotor, rotor ? 0 : turns(from, to));
+                    }
+                }
+            }
+            return null;
+        }
+
+        /** The holder's way in the craft's axes; null while the holder has none. */
+        @Nullable Direction way() {
+            WingForces f = CRAFTS.get(holder);
+            Direction way = f != null && f.wake != null ? f.wake : kept(holder);
+            return way == null ? null : WingAssembly.turned(way, off);
+        }
+    }
+
+    private static int turns(Direction base, Direction wake) {
+        return Math.floorMod(wake.get2DDataValue() - base.get2DDataValue(), 4);
+    }
+
+    /** The turns a sheet newly hung on a craft has to show; null when the craft has no direction of its own yet. */
+    public static @Nullable Integer turnsFor(ServerSubLevel craft) {
+        Direction kept = kept(craft), base = WingAssembly.defaultWake(WingPanels.onCraft(craft, craft.getPlot().getCenterBlock()));
+        return kept == null || base == null ? null : turns(base, kept);
+    }
+
+    /** A new wing for the craft when its panels or its flight direction changed; {@code v}: its velocity, craft axes. */
+    private void watch(ServerSubLevel craft, BlockPos origin, Vector3d v) {
+        List<WingPanels.Panel> now = WingPanels.onCraft(craft, origin);
+        boolean same = now.equals(panels);
+        if (!same) {
+            base = WingAssembly.defaultWake(now);
+        }
+        List<WingDiagramEntity> sheets = WingDiagramEntity.peers(craft.getLevel(), origin);
+        // a player turns all of a craft's sheets at once: while one shows what they showed, another that differs only came aboard
+        int shown = sheets.isEmpty() ? -1 : sheets.stream().anyMatch(s -> s.turns() == turns) ? turns : sheets.get(0).turns();
+        Direction to = null, kept = kept(craft);
+        Hinge hinge = Hinge.of(craft);
+        boolean rotor = hinge != null && hinge.rotor();
+        Direction led = hinge == null || rotor ? null : hinge.way();
+        if (base != null) {
+            if (kept == null && wake == null && !rotor && (kept = parents(craft)) != null) {
+                keep(craft, kept);
+            }
+            Direction given = led != null ? led : kept;
+            // sheets that were there and turned are a player's word; the first to come aboard only if the craft has no direction
+            // yet, and what one that came with a part shows counts from that part's panels: it brings the part's direction, and a
+            // rotor's bearing that took one along took the craft's, which isn't the rotor's
+            boolean told = shown >= 0 && shown != turns && (turns >= 0 || given == null && !(rotor && sheets.get(0).way != null));
+            Direction brought = told && turns < 0 && wake != null ? sheets.get(0).way : null;
+            to = brought != null ? brought : told ? WingAssembly.turned(base, shown) : given != null ? given : base;
+            if (told && turns >= 0 && hinge != null && !rotor) { // the craft it hangs on goes the same way
+                keep(hinge.holder(), WingAssembly.turned(to, -hinge.off()));
+            }
+            double ahead = -(v.x * to.getStepX() + v.z * to.getStepZ());
+            if (kept != to && (kept != null || to != base || ahead > FLYING && ahead > 0.7 * v.length())) {
+                keep(craft, kept = to);
+            }
+            int right = turns(base, to);
+            for (WingDiagramEntity s : sheets) { // the panels' own direction may have changed under them
+                s.setTurns(right);
+                s.way = rotor ? hinge.way() : kept; // put back, a rotor's sheet leaves the craft its own
+            }
+            shown = sheets.isEmpty() ? -1 : right;
+        } else {
+            if (led != null && led != kept) { // a bare arm: for what hangs on it in turn
+                keep(craft, kept = led);
+            } else if (kept != null && turns >= 0 && shown >= 0 && shown != turns) {
+                keep(craft, kept = null); // turned while there is no wing
+            }
+            if (kept == null) {
+                shown = -1; // what a sheet shows by then is heard once there is a wing
+            }
+        }
+        turns = shown;
+        if (same && to == wake) {
+            return;
+        }
+        panels = now;
+        wake = to;
+        Direction flown = to;
+        // shortcut: builds the sheet's figures too and drops them, split them off when large wings rebuild too slowly
+        solver.submit(() -> flown == null ? null : WingAssembly.build(now, flown).system());
+    }
+
+    // ---- the force ------------------------------------------------------------------------------------------------
+
+    private void step(SubLevelPhysicsSystem system, ServerSubLevel craft, double dt) {
+        ServerLevel level = system.getLevel();
+        BlockPos origin = craft.getPlot().getCenterBlock();
+        RigidBodyHandle handle = system.getPhysicsHandle(craft);
+        Vector3d v = handle.getLinearVelocity(new Vector3d()), w = handle.getAngularVelocity(new Vector3d());
+        Quaterniondc q = craft.logicalPose().orientation();
+        watch(craft, origin, q.transformInverse(v, new Vector3d()));
+        WingSolver.Result<LiftingSystem> built = solver.latest();
+        if (built != null && built.error() == null && built.value() != wing) { // the old wing flies on until the new one is ready, or if it can't be built
+            wing = built.value();
+            failed = false;
+        }
+        MassData body = craft.getMassTracker();
+        double density = Glide.DENSITY_PER_PRESSURE * DimensionPhysicsData.getAirPressure(level, craft.logicalPose().position());
+        if (wing == null || failed || body.isInvalid() || !(density > 0) || v.lengthSquared() + w.lengthSquared() < REST) {
+            step.reset();
+            return;
+        }
+        Vector3D[] axes = {of(q.transform(new Vector3d(1, 0, 0))), of(q.transform(new Vector3d(0, 1, 0))), of(q.transform(new Vector3d(0, 0, 1)))};
+        Matrix3dc i = body.getInertiaTensor(); // symmetric
+        double[][] inertia = {{i.m00(), i.m01(), i.m02()}, {i.m10(), i.m11(), i.m12()}, {i.m20(), i.m21(), i.m22()}};
+        // the velocity read here runs ahead of the one Sable moves the craft with, by gravity over its solver's iterations
+        double late = (1 - 1.0 / Math.max(1, system.getConfig().solverIterations)) / 2;
+        // shortcut: what Sable has already put on the craft in this step (Create sails, levitite) is in v and in what the step
+        // learned, so it counts twice: about 1 % off with some sails, 4.5 % where they carry half the weight. Read v before
+        // Sable's own forces if that ever shows
+        FlightStep.Impulse add = step.step(wing, density, axes, of(body.getCenterOfMass()).subtract(new Vector3D(origin.getX(), origin.getY(), origin.getZ())),
+                body.getMass(), inertia, of(v), of(w), of(DimensionPhysicsData.getGravity(level)), dt, late);
+        QueuedForceGroup lift = craft.getOrCreateQueuedForceGroup(ForceGroups.LIFT.get());
+        lift.getForceTotal().applyLinearAndAngularImpulse(to(add.linear()), to(add.angular()));
+        if (craft.isTrackingIndividualQueuedForces() && step.way().getNorm() > 0.1) {
+            record(craft, lift, origin, step.way().normalize(), dt);
+        }
+    }
+
+    /** Several strips' forces as one arrow, drawn where their sizes balance. */
+    private static final class Arrow {
+        private Vector3D force = Vector3D.ZERO, at = Vector3D.ZERO;
+        private double size;
+
+        void add(Vector3D f, Vector3D point) {
+            force = force.add(f);
+            at = at.add(f.getNorm(), point);
+            size += f.getNorm();
+        }
+
+        void record(QueuedForceGroup group, BlockPos origin, double dt) {
+            if (size > 0) {
+                Vector3D p = at.scalarMultiply(1 / size);
+                group.recordPointForce(to(p).add(origin.getX(), origin.getY(), origin.getZ()), to(force.scalarMultiply(dt)));
+            }
+        }
+    }
+
+    // For Simulated's contraption diagram: each surface's lift (square to the craft's way) and drag (against it), an arrow each.
+    private void record(ServerSubLevel craft, QueuedForceGroup lift, BlockPos origin, Vector3D way, double dt) {
+        Map<Integer, Arrow[]> surfaces = new HashMap<>();
+        LiftingSystem.StripLoad[] loads = step.loads();
+        for (int k = 0; k < loads.length; k++) {
+            Arrow[] s = surfaces.computeIfAbsent(wing.strip(k).wing(), w -> new Arrow[] {new Arrow(), new Arrow()});
+            Vector3D force = loads[k].force(), along = way.scalarMultiply(force.dotProduct(way));
+            s[0].add(force.subtract(along), loads[k].point());
+            s[1].add(along, loads[k].point());
+        }
+        QueuedForceGroup drag = craft.getOrCreateQueuedForceGroup(ForceGroups.DRAG.get());
+        surfaces.values().forEach(s -> {
+            s[0].record(lift, origin, dt);
+            s[1].record(drag, origin, dt);
+        });
+    }
+
+    private static Vector3D of(Vector3dc v) {
+        return new Vector3D(v.x(), v.y(), v.z());
+    }
+
+    private static Vector3d to(Vector3D v) {
+        return new Vector3d(v.getX(), v.getY(), v.getZ());
+    }
+}

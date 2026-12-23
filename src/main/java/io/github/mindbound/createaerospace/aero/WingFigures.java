@@ -331,20 +331,49 @@ public final class WingFigures {
         return system.loads(uniform(air), rho);
     }
 
-    /** {CL, CD} as the runtime flies it: every strip's loads at unit speed and density, summed ({0, 0} with no area). */
+    /**
+     * {CL, CD, nose-up moment about the frame's origin over the area} as the runtime flies it: every strip's loads at unit
+     * speed and density, summed (zeros with no area).
+     */
     public double[] runtimeCoefficients(double alpha) {
         if (area <= 0) {
-            return new double[] {0, 0};
+            return new double[3];
         }
-        Vector3D f = Vector3D.ZERO;
+        Vector3D f = Vector3D.ZERO, m = Vector3D.ZERO;
         for (LiftingSystem.StripLoad load : loads(alpha)) {
             f = f.add(load.force());
+            m = m.add(load.point().crossProduct(load.force())).add(load.moment());
         }
-        return new double[] {f.dotProduct(liftDir(alpha)) / (0.5 * area), f.dotProduct(air(alpha)) / (0.5 * area)};
+        return new double[] {f.dotProduct(liftDir(alpha)) / (0.5 * area), f.dotProduct(air(alpha)) / (0.5 * area), m.dotProduct(pitch) / (0.5 * area)};
     }
 
     /** The runtime's polar, for {@link Glide}. */
     public Glide.Polar polar() {
         return this::runtimeCoefficients;
+    }
+
+    /**
+     * The angle of attack a craft settles at by itself: the lowest from no lift up to {@code hi} where its moment about the
+     * centre of mass passes from nose up to nose down as the angle rises, by {@code polar} ({@link #polar}, tabulated over
+     * {@code lo..hi}). NaN if there is none: it noses over, or up into the stall.
+     */
+    public double trimAngle(Glide.Polar polar, double lo, double hi, Vector3D centreOfMass) {
+        int samples = 240;
+        // plain level panels trim below the table's start, close to no lift at all
+        double last = zeroLiftAngle(), before = noseUp(runtimeCoefficients(last), last, centreOfMass);
+        for (int s = 0; s <= samples; s++) {
+            double alpha = lo + (hi - lo) * s / samples, moment = noseUp(polar.at(alpha), alpha, centreOfMass);
+            if (before > 0 && moment <= 0) {
+                return alpha - (alpha - last) * moment / (moment - before);
+            }
+            last = alpha;
+            before = moment;
+        }
+        return Double.NaN;
+    }
+
+    // a runtime polar's moment, about another point than the origin
+    private double noseUp(double[] c, double alpha, Vector3D about) {
+        return c[2] - about.crossProduct(liftDir(alpha).scalarMultiply(c[0]).add(c[1], air(alpha))).dotProduct(pitch);
     }
 }

@@ -49,7 +49,8 @@ import java.util.Optional;
  * The wing design diagram as it hangs: a one-block sheet on any face of a block, on the ground or on a Sable craft.
  * Using it opens the diagram's screen for the craft it hangs on. It keeps the craft's flight direction as quarter
  * turns from the direction the panels give ({@link io.github.mindbound.createaerospace.wing.WingAssembly#defaultWake}):
- * every diagram on one craft holds the same turns (the lowest id wins if they ever disagree), and as the panels turn
+ * every diagram on one craft holds the same turns (if they ever disagree, the lowest id wins on the ground; on a craft
+ * {@link io.github.mindbound.createaerospace.wing.WingForces} sets them all to the craft's own), and as the panels turn
  * with the craft, rotations need nothing; a mirror swaps a quarter turn left for one right.
  *
  * <p>Pattern after Simulated's contraption diagram and Create's blueprint (both MIT), written anew.
@@ -85,6 +86,12 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     private boolean readOnly;
     /** The rotation {@link #rotate} last applied this tick, for a mirror that follows it (see {@link #mirror}). */
     private Rotation lastRotation = Rotation.NONE;
+
+    /**
+     * The flight direction the craft it hangs on keeps (a rotor: the craft that holds it), for the next craft it comes aboard with
+     * a part of this one; null while that keeps none. Only on the server, not saved.
+     */
+    public @Nullable Direction way;
 
     /** A design kept for a surface the sheet showed before (null: the default one). */
     record OtherDesign(@Nullable BlockPos surface, CompoundTag design) {}
@@ -142,6 +149,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
     @Override
     public float rotate(Rotation rotation) {
         lastRotation = lastRotation.getRotated(rotation);
+        way = way == null ? null : rotation.rotate(way);
         setFacing(rotation.rotate(direction), rotation.rotate(orientation));
         turnSurfaces(p -> p.rotate(rotation));
         return getYRot();
@@ -385,7 +393,7 @@ public final class WingDiagramEntity extends HangingEntity implements SpecialEnt
                 .stream().sorted(Comparator.comparing(Entity::getUUID)).toList();
     }
 
-    /** The craft's turns: those of its lowest-id diagram, or 0 with none. */
+    /** The turns the craft's diagrams show: those of the lowest id, or 0 with none (it may still keep a direction: WingForces.turnsFor). */
     public static int craftTurns(Level level, BlockPos pos) {
         List<WingDiagramEntity> peers = peers(level, pos);
         return peers.isEmpty() ? 0 : peers.get(0).turns();

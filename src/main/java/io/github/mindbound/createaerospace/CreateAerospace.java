@@ -6,6 +6,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
+import io.github.mindbound.createaerospace.wing.WingForces;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -40,6 +41,7 @@ public final class CreateAerospace {
         AerospaceRegistry.register(modBus);
         modBus.addListener(AeroPanelNetwork::register);
         modBus.addListener(WingDiagramNetwork::register);
+        NeoForge.EVENT_BUS.addListener(WingForces::onPrePhysicsTick);
         NeoForge.EVENT_BUS.addListener(WingDiagramNetwork::onLogout);
         NeoForge.EVENT_BUS.addListener(AeroPanelCommands::register);
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onLogout);

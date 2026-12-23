@@ -1,5 +1,8 @@
 package io.github.mindbound.createaerospace.diagram;
 
+import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import io.github.mindbound.createaerospace.wing.WingForces;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -50,14 +53,16 @@ public class WingDiagramItem extends Item {
             List<WingDiagramEntity> peers = WingDiagramEntity.peers(level, pos);
             if (!peers.isEmpty()) {
                 diagram.setTurns(peers.get(0).turns());
-            }
-            if (held.isEmpty()) {
-                diagram.showSupport();
+            } else if (Sable.HELPER.getContaining(level, pos) instanceof ServerSubLevel craft && WingForces.turnsFor(craft) instanceof Integer turns) {
+                diagram.setTurns(turns);
             }
             diagram.playPlacementSound();
             level.gameEvent(player, GameEvent.ENTITY_PLACE, diagram.position());
             level.addFreshEntity(diagram);
-            if (!held.isEmpty()) { // once it counts among the craft's sheets, whose turns the surfaces are read with
+            // once it counts among the craft's sheets, whose turns the surfaces are read with
+            if (held.isEmpty()) {
+                diagram.showSupport();
+            } else {
                 int[] was = held.copyTag().getIntArray("Support");
                 diagram.moveFrom(was.length == 3 ? new BlockPos(was[0], was[1], was[2]) : pos.relative(face.getOpposite()));
             }

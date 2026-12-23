@@ -4,13 +4,16 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-22 (13:20): wings step 6 part 5, fins (a side view, a fin picked, designed and laid like a wing, yaw
+Last updated: 2026-12-23 (01:57): wings step 5, the Sable hookup (Arets, 2026-12-22: "Yes, I agree, Sable hookup comes next"):
+crafts fly on their aero panels; built in `claude-tmp\claude\aerospace-build-7`, two critiques of the plan and four reviews
+(17, 13, 8 and 5 real problems, fixed or listed as known limits), 163 game tests, 102 unit tests, 381 mutation checks, dev client with and
+without Sodium, gliders flown; copied into this clone uncommitted on top of 3f00479; commit draft
+`claude-tmp\claude\aerospace-hookup\COMMIT_MSG.txt`. Next: the first control surface, a flap as a sub-level (see Decisions). Before
+that, 2026-12-22 (13:20): wings step 6 part 5, fins (a side view, a fin picked, designed and laid like a wing, yaw
 stability, a deeper flap no longer taken for the wing; Arets's go-ahead after part 4: "Yeah, that sounds right to me. The
 next part's checklist also looks good."): built in `aerospace-build-6`, a plan critique and three review rounds (20, 7
 and 4 real problems, all fixed but one known limit), 130 game tests, 90 unit tests, 303 mutation checks, dev client with and without
-Sodium; copied into this clone uncommitted on top of 18c4bd6; commit draft
-`claude-tmp\claude\aerospace-diagram\COMMIT_MSG-part5.txt`. Next: the Sable hookup (step 5), then control surfaces through
-Flight Control's flap bearings. Before that, part 4 committed and pushed by Arets as 18c4bd6 (2026-12-22). Before that,
+Sodium; committed and pushed by Arets as 3f00479. Before that, part 4 committed and pushed by Arets as 18c4bd6 (2026-12-22). Before that,
 05:25: wings step 6 part 4, the Span tab (dihedral, twist, sections along the span; Arets's
 go-ahead after part 3): built in `aerospace-build-4`, three plans judged, a plan critique and three review rounds (37,
 16, 7 and 3 real problems, all fixed), 111 game tests, 89 unit tests, 231 mutation checks, dev client with and
@@ -102,6 +105,12 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   carry-through strips blended from the panels on either side (Arets, 2026-12-21: "for accurate readings"); the
   hookup must apply their lift too. Without them a 1-block fuselage gap took a plain wing's span efficiency to 0.51.
 
+- Control surfaces (Arets, 2026-12-22): a flap is a sub-level of its own first; panels that stay part of the craft with a turned
+  collider are the fallback, if flaps come loose, visibly lag or clash with a mod. Then strip panels (Arets's idea: a panel a
+  quarter block deep that grows by quarters along the chord, so a 1-block fin can carry a flap), not top priority. Then wires:
+  control wires that carry an angle first, wires that carry SU later; servos and spools work weakly on plain redstone; our own
+  wire items (Claude's recommendation, not objected to). The rest of the design: the design doc, "Control surfaces and wires".
+
 ## Build and test
 
 - Builds run in a Claude Code session on the PC (the user's choice): JDK 21, Gradle 8.14.3 and NeoForge 21.1.265
@@ -109,7 +118,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   clone; copy `src`, the Gradle files and `libs\README.md` over. Since 2026-12-21 the current one is
   `aerospace-build-2` (same layout), made so a check running in the first copy wouldn't be disturbed; the first
   still holds the spike as first reported (FACING only). Wings step 4 (the aerodynamics core) was built in a third,
-  `aerospace-build-3`, so the other thread's checks in the second weren't disturbed; it is the newest.
+  `aerospace-build-3`, so the other thread's checks in the second weren't disturbed.
 - `build.gradle` takes the dependencies from the pack's `mods` folder (`syncPackJars` into `libs\`, nested jars
   unpacked by `extractNestedJars`; `packMods` in `gradle.properties`). The run folders get the same jars
   (`syncModsFor<Run>`), plus dev-only extras from `runmods\`.
@@ -151,7 +160,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   the use key itself: enters the shaping mode, drags a height, an edge in the plane, undo and redo, then on a craft;
   frame time, re-meshed sections, screenshots). Register them in the scratch `AeroPanelClient` and run the client with
   `-PshapingTag=<tag>` (the scratch `build.gradle` sets `create_aerospace.shapingTag` and 1600 x 900).
-- Wing diagram (step 6), scratch copy `claude-tmp\claude\aerospace-build-4` (the newest; Sodium in `runmods-off\`,
+- Wing diagram (step 6), scratch copy `claude-tmp\claude\aerospace-build-4` (Sodium in `runmods-off\`,
   moved into `runmods\client\` for a run with it). Its plan, the critiques and reviews, the mutation checks and the
   screenshots are in `claude-tmp\claude\aerospace-diagram\` (`PLAN-part1.md`, `critique.md`, `review.md`,
   `mutate.py`: 34 breaks of the diagram's code, each must fail a game or unit test; `review-2.md`; `screenshots\`). Unattended client
@@ -181,11 +190,17 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `COMMIT_MSG-part4.txt`, `steps\` (a driver that lays designs on wings and prints their figures without the game:
   `Steps.java` with its class path in `new.args`); `ScratchPlanform.java` runs the span scenes for tags starting with `ps` (a flat glider) and
   `pst` (a wing built in steps), `pn` for one with many notes at once. Unit tests: `src/test/.../aero/SpanTest.java`.
-  Part 5 (fins), in the newest scratch copy `claude-tmp\claude\aerospace-build-6`: `PLAN-part5.md` (section 10 wins),
+  Part 5 (fins), in the scratch copy `claude-tmp\claude\aerospace-build-6`: `PLAN-part5.md` (section 10 wins),
   `review-part5.txt`, `-round2.txt` and `-round3.txt`, `mutate6.py` run by `mutate_par6.py` (as part 4's; it takes a lock, as two runs at once broke each
   other's copies), `copy_part5.py <target>`, `screenshots-part5\`, `COMMIT_MSG-part5.txt`, `flap\` (Python models that fit the
   flap rule's weights on made-up wings: `fit3.py`, `gap3.py`), `fins\gt.sh` (the game tests); `ScratchPlanform.java` runs the fin
   scene for tags starting with `pf`.
+- The Sable hookup (step 5), in the scratch copy `claude-tmp\claude\aerospace-build-7` (the newest); everything else in
+  `claude-tmp\claude\aerospace-hookup\`: `PLAN.md` (the plan built from), `review\result.md` to `result-4.md`, `copy_hookup.py
+  <target>`, `COMMIT_MSG.txt`, `sim\` (Sable's integrator with a craft in it, plain Java), `jitter.py`, `atm.sh` (Create: Atmospherics'
+  settings compared, `atmospherics-measured.md`). Breaks: `aerospace-diagram\mutate7.py` run by `mutate_par7.py` (W* and U* are
+  the hookup's). `ScratchFlight.java` (`-PdiagramTag=f...`) builds a glider, flies it with its sheet and Simulated's contraption
+  diagram open, logs `[flight]` lines and takes screenshots; `ScratchJitter.java` (`j...`) measures how smoothly it is drawn.
 - `/aerospace_client panel remesh [runs]` times a re-mesh of the looked-at block's chunk section the vanilla way
   (also how Sable builds its crafts' sections under Sodium).
 - Render checks without anyone at the PC: `claude-tmp\claude\aerospace-spike\ScratchScene.java` (scratch copy
@@ -237,7 +252,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `LiftingSystem` (the Weissinger lifting line built once per shape change; `loads` is the per-step runtime),
   `WingFigures` (area, span, CL_alpha, zero-lift angle, e, critical-section stall and where it starts, neutral point
   and static margin, the runtime polar), `Glide` (stall speed, best glide, minimum sink, with or without Sable's
-  universal drag; `tabulate` samples a polar once; `DENSITY_PER_PRESSURE` = 0.2). `aeropanel/AeroPanelPatch`: an
+  universal drag; `tabulate` samples a polar once; `DENSITY_PER_PRESSURE` = 0.2), `FlightStep` (step 5: one craft's wings over one physics
+  step; implicit, so light crafts and fast rolls stay stable). `aeropanel/AeroPanelPatch`: an
   `AeroPanelShape` as a `WingPatch` (axes passed as vectors).
 - `src/main/java/.../wing/`: a craft's wings for the core (game side, shared with step 5's hookup). `WingPanels`
   (gathers a craft's panels, or on the ground those within 16 blocks across and 8 up and down, into an immutable
@@ -246,7 +262,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   pieces, side-by-side clusters, wing numbers across dihedral steps, the main wing; carry-through bridges, strips, the
   lifting system, figures and the polar table; `fly` for mass, centre of mass and air), `WingSolver` (one daemon
   thread, newest job per slot wins; `surfaceWing`, `sameSurface` and `MAIN`: which wing a sheet's surface offset
-  picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingDesign` (part 2: stations y,
+  picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingForces` (step 5: the listener on Sable's
+  physics step; per craft its panels, flight direction, wing and impulse, and the arrows for Simulated's diagram), `WingDesign` (part 2: stations y,
   LE, TE; presets, split, merge; NBT; part 3: a section and incidence, `meanChord`; part 4: a station's dihedral,
   twist and own section, `smooth`, `rise`, `angleAt`, `sectionAt`, the edits that keep them),
   `WingDesignSampler` (part 2: a design laid onto the main wing's panels: new design layers, marks, the anchor, the
@@ -281,7 +298,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   formats; `WingSurfaceGameTests`: picking a surface; `WingSectionGameTests`: sections saved and refused, laid in every
   frame, read back by the strips, taper steps, slots, flaps, dihedral, what keeps its heights, hand edits, height
   checks, Apply, Clear heights; `WingSpanGameTests`: the span's data and edits, laying it, steps, flaps, limits,
-  refusals, figures, Apply; `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
+  refusals, figures, Apply; `WingForcesGameTests`: crafts flown in Sable's physics;
+  `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
   through Create's print and schematicannon; `WingDiagramDropGameTests`: a bearing, the dropped item, a sheet moved along its
   craft). Tests that gather from the level use their own structure's panels (`gatherHere`) or
   build their wing high above the field (y 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 250, 270, 290, 320, 350, 370: apart from each other's
@@ -389,11 +407,79 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   craft; a wing built in steps joined on one line (span efficiency 0.29 to about 1.00)
   (`claude-tmp\claude\aerospace-diagram\screenshots-part4\`). Next: fins, with a side view.
 - 2026-12-22, wings step 6 part 5 (fins: a side view, picking, designing and laying an upright surface, yaw stability, the
-  sheet in schematics, on bearings and moved along its craft, the deeper flap), built in `aerospace-build-6` and copied into this
-  clone uncommitted on top of 18c4bd6: 130 game tests and 90 unit tests pass, `gradlew build` clean; each of
+  sheet in schematics, on bearings and moved along its craft, the deeper flap), built in `aerospace-build-6`, committed and
+  pushed by Arets as 3f00479: 130 game tests and 90 unit tests pass, `gradlew build` clean; each of
   303 deliberate breaks fails a test; a plan critique (3 readers) and three code reviews (5, 3 and 1 readers, each finding
   checked by a second, the flap rule's by models) found 20, 7 and 4 real problems, all fixed but one known limit. Dev client with and without
   Sodium (`claude-tmp\claude\aerospace-diagram\screenshots-part5\`). Next: the Sable hookup (step 5).
+- 2026-12-23, wings step 5 (the Sable hookup: a craft's panels carry it in Sable's physics; two lines on the sheet), built in
+  `aerospace-build-7` and copied into this clone uncommitted on top of 3f00479: 163 game tests and 102 unit tests pass, `gradlew
+  build` clean; each of 381 deliberate breaks fails a test. In the tests a glider's speed and sink come out within 0.3 % of the
+  sheet's; in the dev client one of 40 kpg (13 x 2 as NACA 2412, tail at -1.5 degrees) flew 15.7 m/s sinking 2.9 where the sheet said
+  15.7 and 3.0. Not checked: the whole pack, two players on a server. Next: a flap as a sub-level.
+
+## The Sable hookup (step 5): what was learned (2026-12-23)
+
+- One impulse per craft and physics step (two a tick), put into Sable's LIFT group before it applies the queued forces. The arrows
+  in Simulated's contraption diagram are only recorded, not added. A craft at rest (under 0.01 m/s and rad/s) gets none, or it
+  would never sleep.
+- Plain force times the step throws a light craft about, in roll first, from about 30 m/s. `FlightStep` solves for the change of motion
+  with the damping it meets (0.7 of the strips' lift slope), learns what everything else does (a fifth of each new reading), and
+  never lets still air add energy.
+- What everything else does is learned in the craft's own axes, with gravity apart: a joint's hold on a rotor turns with it, and
+  learned in world axes it averaged away (a quarter of the lift gone at 20 rad/s).
+- Sable's reported velocity runs ahead of the one it moves the craft with, by gravity over its solver's iterations (0.12 m/s of sink):
+  the air is taken from the corrected one, and tests measure height lost, not the velocity.
+- An exception in the physics event stops the game, and again at each load of that world: caught per craft, logged once, and that
+  craft gets no lift until its panels change.
+- The flight direction: Sable reads nothing of it from us, so the craft's user-data tag keeps it (`create_aerospace:wake`) once a
+  player turned a sheet, the craft flew nose first, or a part left it whose going makes the rest say another way (else the craft may
+  still be being built). The default turns by 90 degrees with one panel more or less, so it is never read again after that. Parts
+  take their craft's; Sable puts new crafts last, so crafts are visited newest first, or a part would read what is left of the
+  old one. While one sheet still shows the craft's turns, one that differs only came aboard. A sheet's turns count from the
+  panels of the craft it is on, so one that comes with a part of another craft brings that craft's kept direction instead (`way`),
+  and only to a craft that has none; on a rotor `way` is the holder's. A sheet turned while the craft has no wing makes it forget
+  its direction (the tag, or a reload would bring it back), and what the sheet shows is heard once there is a wing.
+- Sable tells a part of its craft only in the step it leaves (`getSplitFromSubLevel`). A part on a swivel bearing is asked anew each
+  step where it hangs (`Hinge`): with a horizontal axis it goes the holder's way, always; facing up or down it is a rotor and goes
+  its own. Passing changes on to the bearings instead needed a case for every order of building, turning and landing, and missed
+  some. The holder's axes and the part's are the same when it is put out; after the holder landed on another heading and was
+  assembled anew they differ by quarter turns, which the bearing's facing and its plate's tell.
+- The default counts the largest connected pieces of level panels (all with three quarters of the most), not the whole outline, or a
+  craft longer than wide flew sideways.
+- Create: Atmospherics 2.1.0 with the pack's settings puts its own drag on every craft: the glider dives, then flies 12 m/s and is
+  carried 200 blocks sideways. `hullDragCoefficient = 0.0` alone (`config\aeronauticswinds-common.toml`) puts it right and leaves its
+  Windcatchers their force (read, not flown). The pack's setting is Arets's to decide.
+- A camera moved once a tick makes a flying craft look as if it shook along its length; the craft itself is drawn within a millimetre
+  of its path. Camera moves in a test client belong in the frame, at `renderPose`.
+- Gliders as people build them: level plain panels trim near no lift and dive at 25 to 40 m/s, depending on their weight; without
+  dihedral one banks into a spiral. Both are right. "Hands off" on the sheet tells of the first.
+- Game tests that fly crafts: near the origin (structures lie millions of blocks out), a batch of their own, each inside one server
+  tick; waits go by the clock, as the solver's thread has the lowest priority; after dropping a craft other chunks are read, or
+  the next one's blocks go into the old one's plot (the level remembers its last four chunks).
+
+Known limits:
+
+- No force on a craft with fins only, or with over 1024 strips; panels on a Create bearing weigh and don't lift.
+- A wing or aileron that is a very light craft of its own on a joint: its lift comes late (about half a second at 20 m/s, 2.5 s at 100),
+  a shaped wing under about 4 kpg gets extra drag, a shaped two-panel aileron about 83 % of its lift at 100 m/s. A block of
+  weight on it cures it; our own flaps put their loads on the parent craft.
+- Short, tailless crafts with a heavy nose right before the wing flip their pitch rate every step above 80 to 120 m/s.
+- A rotor that is a craft of its own gets its full lift in hover, but flying forward at 10 to 20 m/s only 83 to 96 % of it and about
+  half to nine tenths of its tilting moment: that part of the joint's hold stays put in the world while the rotor turns. Weight on
+  the hub helps slowly (six stone: 97 to 99 % of the lift).
+- Taken apart and assembled again without a sheet, a craft forgets its direction. A hull that breaks off its wing as the new craft
+  doesn't know the direction a player had set.
+- Turning the sheet of a part on a bearing turns the craft that holds it, but not through a second bearing (the sheet goes back): turn the
+  craft's own. A wing swung on an upright bearing counts as a rotor and goes by its own panels.
+- A sheet turned while a hull has no wing can lose to an untouched one that comes aboard with the wing.
+- Impulses other blocks give Sable directly (Create sails, levitite) count twice in what is learned: about 1 % with a few
+  sails, 4.5 % when such a push carries half the weight, 8 % at four fifths.
+- A real stall comes 2 to 4 % slower than the sheet's stall row. Wings feel no wind (Create: Atmospherics').
+
+For the flaps: a flap's air force and hinge moment come per strip; its loads go to the parent craft beside `FlightStep`, never
+into its `moment`; one function should give a craft's panels with the flaps at home; trailing edge down is positive; the row a
+flap hinges on must hold a panel or be bridged.
 
 ## Wing design diagram (step 6): what was learned (2026-12-21)
 

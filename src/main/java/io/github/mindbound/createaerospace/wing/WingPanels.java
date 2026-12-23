@@ -147,6 +147,23 @@ public final class WingPanels {
                 Map.copyOf(cells));
     }
 
+    /** Every panel of a craft that this version can read, relative to {@code origin}: what its wings are made of. */
+    static List<Panel> onCraft(SubLevel craft, BlockPos origin) {
+        List<AeroPanelBlockEntity> found = new ArrayList<>();
+        for (PlotChunkHolder holder : craft.getPlot().getLoadedChunks()) {
+            if (holder.getChunk() != null) {
+                collect(holder.getChunk(), found);
+            }
+        }
+        List<Panel> panels = new ArrayList<>();
+        for (AeroPanelBlockEntity be : found) {
+            if (!be.isRemoved() && !be.hasKeptData()) {
+                panels.add(new Panel(be.getBlockPos().subtract(origin), AeroPanelFrame.axes(be.getBlockState()), be.getData()));
+            }
+        }
+        return panels;
+    }
+
     private static Cell foreign(BlockState state) {
         return AeroPanelFrame.axes(state).facing().getAxis() == Direction.Axis.Y ? Cell.FOREIGN : Cell.FOREIGN_UPRIGHT;
     }

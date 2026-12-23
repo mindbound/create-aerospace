@@ -85,8 +85,8 @@ public class WingDiagramScreen extends Screen {
     /** Handles are picked within PICK pixels; a drag starts once the mouse has moved DRAG_START. */
     private static final double PICK = 4, DRAG_START = 2;
     private static final int UNDO_LIMIT = 64, SAVE_TICKS = 20, ADOPT_TICKS = 40, OUTCOME_TICKS = 160, PICK_TICKS = 6;
-    /** Room kept free at the foot of the Planform tab's view for its notes, in pixels. */
-    private static final int PLANFORM_NOTES = 18;
+    /** Room kept free at the foot of the view for the notes, in pixels: on the Planform tab, and on the Wing tab of a craft. */
+    private static final int PLANFORM_NOTES = 18, FLIGHT_NOTES = 32;
     private static final String KEY = "create_aerospace.wing_diagram.";
 
     private static final int PAPER = 0xFFEDE5CF, PAPER_LIGHT = 0xFFF6F1E3, PAPER_DARK = 0xFFE2D8BE, EDGE = 0xFF8A7B5A,
@@ -109,6 +109,8 @@ public class WingDiagramScreen extends Screen {
     private @Nullable WingDiagramNetwork.CraftInfo craft;
     private final Flyer flyer = new Flyer(), previewFlyer = new Flyer();
     private WingAssembly.Air air = new WingAssembly.Air(0, 0, 0);
+    /** Where the craft's centre of mass was over the last second, a place a tick: how it flies now. */
+    private final Deque<Vector3d> track = new ArrayDeque<>();
     private int ticks;
     private int x0, y0;
     private final List<Row> rows = new ArrayList<>();
@@ -454,6 +456,13 @@ public class WingDiagramScreen extends Screen {
             return;
         }
         ticks++;
+        SubLevel sub = Sable.HELPER.getContaining(diagram);
+        if (sub != null) {
+            track.addLast(new Vector3d(sub.logicalPose().position()));
+            if (track.size() > 21) {
+                track.removeFirst();
+            }
+        }
         if (ticks % 10 == 0) {
             refresh();
         }
@@ -1637,7 +1646,10 @@ public class WingDiagramScreen extends Screen {
             spanNotes(p);
         } else if (tab != Tab.WING) {
             chordNotes(p);
-        } else if (built != null && built.geometry() != null && built.geometry().ok()
+        } else {
+            flightNotes(built, flyer.flight);
+        }
+        if (tab == Tab.WING && built != null && built.geometry() != null && built.geometry().ok()
                 && java.util.Arrays.stream(built.geometry().wing()).filter(w -> w >= 0).distinct().count() > 1) {
             notes.add(new Row(Component.translatable(KEY + "pick_surface").getString(), "", INK_SOFT, null, false));
         }
@@ -1651,6 +1663,22 @@ public class WingDiagramScreen extends Screen {
         tooltip = noteTip != null ? noteTip : viewTip != null ? viewTip : tooltip;
         if (tooltip != null) {
             g.renderTooltip(font, font.split(tooltip, 180), mouseX, mouseY);
+        }
+    }
+
+    // The glide the craft settles into by itself, and how it flies now: from its places, as Sable's own velocity reads a
+    // little too much sink. Flying straight and hands off the two agree.
+    private void flightNotes(@Nullable Built built, @Nullable WingAssembly.Flight fl) {
+        if (built == null || fl == null || fl.damped() == null || !onThisCraft(built)) {
+            return;
+        }
+        Glide.Point p = fl.handsOff();
+        Component tip = Component.translatable(KEY + "hands_off.tip");
+        notes.add(new Row((p == null ? Component.translatable(KEY + "hands_off.none")
+                : Component.translatable(KEY + "hands_off", fmt("%.1f", p.speed()), fmt("%.1f", p.sinkRate()))).getString(), "", INK, tip, false));
+        Vector3d flown = track.size() < 21 ? new Vector3d() : new Vector3d(track.getLast()).sub(track.getFirst());
+        if (flown.length() > 1) {
+            notes.add(new Row(Component.translatable(KEY + "flying", fmt("%.1f", flown.length()), fmt("%.1f", -flown.y)).getString(), "", INK, tip, false));
         }
     }
 
@@ -2168,7 +2196,7 @@ public class WingDiagramScreen extends Screen {
             }
             float margin = 10;
             float spanX = Math.max(box[1] - box[0], 1), spanY = Math.max(box[3] - box[2], 1);
-            int foot = planform ? PLANFORM_NOTES : 0, head = planform && side ? 12 : 0; // the root button's row
+            int foot = planform ? PLANFORM_NOTES : onThisCraft(built) ? FLIGHT_NOTES : 0, head = planform && side ? 12 : 0; // the root button's row
             float scale = Math.min(Math.min((VIEW_W - 2 * margin) / spanX, (VIEW_H - 2 * margin - 10 - foot - head) / spanY), 32);
             float cx = vx + VIEW_W / 2F - (box[0] + box[1]) / 2 * scale;
             float cy = vy + (VIEW_H - foot + head) / 2F + 4 + (box[2] + box[3]) / 2 * scale;
