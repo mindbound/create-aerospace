@@ -44,13 +44,17 @@ A flap can hang on several servos. Their pulls are added, and the sum stops at 1
 - **Elevons**: the flaps of a wing without a tail, for both roll and pitch. Wire the pitch servo plain to both, and the roll servo plain to one and crossed to the other.
 - **Flaperons**: ailerons that also go down together for slow flight. Wire the roll servo plain to one and crossed to the other, and a second servo plain to both. Its blue side lowers them.
 
+- **Trim**: a second servo on the elevators that [holds](servo.md) its place. It sets the speed the craft flies by itself, and the levers work from there.
+
+What one servo holds, the other no longer has: with flaperons all the way down, only half of the roll is left.
+
 One servo can also move a whole row of flaps. Wire it to the first, and lay wires on from flap to flap.
 
 ## Seeing them
 
-Hold a wrench or any wire part and all wires show through walls. A wire from a servo has a red and a blue strand. A wire from flap to flap is light grey.
+Hold a wrench or any wire part and all wires show through walls. A wire from a servo has a red and a blue strand. A wire from flap to flap is light gray.
 
-An **orange** wire pulls nothing, and its flap goes to neutral. Point at it with a wrench in your main hand to read why:
+An **orange** wire pulls nothing, and without another servo its flap goes to neutral. Point at it with a wrench in your main hand to read why:
 
 - **It is cut**: a part on its way is gone. Lay the wire again between the same ends to mend it. You need a wire in your hand, but it isn't used up.
 - **An end is on no flap, or on one that isn't whole**: put the missing panels back and draw that flap again on the diagram. Laying the wire again doesn't help.

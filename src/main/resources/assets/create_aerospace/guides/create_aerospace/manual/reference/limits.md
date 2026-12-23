@@ -15,7 +15,7 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 - A wing or a flap on Create Simulated's Swivel Bearing is a craft of its own. It does lift, but if it is very light, its lift comes late. Use the [flaps](../parts/flaps.md) of this mod, or put a heavy block on it.
 - A short craft without a tail and with a heavy nose shakes in pitch above 80 to 120 m/s.
 - A rotor built as a craft of its own has its full lift while it hovers. Flying forward it has 83 to 96 percent.
-- Angles far past the stall and flying backwards are only rough.
+- Angles far past the stall and flying backward are only rough.
 - Many Create sails or much levitite on the same craft make the wings' lift slightly wrong, by up to 8 percent.
 
 ## On the diagram
@@ -28,6 +28,7 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 
 - Flaps of the same craft don't bump into each other.
 - A flap is drawn a tenth of a second late.
+- A button that is pressed at the moment a craft is assembled or taken apart stays pressed. Break it and put it back.
 - Wires stay on one craft. They can't go from one craft to another.
 - You can't put a servo or hook on the floor you stand on.
 - On a server, hitting a part from a seat may do nothing. Land and get up first, then hit it again.

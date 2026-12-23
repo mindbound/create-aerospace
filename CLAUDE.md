@@ -4,11 +4,13 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-23 (17:45): a creative tab and an in-game manual (Arets, 2026-12-23: "let's create a new creative tab for the mod's blocks and
+Last updated: 2026-12-23 (19:30): trim (Arets agreed on the order: after the manual): servos that hold their flap, and all texts a player reads in
+American spelling (Arets, 2026-12-23); built in `claude-tmp\claude\aerospace-build-13`, a plan critique (17 of 22 points real) and two reviews, 231 game tests
+(with and without Atmospherics), 124 unit tests; copied into this clone uncommitted on top of 44ff31b; commit draft `claude-tmp\claude\aerospace-trim\COMMIT_MSG.txt`.
+Next: stick and pedals. Before that, 17:45: a creative tab and an in-game manual (Arets, 2026-12-23: "let's create a new creative tab for the mod's blocks and
 items, and let's create an in-game manual for the mod. The manual should describe the physics and engineering concepts relevant to the mod, as well as
 the usage of its blocks and items."): 33 pages shown by GuideME, a new hard dependency (Arets: not bundled, "we can just add it as a dependency"); built in
-`claude-tmp\claude\aerospace-build-12`; copied into this clone uncommitted on top of 3c36887; commit draft
-`claude-tmp\claude\aerospace-manual\COMMIT_MSG.txt`. Next: trim (two wires to one flap: stick and trim wheel), then stick and pedals. Before that, 15:32: control wires (Arets, 2026-12-23: "Yes, let's go with the wires next."): servos, wire hooks, wire bearings and
+`claude-tmp\claude\aerospace-build-12`; committed and pushed by Arets as 44ff31b, and Aerospace is in the pack's `mods` since 17:38 that day. Before that, 15:32: control wires (Arets, 2026-12-23: "Yes, let's go with the wires next."): servos, wire hooks, wire bearings and
 control wire turn the flaps, in place of `/aerospace flap`; built in `claude-tmp\claude\aerospace-build-11`, a plan critique (37 of 38 points real) and two
 reviews (30 of 33 and 7 of 7 real, all fixed), 226 game tests (with and without Atmospherics), 120 unit tests, 231 mutation checks of the wires' and the older flap rules;
 committed and pushed by Arets as 3c36887. Before
@@ -130,9 +132,10 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   quarter block deep that grows by quarters along the chord, so a 1-block fin can carry a flap), not top priority. Then wires:
   control wires that carry an angle first, wires that carry SU later; servos and spools work weakly on plain redstone; our own
   wire items (Claude's recommendation, not objected to). Hinges in the diagram come before strip panels and wires (Arets, 2026-12-23).
-  Then the wires, before strip panels (Arets, 2026-12-23). Built so far: control wire, servo, hooks, wire bearing. Not built: the spool, FE and strength for
-  servos, trim, stick and pedals, SU wires, wires between crafts. Written down for later, not urgent (Arets, 2026-12-23): wires from bearing to bearing inside
+  Then the wires, before strip panels (Arets, 2026-12-23). Built so far: control wire, servo (centering or holding: trim), hooks, wire bearing. Not built: the spool, FE and strength for
+  servos, stick and pedals, SU wires, wires between crafts. Written down for later, not urgent (Arets, 2026-12-23): wires from bearing to bearing inside
   the wing, and a toggle that shows a wing as glass with what is built in it. The rest of the design: the design doc, "Control surfaces and wires".
+- Everything a player reads (messages, manual, pictures) and new code comments are in American spelling, as most mods are (Arets, 2026-12-23).
 - The hinge is a design element of the wing, not an editing aid, in a colour of its own whatever the wing is made of (Arets, 2026-12-23).
   Styles for it, or for wings and their parts: not now; Arets may bring ideas later.
 
@@ -222,7 +225,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
-- The manual, in the scratch copy `claude-tmp\claude\aerospace-build-12` (the newest; `-opt` is its twin with Atmospherics, `-b` a second one for client runs),
+- Trim, in the scratch copy `claude-tmp\claude\aerospace-build-13` (the newest), in `aerospace-trim\`: `PLAN.md` (section 8 wins), `critique.md`,
+  `review\result.md` and `result-2.md`, `one.sh`, `gt.sh`, `client.sh <tag>` (`m3...` the manual's steering walkthrough with a trim servo, then a flight trimmed from the seat;
+  `m3t...` measures the page's table of speeds too), `pack_flight.sh <tag>` (that with Sodium, Atmospherics and packfixes), `american.py` (the spelling), `servo_modes.py` (the servo page's
+  picture), `copy_trim.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate13.py` run by `mutate_par13.py` (T* are trim's); `flake13.py`: the tests on eight copies at once.
+- The manual, in the scratch copy `claude-tmp\claude\aerospace-build-12` ( `-opt` is its twin with Atmospherics, `-b` a second one for client runs),
   in `aerospace-manual\`: `one.sh`, `gt.sh`, `client.sh <tag>` (`mg...` shows the tab and every page; `m1...` builds, shapes and launches the first glider with
   real clicks, buttons and commands as its page says, `m1s...` with the player standing still; `m2...` the same with flaps, wires and a flight steered from
   the seat; `ScratchManual.java`), `pair.sh <tag> <tag>` (two at once), `plots\` (`ManualData.java` asks the mod's own aerodynamics for the numbers;
@@ -511,10 +518,14 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   Create: Atmospherics) and 120 unit tests pass; 231 deliberate breaks of the wires' and the older flap rules each fail a test. In the
   dev client the lever glider is steered by three servos and their wires, also with Sodium, Atmospherics with the pack's settings and packfixes; laying, hiding and
   taking off done with real clicks. `/aerospace flap` is gone: a craft of before needs a servo and wires. Not checked: the whole pack, two players on a server.
-- 2026-12-23, a creative tab and an in-game manual, built in `aerospace-build-12` and copied into this clone uncommitted on top of 3c36887: 227 game
+- 2026-12-23, a creative tab and an in-game manual, built in `aerospace-build-12`, committed and pushed by Arets as 44ff31b: 227 game
   tests (without and with Create: Atmospherics) and 124 unit tests pass. The manual's 33 pages were read against the code and published sources twice (82 and 12
   real mistakes, all corrected) and its two walkthroughs done in the dev client as written: the glider builds, launches and flies some 490 blocks, and
   is steered from its seat. All pages seen in the dev client, with and without Sodium. Not checked: the whole pack, a small window or a large GUI scale.
+- 2026-12-23, trim, built in `aerospace-build-13` and copied into this clone uncommitted on top of 44ff31b: 231 game tests (without and with Create: Atmospherics)
+  and 124 unit tests pass; 264 deliberate breaks of trim's, the wires' and the flaps' rules each fail a test. In the dev client seven presses of the trim buttons take the manual's first glider from
+  11.3 to 17.8 m/s hands off, and two in flight slow it from about 18 to 14, also with Sodium, Atmospherics with the pack's settings and packfixes. Not checked: the whole pack,
+  two players on a server.
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -665,6 +676,25 @@ Known limits:
 - On a server, a blow from a seat on a turned craft may take nothing; sneaking with the wrench works.
 - A part can't be put on the floor of the cell one stands in (its plate would be in the way).
 - Wires stay on their craft; one leg is at most 32 blocks, a wire goes over 16 hooks at most, a bearing keeps 8.
+
+## Trim (a servo that holds): what was learned (2026-12-23)
+
+- `FittingsBlockEntity.held`: null while it centers, else its place in 1/300 step, moved by red - blue every tick (a full signal: a step a second). It always starts in
+  the middle, or two clicks with a button in would lock the flap at its stop.
+- The client counts on by itself; the server tells it when a signal changes, once a second while it moves and at the stop.
+- `WingPanels.Snapshot.held` is part of the snapshot, so figures are worked out anew as a servo moves, but `isSameWing` leaves it out: a preview and Apply must
+  not blink or go gray meanwhile.
+- "Hands off" counts holding servos only: a lever through a centering one is the pilot's hand. The Flaps tab shows neutral always and what is held beside it.
+- A use key kept down clicks again every 4 ticks and would switch a servo back: `WirePicking.down` drops a click that comes with the key down since the last tick; it must see the key
+  come up between two ticks, or the second of two quick clicks is lost.
+- A stone button's press is 0.95 step, half a degree at stops of 8. A button that is in when its craft is assembled stays in for good, on any Sable craft
+  (tried in a game test: still in after 100 ticks): written in the manual, not worked around.
+- `Sky.near` takes a share of what is expected: never use it with 0.
+
+Known limits:
+
+- While a servo moves a flap of a craft that hovers at rest, touching nothing, the craft's box is looked over every tick (5 to 8 ms for an airship 100 blocks long): `shortcut:` in `WingForces`.
+- Trim is as coarse as its stops: at the usual 20 degrees one press is 1.3 degrees, too much for an elevator.
 
 ## The Sable hookup (step 5): what was learned (2026-12-23)
 

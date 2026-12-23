@@ -9,14 +9,14 @@ navigation:
 
 Lift must not only be large enough. It must also act in the right place, or the craft tumbles. Two points along the fuselage decide this.
 
-- The **centre of mass** is where the weight acts. The diagram marks it with a red cross once the craft is assembled.
+- The **center of mass** is where the weight acts. The diagram marks it with a red cross once the craft is assembled.
 - The **neutral point** is where *extra* lift acts when the angle of attack grows a little, for the wing, the tail and everything else together. The diagram marks it with a green dashed line.
 
-![Centre of mass and neutral point](balance.png)
+![Center of mass and neutral point](balance.png)
 
-*A gust lifts the nose. The extra lift acts behind the centre of mass and pushes the nose back down.*
+*A gust lifts the nose. The extra lift acts behind the center of mass and pushes the nose back down.*
 
-If the neutral point lies **behind** the centre of mass, the craft is stable: raise its nose, and the extra lift behind the weight turns it down again. If it lies ahead, the same push throws the nose up further.
+If the neutral point lies **behind** the center of mass, the craft is stable: raise its nose, and the extra lift behind the weight turns it down again. If it lies ahead, the same push throws the nose up further.
 
 ## Static margin
 
@@ -47,7 +47,7 @@ A level plain wing with a level plain tail balances where both lift nothing. Suc
 
 ![Moment by angle of attack](moment.png)
 
-*The first glider's moment about its centre of mass, for three tail angles. Each one settles where its line crosses zero.*
+*The first glider's moment about its center of mass, for three tail angles. Each one settles where its line crosses zero.*
 
 The tail's angle is the glider's speed control:
 
@@ -62,6 +62,8 @@ The tail's angle is the glider's speed control:
 | −6° | none: it stalls | |
 
 You can set this angle in the design, as incidence on the Chord tab. Or give the elevators a **neutral** angle on the Flaps tab, with the trailing edge up. That works without a new design.
+
+To change it in flight, let a second servo that [holds](../parts/servo.md) pull the elevators. That is what pilots call trimming, and [Steering it](../start/steering.md) shows how.
 
 ## The slow swing
 

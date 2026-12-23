@@ -52,8 +52,8 @@ On the Chord and NACA tabs. These are for the section alone, without what the wi
 
 | Row | Meaning | Stable when |
 |---|---|---|
-| Static margin | how far the neutral point lies behind the centre of mass, in percent of the mean chord | above 0 |
-| Neutral point | on the ground, in place of the margin: how far behind the wing's centre it lies | |
+| Static margin | how far the neutral point lies behind the center of mass, in percent of the mean chord | above 0 |
+| Neutral point | on the ground, in place of the margin: how far behind the wing's center it lies | |
 | Yaw in sideslip | how strongly the nose turns into air from the side | above 0 |
 | Roll in sideslip | how the picked surface's dihedral rolls the craft in air from the side. Below 0 it rolls away from that air, back to level. On the Span tab | below 0 |
 | Mass | with all flaps. Its tooltip shows the air and the gravity here | |
@@ -63,7 +63,7 @@ On the Chord and NACA tabs. These are for the section alone, without what the wi
 - Glide and balance are always those of the whole craft, whichever surface is picked.
 - The rows Max lift, Stalls at and Stall starts tell of the surface you picked. While the main wing is picked, a tail that stalls first isn't noticed. Pick the tail to see its own stall. The stall speed is always the main wing's.
 - A real stall comes 2 to 4 percent slower than the figure.
-- Flaps count at their neutral angle.
+- Flaps count as they stand without a signal: at their neutral angle, or where a servo [holds](../parts/servo.md) them. What a lever does through a servo that centers doesn't count.
 - A fuselage, an engine's thrust and the gaps beside flaps aren't in the figures.
 
 ## Signs

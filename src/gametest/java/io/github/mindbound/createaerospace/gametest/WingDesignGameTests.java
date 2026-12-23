@@ -330,6 +330,8 @@ public final class WingDesignGameTests {
             double half = (columns[1] - columns[0] + 1) / 2.0;
             WingDesign design = new WingDesign(List.of(new WingDesign.Station(0, 0, 3), new WingDesign.Station(half, 0.3, 2.6)));
             WingPanels.Snapshot after = WingDesignSampler.applied(s, sample(s, design));
+            Map<BlockPos, Double> held = Map.of(s.panels().getFirst().rel(), 2.0);
+            assertTrue(helper, WingDesignSampler.applied(new WingPanels.Snapshot(s.origin(), null, s.panels(), 0, false, s.cells(), s.out(), held), sample(s, design)).held().equals(held), "a design laid loses what servos hold");
             WingDesign built = assertAsBuiltIsTheWing(helper, after, (columns[1] - columns[0] + 1) + " columns");
             assertTrue(helper, built.stations().size() == 2, "a straight taper is one segment: " + built);
             for (double y = 0; y <= half; y += 0.25) {

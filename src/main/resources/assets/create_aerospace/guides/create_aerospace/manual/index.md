@@ -5,7 +5,7 @@ navigation:
 
 # Create: Aerospace
 
-Aerospace gives your crafts wings that work the way real wings do. You build a wing from aero panels, shape it with a wing design diagram, and steer with flaps that control wires pull. The air decides the rest: how fast the craft must fly, how far it glides, and what happens when you pull too hard.
+Aerospace gives your craft wings that work the way real wings do. You build a wing from aero panels, shape it with a wing design diagram, and steer with flaps that control wires pull. The air decides the rest: how fast the craft must fly, how far it glides, and what happens when you pull too hard.
 
 Nothing here needs rotation or power. Servos run on plain redstone.
 

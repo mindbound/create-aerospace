@@ -15,7 +15,7 @@ navigation:
 | Aspect ratio | span² / area. High: long and narrow |
 | Camber | how much a section is curved |
 | Canard | a small wing ahead of the main wing |
-| Centre of mass | the point where the weight acts |
+| Center of mass | the point where the weight acts |
 | Chord | straight line from leading to trailing edge; also its length |
 | Dihedral | upward tilt of the wing halves |
 | Downwash | air pushed down behind a wing |
@@ -25,7 +25,7 @@ navigation:
 | kpg | Create Aeronautics' unit of mass. A block of stone weighs 2 kpg |
 | Leading edge | the front edge |
 | Lift | force square to the oncoming air |
-| Moment | how strongly a force turns the craft: the force times its distance from the centre of mass |
+| Moment | how strongly a force turns the craft: the force times its distance from the center of mass |
 | Neutral point | where extra lift acts when the angle grows |
 | Phugoid | slow swing between height and speed |
 | Pitch, roll, yaw | turning nose up or down, wing down, nose left or right |
@@ -38,13 +38,13 @@ navigation:
 | Sideslip | air coming from one side |
 | Span | from tip to tip |
 | Stall | the air breaks away and lift falls |
-| Static margin | how far the neutral point lies behind the centre of mass |
+| Static margin | how far the neutral point lies behind the center of mass |
 | Station | a place along the span where a design sets its values |
 | Strip | a slice of a wing, an eighth of a block wide |
-| Sweep | how far the wing slants backwards |
+| Sweep | how far the wing slants backward |
 | Taper | tip chord / root chord |
 | Trailing edge | the rear edge |
-| Trim | the angle and speed a craft settles at by itself |
+| Trim | the angle and speed a craft settles at by itself; also to change them, with elevators that stay where you leave them |
 | Twist | difference in angle between tip and root |
 | Washout | twist with the tip nose down |
-| Wing loading | weight on each square metre of wing |
+| Wing loading | weight on each square meter of wing |

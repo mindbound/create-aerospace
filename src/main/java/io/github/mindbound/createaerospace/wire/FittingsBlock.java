@@ -12,6 +12,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -45,11 +46,13 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -202,6 +205,30 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION; // the other hand puts its part there
         }
         return Wires.click(stack, level, player, hand, new Wires.Spot(pos, f.partAt(tile)));
+    }
+
+    /** Whether the player's click there changes how the servo works. With a wire part or a wrench in the other hand the click is that one's. */
+    public static boolean isSwitched(Level level, Player player, BlockHitResult hit) {
+        FittingsBlockEntity f = at(level, hit.getBlockPos());
+        ItemStack other = player.getOffhandItem();
+        return f != null && f.partAt(tileAt(f.getBlockState(), hit)) == Wires.SERVO && player.mayBuild() && player.getMainHandItem().isEmpty()
+                && !(other.getItem() instanceof FittingItem || other.getItem() instanceof ControlWireItem || other.is(Tags.Items.TOOLS_WRENCH));
+    }
+
+    /** An empty hand's click on the servo, as on a comparator: whether it holds. */
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (!isSwitched(level, player, hit)) {
+            return InteractionResult.PASS;
+        }
+        if (at(level, pos) instanceof FittingsBlockEntity f && !level.isClientSide) {
+            double held = f.held();
+            f.setHolding(!f.isHolding());
+            level.playSound(null, pos, SoundEvents.COMPARATOR_CLICK, SoundSource.BLOCKS, 0.3F, f.isHolding() ? 0.55F : 0.5F);
+            player.displayClientMessage(Component.translatable("create_aerospace.servo." + (f.isHolding() ? "holding" : held == 0 ? "centering" : held > 0 ? "centering.red" : "centering.blue"),
+                    String.format(Locale.ROOT, "%.1f", Math.abs(held))), true);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /** A wrench turns the servo. */

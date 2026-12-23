@@ -72,7 +72,7 @@ The section at the picked station, seen from the side with the nose to the left.
 
 The button **Round** makes the nose sharp. It then reads **Sharp**, and another click makes the nose round again. **−** and **+** change the incidence by half a degree, with Shift by a tenth. Hold C for round values.
 
-The dashed blue line is the craft's level line. The grey dots are the points the panels will have.
+The dashed blue line is the craft's level line. The gray dots are the points the panels will have.
 
 One section covers the wing's whole chord, however many panels deep it is.
 
@@ -80,7 +80,7 @@ One section covers the wing's whole chord, however many panels deep it is.
 
 Point at a section to see its figures. Click it to use it at the picked station. [Wing sections](../physics/sections.md) explains the names.
 
-The top row takes the section away again. At the root it is called "Keep the panels' heights", and the dihedral and the twist go with it. At another station it is called "Blend from the neighbours".
+The top row takes the section away again. At the root it is called "Keep the panels' heights", and the dihedral and the twist go with it. At another station it is called "Blend from the neighbors".
 
 **Clear heights** removes the heights you shaped by hand on this surface. Do that before you lay a section on a wing you shaped with the wrench, or the two add up.
 

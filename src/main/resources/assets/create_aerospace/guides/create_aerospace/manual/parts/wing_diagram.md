@@ -38,7 +38,7 @@ Ctrl+Tab goes to the next tab. Nearly everything on the screen has a tooltip.
 
 ## The Wing tab
 
-**Flight direction** turns the way the craft flies by a quarter. Check the arrow before you read anything else.
+**Flight direction** turns the way the craft flies by 90 degrees. Check the arrow before you read anything else.
 
 **Side view** shows the craft from its left side, where the fins are. **Top view** goes back.
 
@@ -47,12 +47,12 @@ Ctrl+Tab goes to the next tab. Nearly everything on the screen has a tooltip.
 | In the drawing | Means |
 |---|---|
 | blue | the surface you work on |
-| grey | the craft's other surfaces |
+| gray | the craft's other surfaces |
 | pale outline | panels left out of the figures |
 | pale strips between two halves | a gap the wing bridges |
 | red strip | where the stall starts |
 | green dashed line | the neutral point |
-| red cross | the centre of mass |
+| red cross | the center of mass |
 | dashed outline | the design on the sheet |
 
 ## The figures
@@ -63,7 +63,7 @@ The weight, the stall speed and the glide need an assembled craft. The wing's ow
 
 Two lines under the drawing tell how the craft flies:
 
-- **Hands off** is the glide it settles into when nobody steers.
+- **Hands off** is the glide it settles into when nobody steers, with the trim as it is now.
 - **Now** is how it flies at this moment, through the air.
 
 ## Two kinds of undo

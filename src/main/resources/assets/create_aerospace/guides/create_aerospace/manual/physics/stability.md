@@ -11,13 +11,13 @@ Balance keeps the nose at the right height. Two more things keep the craft strai
 
 ## The fin
 
-A fin behind the centre of mass turns the nose into the air, as a weathervane does. When the air comes from the right, it pushes the fin to the left, and the nose goes right.
+A fin behind the center of mass turns the nose into the air, as a weathervane does. When the air comes from the right, it pushes the fin to the left, and the nose goes right.
 
 ![A fin in sideslip](yaw.png)
 
 *From above: the air comes from the right, and the fin turns the nose into it.*
 
-The row "Yaw in sideslip" gives this as a coefficient per degree. **It must be above 0.** The fin's area times its distance from the centre of mass is what counts:
+The row "Yaw in sideslip" gives this as a coefficient per degree. **It must be above 0.** The fin's area times its distance from the center of mass is what counts:
 
 **fin volume = (fin area × distance) / (wing area × span)**
 
@@ -45,7 +45,7 @@ Up to 10 degrees it costs almost no lift. The first glider has 6 degrees. A bank
 
 Without dihedral nothing levels the wings. Sooner or later one drops, the nose follows it down, and the craft goes into a **spiral**: a banked turn of 15 to 30 degrees that it doesn't leave by itself. It flies faster there and sinks up to twice as fast.
 
-A fin above the centre of mass helps a little too, though the row doesn't count it. On real aircraft a wing on top of the fuselage and a swept wing help as well. Here they do nothing, so use dihedral. Too much dihedral with too small a fin makes a craft rock from side to side while it flies on.
+A fin above the center of mass helps a little too, though the row doesn't count it. On real aircraft a wing on top of the fuselage and a swept wing help as well. Here they do nothing, so use dihedral. Too much dihedral with too small a fin makes a craft rock from side to side while it flies on.
 
 ## In short
 

@@ -10,7 +10,7 @@ navigation:
 
 Three kinds of flaps steer an aircraft, each about one axis.
 
-| Flap | Where | It |
+| Flap | Where | It makes the craft |
 |---|---|---|
 | Ailerons | outer rear edge of the wing | roll: one goes up, the other down |
 | Elevators | the tail | pitch: nose up or down |
@@ -65,3 +65,35 @@ Short pulls are enough. Half a second of ailerons banks this glider 12 degrees. 
 A lever gives full pull at once. An analog lever or a comparator gives any of the 15 steps between.
 
 To turn, bank with the ailerons and hold the turn with a little up elevator. A turning wing carries more than the craft's weight, so it [stalls](../physics/stall.md) at a higher speed than in straight flight.
+
+## Trim it
+
+With every lever off, the glider settles at the one speed its tail is set for. With one more servo you choose that speed in flight, and keep your hands free.
+
+1. Put a fourth servo on the free block between the pitch and the yaw servo, its arm toward the nose like the others.
+2. Put a plank on each side beside it, and a **stone button** on each plank. Glue the planks to the craft.
+3. Lay a wire from this servo to the elevator that the pitch servo pulls, once: plain. The two pulls add up, so the levers work as before.
+4. Click the servo with **both hands empty**. A brass wheel appears under its arm. Now it [holds](../parts/servo.md): the elevators stay where a button leaves them.
+
+The red button is nose up and slower, the blue one is nose down and faster. A press turns the elevators by half a degree:
+
+| Presses | Hands off | Sinks |
+|---|---|---|
+| 4 red | 11.3 m/s | 1.9 m/s |
+| 3 red | 11.8 m/s | 2.0 m/s |
+| 2 red | 12.4 m/s | 2.1 m/s |
+| 1 red | 13.0 m/s | 2.2 m/s |
+| none | 13.8 m/s | 2.4 m/s |
+| 1 blue | 14.8 m/s | 2.6 m/s |
+| 2 blue | 16.1 m/s | 2.9 m/s |
+| 3 blue | 17.8 m/s | 3.4 m/s |
+
+This is the glider with all its servos, levers and planks, near sea level. With them it is a little slower than the bare one, as more of its weight lies behind.
+
+The speed doesn't change at once. The glider swings toward it for a while, as after the launch.
+
+"Hands off" on the diagram counts what the servo holds. Look at it before you launch, or you fly with the trim you left there last time.
+
+These numbers are for elevators that turn 8 degrees. A press moves them by a fixed part of that, so with stops of 20 degrees each press does more than twice as much. If your own craft is too jumpy to trim, lower the stops or use a weaker signal.
+
+Let a button come out before you assemble the craft or take it apart. One that is pressed in that moment stays in for good, and the trim runs to its stop. Break it and put it back.

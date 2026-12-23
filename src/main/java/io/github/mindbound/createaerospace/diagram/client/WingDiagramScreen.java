@@ -608,16 +608,18 @@ public class WingDiagramScreen extends Screen {
         WingPanels.Snapshot snapshot = WingPanels.gather(diagram.level(), origin());
         int turns = turns();
         if (!snapshot.equals(submitted) || turns != submittedTurns) {
+            if (!snapshot.isSameWing(submitted) || turns != submittedTurns) {
+                appliedOn = null; // the panels changed: an Apply sent before has landed (or something else moved them)
+            }
             submitted = snapshot;
             submittedTurns = turns;
-            appliedOn = null; // the panels changed: an Apply sent before has landed (or something else moved them)
             Direction wake = wake(snapshot, turns);
             BlockPos surface = shownSurface;
             WingAssembly.Layout layout = wake == null ? null : surfaceLayout(snapshot, wake, surface);
             upright = layout == null || layout.reference() < 0 ? null : layout.isUpright(snapshot.panels(), layout.reference());
             shownPanels = upright == null ? java.util.Set.of() : java.util.stream.IntStream.range(0, snapshot.panels().size())
                     .filter(i -> layout.wing()[i] == layout.reference()).mapToObj(i -> snapshot.panels().get(i).rel()).collect(java.util.stream.Collectors.toSet());
-            hinges = WingHinges.find(snapshot.panels(), wake);
+            hinges = WingHinges.find(snapshot, wake);
             if (sent != null && sent.boxes().stream().allMatch(b -> hinges.stream().anyMatch(h -> h.box().equals(b) && h.angles().equals(sent.angles())))) {
                 sent = null;
             }
@@ -715,7 +717,7 @@ public class WingDiagramScreen extends Screen {
         return Component.translatable(KEY + key + (finWords && net.minecraft.locale.Language.getInstance().has(KEY + key + ".fin") ? ".fin" : ""), args);
     }
 
-    /** The latest preview, if it belongs to the panels and flight the main view shows. */
+    /** The latest preview, if it belongs to the panels and flight the main view shows; while a servo moves its flaps may be one look behind. */
     private @Nullable Preview shownPreview() {
         WingSolver.Result<Built> b = solver.latest();
         WingSolver.Result<Preview> r = previewSolver.latest();
@@ -724,7 +726,7 @@ public class WingDiagramScreen extends Screen {
         }
         Preview p = r.value();
         Built built = b.value();
-        return p.snapshot().equals(built.snapshot()) && built.geometry() != null && p.wake() == built.geometry().wake()
+        return p.snapshot().isSameWing(built.snapshot()) && built.geometry() != null && p.wake() == built.geometry().wake()
                 && java.util.Objects.equals(p.surface(), shownSurface) && java.util.Objects.equals(built.surface(), shownSurface)
                 ? p : null;
     }
@@ -733,7 +735,7 @@ public class WingDiagramScreen extends Screen {
     private @Nullable Preview currentPreview() {
         WingSolver.Result<Preview> r = previewSolver.latest();
         Preview p = r == null ? null : r.value();
-        return p != null && design != null && p.design().equals(design) && p.snapshot().equals(submitted)
+        return p != null && design != null && p.design().equals(design) && p.snapshot().isSameWing(submitted)
                 && p.turns() == submittedTurns && p.turns() == turns() && java.util.Objects.equals(p.surface(), shownSurface) ? p : null;
     }
 
@@ -1151,8 +1153,8 @@ public class WingDiagramScreen extends Screen {
             tip = Component.translatable(KEY + "apply.tip", r.designs().size()).getString();
         }
         applyButton.active = editable() && r != null && r.refusal() == null && !r.designs().isEmpty()
-                && !untouched && !p.snapshot().equals(appliedOn);
-        clearButton.active = editable() && r != null && r.refusal() == null && p.handHeights() > 0 && !p.snapshot().equals(appliedOn);
+                && !untouched && !p.snapshot().isSameWing(appliedOn);
+        clearButton.active = editable() && r != null && r.refusal() == null && p.handHeights() > 0 && !p.snapshot().isSameWing(appliedOn);
         if (!tip.equals(applyTip)) {
             applyTip = tip;
             applyButton.setTooltip(Tooltip.create(Component.literal(tip)));
@@ -1791,6 +1793,14 @@ public class WingDiagramScreen extends Screen {
         return Double.isNaN(v) ? dash() : fmt("%+.1f", v) + unit;
     }
 
+    private String held(WingHinges.Hinge h) {
+        return h.held() == 0 ? "" : angle("flap.angle.held.", (int) Math.round(Math.toDegrees(h.rest()) * 10));
+    }
+
+    private String angle(String key, int tenths) {
+        return words(key + (tenths == 0 ? "level" : tenths > 0 ? "down" : "up"), degrees(Math.abs(tenths))).getString();
+    }
+
     private void flapNotes(@Nullable Built built) {
         if (frame != null && frame.started) {
             WingHinges.Box b = frame.box;
@@ -1808,8 +1818,11 @@ public class WingDiagramScreen extends Screen {
         WingHinges.Hinge twin = twin(h);
         WingHinges.Angles a = settings(h);
         String size = Component.translatable(KEY + (twin != null ? "flap.pair" : "flap.one"), sizeOf(h.box(), h.facing().getAxis() != Direction.Axis.Y)).getString();
-        String neutral = words(a.neutral() > 0 ? "flap.angle.down" : a.neutral() < 0 ? "flap.angle.up" : "flap.angle.level", degrees(Math.abs(a.neutral()))).getString();
-        notes.add(new Row(words("flap.readout", size, degrees(a.down()), degrees(a.up()), neutral).getString(), "", INK, words("flap.readout.tip"), false));
+        String neutral = angle("flap.angle.", a.neutral()), held = held(h);
+        if (twin != null && !held.equals(held(twin))) { // ailerons that one servo holds, one up and one down, or only one of them on a wire
+            held = Component.translatable(KEY + "flap.this_one", held.isEmpty() ? Component.translatable(KEY + "flap.angle.held.not") : held).getString();
+        }
+        notes.add(new Row(words("flap.readout", size, degrees(a.down()), degrees(a.up()), held.isEmpty() ? neutral : neutral + ", " + held).getString(), "", INK, words("flap.readout.tip"), false));
         if (h.fault() != null) {
             notes.add(new Row(Component.translatable(KEY + "flap.stays", h.fault()).getString(), "", RED, null, false));
             return;

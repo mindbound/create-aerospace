@@ -226,6 +226,15 @@ public final class Wires {
     /** A servo, and which way its pull turns a flap: 1 away from the panels' FACING, -1 toward it, 0 neither. */
     public record Pull(BlockPos servo, int way) {}
 
+    /** How far servos turn a flap away from its panels' FACING, all together at most one servo's full pull; {@code held}: with no signal to any of them. */
+    public static double away(Level level, List<Pull> pulls, boolean held) {
+        double away = 0;
+        for (Pull p : pulls) {
+            away += level.getBlockEntity(p.servo) instanceof FittingsBlockEntity f ? p.way * (held ? f.held() : f.pull()) : 0;
+        }
+        return Math.clamp(away, -15, 15);
+    }
+
     private record Link(BlockPos to, boolean isServo, int way) {}
 
     /**

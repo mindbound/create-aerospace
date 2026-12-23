@@ -14,7 +14,7 @@ What the diagram and the wires say, and what to do about it.
 | It says | Do this |
 |---|---|
 | No horizontal wing panels here | hang it closer to the wing, or on the craft |
-| A fin needs a wing on the craft | add a level wing. A craft with fins only gets no air force |
+| A fin needs a wing on the craft | add a level wing. A craft with only fins gets no air force |
 | Too large to work out | use less span: all wings, tails and fins together can have about 128 blocks of it. Depth doesn't count. **It gets no lift in flight either** |
 | Nearest … panels only | the craft has more than 1024 panels |
 | … broadside panels left out | the flight direction is probably wrong: turn it |
@@ -49,7 +49,7 @@ What the diagram and the wires say, and what to do about it.
 | This is the wing as built | change the design first: pick a preset, drag a handle or split a segment |
 | This wing is too large for a design | a design reaches 64 blocks from the root. Shape such a wing with the wrench |
 | the section can't be laid on … panels | a thinner section, less angle or less dihedral. Panels outside the design also stop it: remove them or widen the design |
-| the craft has more panels than the diagram reaches | a design works on crafts with up to 1024 panels |
+| the craft has more panels than the diagram reaches | a design works on craft with up to 1024 panels |
 
 ## About flaps
 
@@ -61,6 +61,8 @@ What the diagram and the wires say, and what to do about it.
 | the wing goes on behind it | a flap must reach the trailing edge |
 | a wing stands right in front of it | draw it again. It then gets a hinge at its front |
 | the craft flies another way than it faces | turn the flight direction back, or draw the flap again |
+| held 2.7° up | a servo holds the flap there. Click that servo twice to let it go |
+| this one held 2.7° up | the flap on the other side stands elsewhere: a servo turns the two against each other, or only one of them |
 | It comes out once this is a craft | assemble the craft |
 | It stays in: something hangs on it | take the sheet or painting off the flap |
 | It stays in: too heavy for the rest | smaller flaps, or a heavier craft |
@@ -84,6 +86,8 @@ What the diagram and the wires say, and what to do about it.
 | One servo to a block's face | use another face |
 | No room for it there | aim at a free spot of the face. A servo needs two places side by side |
 | The other end goes to a flap's wire bearing | a wire can't join two servos. End it on a flap |
+| Holding | a signal moves the servo slowly, and it stays there |
+| Centering | the servo goes back to the middle without a signal. If it says where it stood, that place is gone |
 | Both ends are on the same flap | end the wire on a servo or on another flap |
 | This flap has a wire bearing | one is enough. Lay the wire to that one |
 | 16 hooks at most | use fewer hooks. They can be up to 32 blocks apart |

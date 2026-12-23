@@ -320,7 +320,7 @@ public final class WingDesignSampler {
             out.set(p, new WingPanels.Panel(panel.rel(), panel.axes(), panel.data().withDesign(layer)));
         });
         return new WingPanels.Snapshot(snapshot.origin(), snapshot.craft(), List.copyOf(out), snapshot.keptData(),
-                snapshot.truncated(), snapshot.cells(), snapshot.out());
+                snapshot.truncated(), snapshot.cells(), snapshot.out(), snapshot.held());
     }
 
     /** A design point (half +-1, y out from the centreline, x behind the anchor) in the snapshot's frame, at height 0. */

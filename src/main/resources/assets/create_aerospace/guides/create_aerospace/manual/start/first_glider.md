@@ -28,7 +28,7 @@ You also need a wing design diagram, a wrench, and Create Simulated's Physics As
 ## Build it
 
 1. Lay the 18 stone in a row. One end is the nose.
-2. The wing goes beside the 9th and 10th block from the nose, level with the fuselage. Clicking the fuselage's side would give an upright panel, so click the **top** of the block under the first wing cell instead. That is the ground if the fuselage lies on it. If there is nothing, put a helper block there. **Look toward the nose** while you click. You get a level panel with its leading edge ahead.
+2. The wing goes beside the 9th and 10th blocks from the nose, level with the fuselage. Clicking the fuselage's side would give an upright panel, so click the **top** of the block under the first wing cell instead. That is the ground if the fuselage lies on it. If there is nothing, put a helper block there. **Look toward the nose** while you click. You get a level panel with its leading edge ahead.
 3. Click the side of that panel to go on. Each new panel copies the one you click. Start the other half the same way as the first. Then take the helper blocks away.
 4. Build the tail the same way, beside the last fuselage block.
 5. The fin stands on top of the last fuselage block. Put a helper block to the **left or right** of its place, not ahead of it. The tail is below that spot: sneak while you place the helper, or it becomes the panel's cover. Click the side of the helper that faces the fin's place. Click the top edge of the new panel for the second one. Then take the helper away.
@@ -69,7 +69,7 @@ Open the diagram again. It knows the weight now, and the rest of the figures fil
 
 The glider has no engine. Below about 10 m/s its wings can't carry it, and left alone it settles at about 15 m/s. Pushed along the ground it only slides. So it must be launched high up, along its nose, and then left alone.
 
-In a creative world you can do that by commands. Clear the way ahead, look at the fuselage and enter these four, one after the other. The first stops all crafts, the second pushes this one, the third lifts it by 100 blocks, and the last lets it go:
+In a creative world you can do that with commands. Clear the way ahead, look at the fuselage and enter these four, one after the other. The first stops all craft, the second pushes this one, the third lifts it by 100 blocks, and the last lets it go:
 
 `/sable paused true`
 
@@ -79,7 +79,7 @@ In a creative world you can do that by commands. Clear the way ahead, look at th
 
 `/sable paused false`
 
-The push is 680 units along the nose, which is 40 kpg at 17 m/s. It goes by the way the nose pointed when you assembled the glider, even if it has turned since. Look toward the nose before you assemble it and press F3. "Towards negative X" means `-680 0 0` in the place of `x y z`, "Towards positive Z" means `0 0 680`, and so on.
+The push is 680 units along the nose, which is 40 kpg at 17 m/s. It goes by the way the nose pointed when you assembled the glider, even if it has turned since. Look toward the nose before you assemble it and press F3. "Towards negative X" means `-680 0 0` in place of `x y z`, "Towards positive Z" means `0 0 680`, and so on.
 
 It may swing slowly up and down on the way. That is normal. From 100 blocks above the ground it goes roughly 500 blocks in half a minute.
 

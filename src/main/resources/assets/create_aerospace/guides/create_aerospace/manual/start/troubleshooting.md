@@ -10,12 +10,12 @@ navigation:
 
 | The craft | Because | Do this |
 |---|---|---|
-| dives and never pulls out | it balances where the wing lifts nothing | tilt the tail more nose down, or give the wing a cambered section such as 2412 |
-| rears up, falls, rears up again | it balances past the stall, or its weight is too far back | tilt the tail less; if the static margin is red, move weight forward |
+| dives and never pulls out | it balances where the wing lifts nothing | run the trim back if there is one; else tilt the tail more nose down, or give the wing a cambered section such as 2412 |
+| rears up, falls, rears up again | it balances past the stall, or its weight is too far back | run the trim back if there is one; else tilt the tail less; if the static margin is red, move weight forward |
 | swings slowly up and down | it trades height for speed and back | wait about 40 seconds, or launch it at its hands-off speed |
 | banks and stays in a turn | nothing levels its wings | 4 to 6 degrees of dihedral |
 | drops one wing when slow | the tips stall first | taper less, or 2 to 4 degrees of washout |
-| flies sideways or backwards | the flight direction is wrong, or there is no fin | press **Flight direction** on the diagram; yaw in sideslip must be above 0 |
+| flies sideways or backward | the flight direction is wrong, or there is no fin | press **Flight direction** on the diagram; yaw in sideslip must be above 0 |
 | falls like a stone | it gets no air force at all | see below |
 
 ## No air force at all
@@ -32,6 +32,12 @@ navigation:
 - Nothing comes in at the servo's red or blue side. It reads only those two. Look at it with goggles.
 - A diagram or a painting hangs on the flap. Take it down.
 - Something else is wrong with the flap itself. Pick it on the Flaps tab: the diagram says what.
+
+## A flap moves slowly, or doesn't come back
+
+Its servo holds. You see a brass wheel under its arm. Click the servo with both hands empty, and it goes back to the middle whenever the signal ends.
+
+If it runs on by itself, a signal is still on. Look for a button that stays pressed, break it and put it back.
 
 ## The craft forgot which way it flies
 

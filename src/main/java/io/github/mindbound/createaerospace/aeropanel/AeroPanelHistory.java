@@ -67,7 +67,7 @@ public final class AeroPanelHistory {
                 text += "; " + skipped + (skipped == 1 ? " panel was" : " panels were") + " changed since and left as they are";
             }
             if (joined > 0) {
-                text += "; " + joined + (joined == 1 ? " neighbour follows" : " neighbours follow") + " at shared points";
+                text += "; " + joined + (joined == 1 ? " neighbor follows" : " neighbors follow") + " at shared points";
             }
             return text;
         }

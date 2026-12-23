@@ -30,7 +30,6 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock.Part;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.wing.WingHinges.Hinge;
-import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
 import io.github.mindbound.createaerospace.wire.Wires;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -122,7 +121,7 @@ public final class WingFlaps {
         Flap(Hinge hinge) {
             this.hinge = hinge;
             cells = hinge.box().cells();
-            angle = wanted = hinge.neutral();
+            angle = wanted = hinge.rest();
         }
 
         /** The body's place of a cell. */
@@ -446,12 +445,7 @@ public final class WingFlaps {
             wired = Wires.stamp();
             net = Wires.net(level, WingPanels.entities(craft));
         }
-        int away = 0;
-        for (Wires.Pull p : net.getOrDefault(h.first().offset(craft.getPlot().getCenterBlock()), List.of())) {
-            away += level.getBlockEntity(p.servo()) instanceof FittingsBlockEntity servo ? p.way() * servo.pull() : 0;
-        }
-        away = Math.clamp(away, -15, 15);
-        return h.angle(h.awayIsDown() ? away : -away);
+        return h.angle(Wires.away(level, net.getOrDefault(h.first().offset(craft.getPlot().getCenterBlock()), List.of()), false));
     }
 
     /** Sees to a flap's body and to what its wires want. False: it isn't whole any more. */

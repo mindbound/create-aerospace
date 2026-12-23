@@ -10,7 +10,7 @@ item_ids:
 
 # Wire Hook
 
-Leads a [control wire](control_wire.md) round a corner or along the fuselage.
+Leads a [control wire](control_wire.md) around a corner or along the fuselage.
 
 A wire runs straight from one part to the next, right through any block between them. So you need hooks only for looks, and when the next part is more than 32 blocks away.
 

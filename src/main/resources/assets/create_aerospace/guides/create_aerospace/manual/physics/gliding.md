@@ -35,7 +35,7 @@ A star beside "Best glide" on the diagram means that it lies right at the stall.
 
 ## Wing loading
 
-The weight carried by each square metre is the **wing loading**. It moves the whole curve. A wing of 13 × 2 blocks with NACA 2412:
+The weight carried by each square meter is the **wing loading**. It moves the whole curve. A wing of 13 × 2 blocks with NACA 2412:
 
 | kpg/m² | Stalls at | Best glide | At | Least sink |
 |---|---|---|---|---|
@@ -66,4 +66,4 @@ In level flight the thrust must equal the drag. The glide tells you how much tha
 
 The first glider weighs 440 pN and sinks 2.64 m/s at 15.1 m/s, so it needs 440 × 2.64 / 15.1 = 77 pN. With more thrust it climbs, by (thrust − 77) × speed / weight: 120 pN give 1.5 m/s. The speed stays nearly the same, because the tail sets it. To fly faster, set the tail less nose down, or give the elevators a little down.
 
-Create Aeronautics' propellers give the thrust. Let it pull in line with the centre of mass. Above it, it turns the nose down, and below it, up. The diagram counts the engine's weight, but not its thrust.
+Create Aeronautics' propellers give the thrust. Let it pull in line with the center of mass. Above it, it turns the nose down, and below it, up. The diagram counts the engine's weight, but not its thrust.

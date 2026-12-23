@@ -8,6 +8,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelData;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelSharing;
+import io.github.mindbound.createaerospace.wire.Wires;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -72,15 +73,21 @@ public final class WingPanels {
      *                  every panel left out: holding newer data, or on the ground beyond the box
      *                  (up to {@link #BEYOND_REACH} further across, one layer further up or down)
      * @param out       the panels whose flap is out
+     * @param held      by a flap's first panel, what its servos pull with no signal ({@link Wires#away}), where that isn't 0
      */
     public record Snapshot(BlockPos origin, @Nullable java.util.UUID craft, List<Panel> panels, int keptData,
-                           boolean truncated, Map<BlockPos, Cell> cells, Set<BlockPos> out) {
+                           boolean truncated, Map<BlockPos, Cell> cells, Set<BlockPos> out, Map<BlockPos, Double> held) {
         public Snapshot(BlockPos origin, @Nullable java.util.UUID craft, List<Panel> panels, int keptData, boolean truncated, Map<BlockPos, Cell> cells) {
-            this(origin, craft, panels, keptData, truncated, cells, Set.of());
+            this(origin, craft, panels, keptData, truncated, cells, Set.of(), Map.of());
         }
 
         public boolean onCraft() {
             return craft != null;
+        }
+
+        /** Whether the other is of the same panels, whatever servos hold: what a design is laid on is the same then. */
+        public boolean isSameWing(@Nullable Snapshot o) {
+            return o != null && new Snapshot(origin, craft, panels, keptData, truncated, cells, out, o.held).equals(o);
         }
 
         /** A snapshot made of panels alone (tests): no neighbours, nothing left out. */
@@ -153,8 +160,11 @@ public final class WingPanels {
         }
         Map<BlockPos, Cell> cells = new HashMap<>(cells(level, at, panels));
         cells.putAll(beyond);
+        Map<BlockPos, Double> held = new HashMap<>();
+        Wires.net(level, found).forEach((flap, pulls) -> held.put(flap.subtract(at), Wires.away(level, pulls, true)));
+        held.values().removeIf(h -> h == 0);
         return new Snapshot(at.immutable(), craft == null ? null : craft.getUniqueId(), List.copyOf(panels), kept, truncated,
-                Map.copyOf(cells), Set.copyOf(out));
+                Map.copyOf(cells), Set.copyOf(out), Map.copyOf(held));
     }
 
     static List<AeroPanelBlockEntity> entities(SubLevel craft) {

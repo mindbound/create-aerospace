@@ -100,26 +100,32 @@ public final class WingHinges {
      * @param point      on the hinge line; null when a panel is missing
      * @param axis       along it, unit: about it, down is positive
      * @param fault      why it can't turn, null: it can
+     * @param held       what its servos pull with no signal ({@link WingPanels.Snapshot#held}), as {@link #angle} takes it
      */
     public record Hinge(BlockPos first, Box box, Direction facing, Direction flow, boolean allMoving, boolean awayIsDown, Angles angles,
-                        @Nullable Vector3D point, @Nullable Vector3D axis, @Nullable String fault) {
+                        @Nullable Vector3D point, @Nullable Vector3D axis, @Nullable String fault, double held) {
         public boolean holds(@Nullable Object at) {
             return box.holds(at);
         }
 
         private Hinge at(@Nullable String fault) {
-            return new Hinge(first, box, facing, flow, allMoving, awayIsDown, angles, point, axis, fault);
+            return new Hinge(first, box, facing, flow, allMoving, awayIsDown, angles, point, axis, fault, held);
         }
 
-        /** How far it is turned with no signal, radians. */
-        public double neutral() {
-            return radians(angles.neutral());
+        private Hinge with(double held) {
+            return new Hinge(first, box, facing, flow, allMoving, awayIsDown, angles, point, axis, fault, held);
         }
 
-        /** How far a net signal turns it (-15 to 15, down positive), radians. */
-        double angle(int signal) {
-            int to = signal > 0 ? angles.down() : -angles.up();
-            return radians(angles.neutral() + Math.abs(signal) * (to - angles.neutral()) / 15.0);
+        /** How far it is turned with no signal, radians, down positive. */
+        public double rest() {
+            return angle(held);
+        }
+
+        /** How far a pull turns it (-15 to 15, away from the panels' FACING positive), radians, down positive. */
+        double angle(double away) {
+            double pull = awayIsDown ? away : -away;
+            int to = pull > 0 ? angles.down() : -angles.up();
+            return radians(angles.neutral() + Math.abs(pull) * (to - angles.neutral()) / 15);
         }
 
         private static double radians(double tenths) {
@@ -139,6 +145,11 @@ public final class WingHinges {
     }
 
     // ---- what is there -----------------------------------------------------------------------------------------------
+
+    /** The flaps as their servos hold them. */
+    public static List<Hinge> find(WingPanels.Snapshot snapshot, @Nullable Direction wake) {
+        return find(snapshot.panels(), wake).stream().map(h -> h.with(snapshot.held().getOrDefault(h.first, 0.0))).toList();
+    }
 
     /** The craft's flaps, those that can't turn too, in the order of their places; {@code wake}: the way it flies, null while it has no wing. */
     public static List<Hinge> find(List<WingPanels.Panel> panels, @Nullable Direction wake) {
@@ -172,7 +183,7 @@ public final class WingHinges {
         for (WingPanels.Panel o : left) {
             box = new Box(BlockPos.min(box.from, o.rel()), BlockPos.max(box.to, o.rel()));
         }
-        return new Hinge(first, box, p.axes().facing(), p.data().hinge().ahead(p.axes()).getOpposite(), false, false, Angles.USUAL, null, null, MISSING);
+        return new Hinge(first, box, p.axes().facing(), p.data().hinge().ahead(p.axes()).getOpposite(), false, false, Angles.USUAL, null, null, MISSING, 0);
     }
 
     private static Box box(BlockPos first, AeroPanelFrame.Axes axes, AeroPanelHinge.Flap f) {
@@ -201,7 +212,7 @@ public final class WingHinges {
                     : row(box, flow, false).stream().anyMatch(c -> isPanel(at, c.relative(flow), plane)) ? "the wing goes on behind it"
                     : f.allMoving() && !isAlone(at, box, plane, flow) ? "a wing stands right in front of it" : null;
         }
-        return new Hinge(first.rel(), box, facing, flow, f.allMoving(), awayIsDown, angles, line[0], line[1], fault);
+        return new Hinge(first.rel(), box, facing, flow, f.allMoving(), awayIsDown, angles, line[0], line[1], fault, 0);
     }
 
     /** The front or the back row of a box. */

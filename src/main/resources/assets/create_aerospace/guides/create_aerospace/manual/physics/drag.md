@@ -21,7 +21,7 @@ A clean section has a cd₀ of about 0.008. A plain panel one block deep has 0.1
 
 ## Induced drag
 
-Under the wing the pressure is higher than above it, so air flows round the tips and rolls up into two vortices. Making them takes work, and the wing feels it as drag:
+Under the wing the pressure is higher than above it, so air flows around the tips and rolls up into two vortices. Making them takes work, and the wing feels it as drag:
 
 **CDi = CL² / (π A e)**
 

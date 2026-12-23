@@ -33,7 +33,7 @@ The forces are worked out 40 times a second and given to Sable, which moves the 
 | Flaps | NACA TN 796; USAF DATCOM; A. D. Young for the drag |
 | Blunt edges | S. F. Hoerner, *Fluid-Dynamic Drag* |
 
-Some things had no source and are the mod's own estimates. The main ones are the drag of a square nose, how a sharp-nosed, cambered plate stalls, how round a nose counts, how a cambered wing stalls upside down, and how a flap loses effect past 15 degrees.
+Some things had no source and are the mod's own estimates. The main ones are the drag of a square nose, how a sharp-nosed, cambered plate stalls, how much the roundness of a nose counts, how a cambered wing stalls upside down, and how a flap loses effect past 15 degrees.
 
 ## Read on
 

@@ -36,11 +36,11 @@ Click with a block to cover the panel with it. The material changes only the loo
 - Sneak and click with a wrench to pick a panel up, with its material.
 - Breaking it drops the panel, its material, and a wire bearing with its wires if it had one.
 
-**Either way its shape is lost.** Crafts and Create schematics keep the shape.
+**Either way its shape is lost.** Assembled craft and Create schematics keep the shape.
 
 ## Good to know
 
 - You bump into a panel as if it were the flat plate, however thick you shape it.
-- Panels on a Create bearing only weigh. They fly on crafts.
+- Panels on a Create bearing only weigh. They fly on a craft.
 - Where the shape has no thickness at all, the air sees a hole.
 - A craft can have at most 1024 strips. Each block of span is 8 strips, on every wing, tail and fin.

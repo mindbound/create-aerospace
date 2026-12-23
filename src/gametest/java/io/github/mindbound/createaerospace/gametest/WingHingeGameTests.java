@@ -482,6 +482,15 @@ public final class WingHingeGameTests {
             assertTrue(helper, Math.abs(swapped.roll() + ailerons.roll()) < 0.02 * ailerons.roll() && Math.abs(swapped.nose() - ailerons.nose()) < 1e-6, how + "the right one down: " + swapped);
             assertTrue(helper, yaw.slip() > 0.1, how + "the rudder to the left: " + yaw);
             assertTrue(helper, Double.isNaN(WingAssembly.effect(g, f, null, by.get(tail), null).nose()), how + "where the nose goes, with no centre of mass");
+            // a tail that a servo holds four degrees up is one whose neutral is there
+            WingPanels.Snapshot n = snapshot(with(helper, set, Direction.EAST, new Angles(0, 200, 200), tail).stream()
+                    .map(q -> new Placed(q.pos().rotate(turn), q.state().rotate(helper.getLevel(), q.pos(), turn), q.data())).toList(), Map.of());
+            WingPanels.Snapshot held = new WingPanels.Snapshot(n.origin(), n.craft(), n.panels(), n.keptData(), n.truncated(), n.cells(), n.out(), Map.of(by.get(tail).first(), -3.0));
+            WingAssembly.Geometry gh = WingAssembly.build(held, wake, null, true);
+            WingAssembly.Flight fh = WingAssembly.fly(gh, 40, middle, new WingAssembly.Air(0.2, 11, 0.09));
+            WingAssembly.Effect eh = WingAssembly.effect(gh, fh, middle, gh.hinges().stream().filter(h -> h.box().equals(by.get(tail).box())).findFirst().orElseThrow(), null);
+            assertTrue(helper, fh.handsOff() != null && Math.abs(fh.handsOff().alpha() - f.handsOff().alpha()) < 1e-9 && Math.abs(eh.nose() - elevator.nose()) < 1e-6, how + "held up: " + fh.handsOff() + ", " + eh);
+            assertTrue(helper, n.isSameWing(held) && held.isSameWing(n) && !held.equals(n) && !held.isSameWing(s) && !held.isSameWing(null), how + "the same wing whatever is held");
             // on a craft only those that are out count
             WingPanels.Snapshot in = new WingPanels.Snapshot(s.origin(), UUID.randomUUID(), s.panels(), 0, false, s.cells());
             WingAssembly.Geometry inside = WingAssembly.build(in, wake, null, true);

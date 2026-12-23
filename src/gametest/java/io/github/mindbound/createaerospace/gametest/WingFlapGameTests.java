@@ -395,6 +395,48 @@ public final class WingFlapGameTests {
         });
     }
 
+    /** The same trim from a servo that holds, its signal gone: the sheet counts it, and it flies that glide; a stick's lever isn't in it. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void aServoTrimsAGlider(GameTestHelper helper) {
+        fly(helper, sky -> {
+            BlockPos tail = p(9, 0, 6), trim = p(-5, 0, 6), stick = p(-7, 0, 6);
+            Rig r = new Rig(sky, sky.glider()).out(p(9, 0, 4), p(9, 0, 8), new Angles(0, 60, 75));
+            r.power(trim, 0, 0);
+            r.power(stick, 0, 0);
+            double plain = sky.handsOff(r.c).speed(); // with what the servos and their redstone weigh
+            AeroPanelBlockEntity panel = (AeroPanelBlockEntity) sky.level.getBlockEntity(r.at(tail));
+            panel.setBearing();
+            boolean up = Wires.isPlainAway(sky.level, r.at(tail));
+            panel.setWires(java.util.stream.Stream.of(trim, stick).map(s -> new Wires.Wire(panel.toHere(new Wires.Spot(r.at(s), Wires.SERVO)), List.of(), up, false)).toList());
+            FittingsBlockEntity servo = (FittingsBlockEntity) sky.level.getBlockEntity(r.at(trim));
+            sky.check(sky.snapshot(r.c).held().isEmpty(), "servos that hold nothing are in the sheet: %s", sky.snapshot(r.c).held());
+            servo.setHolding(true);
+            r.power(trim, 15, 0);
+            WireGameTests.ticks(servo, 60);
+            r.power(trim, 0, 0);
+            WireGameTests.ticks(servo, 60);
+            record Case(int red, int blue, double up) {}
+            for (Case k : List.of(new Case(0, 0, 1.5), new Case(5, 0, 4), new Case(15, 0, 7.5), new Case(0, 3, 0), new Case(0, 13, -4), new Case(0, 15, -4.8), new Case(0, 0, 1.5))) {
+                r.power(stick, k.red, k.blue);
+                for (int i = 0; i < 12; i++) {
+                    r.tick();
+                }
+                double turned = r.turned(tail); // never quite 0: it comes from two crafts' poses
+                sky.check(Math.abs(turned - Math.abs(k.up)) < 0.03, "%s and the trim: %.4f", k, turned);
+                sky.check(Math.abs(k.up) < 1 || r.drawn(tail, 1, 0.5, 0.5).y > 0.5 == k.up > 0, "%s: its trailing edge is at %.3f", k, r.drawn(tail, 1, 0.5, 0.5).y);
+                Map<BlockPos, Double> held = sky.snapshot(r.c).held();
+                sky.check(held.size() == 1 && Math.abs(held.values().iterator().next()) == 3, "%s: the sheet counts %s", k, held);
+            }
+            sky.ready(r.c);
+            double speed = sky.handsOff(r.c).speed();
+            sky.check(speed < 0.95 * plain, "%.2f m/s, %.2f without", speed, plain);
+            sky.glides(r.c);
+            sky.near("the elevator", 1.5, r.turned(tail), 0.05);
+            r.wire(tail, trim, true); // crossed: nose down
+            sky.check(sky.handsOff(r.c).speed() > 1.05 * plain, "crossed %.2f m/s, %.2f without", sky.handsOff(r.c).speed(), plain);
+        });
+    }
+
     /** By redstone, as strong as the signal says, at its rate; the hinge holds while the craft flies and turns. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
     public static void aFlapTurnsByRedstone(GameTestHelper helper) {

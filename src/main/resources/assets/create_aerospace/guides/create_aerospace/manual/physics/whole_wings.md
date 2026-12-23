@@ -28,7 +28,7 @@ A long, narrow wing lifts more at each angle and has less induced drag. A short,
 | 12 | 0.086 | 15.7° | 32 : 1 | 7.3 : 1 |
 | 16 | 0.090 | 15.2° | 36 : 1 | 7.8 : 1 |
 
-*Straight wings of NACA 2412, 2 blocks deep, 1.54 kpg on each square metre, near sea level. "Here" counts Sable's drag.*
+*Straight wings of NACA 2412, 2 blocks deep, 1.54 kpg on each square meter, near sea level. "Here" counts Sable's drag.*
 
 The lift slope of a straight wing can be estimated from the section's own slope a∞, both per radian:
 

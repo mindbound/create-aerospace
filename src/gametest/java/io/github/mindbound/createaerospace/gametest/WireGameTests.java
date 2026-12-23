@@ -57,6 +57,7 @@ import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.RedStoneWireBlock;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
@@ -112,6 +113,7 @@ public final class WireGameTests {
     /** A player whose clicks go through the game's own code, and who remembers what was said. */
     private static final class Clicker extends FakePlayer {
         String told = "";
+        Object[] with = {};
 
         Clicker(ServerLevel level, BlockPos at) {
             super(level, new GameProfile(UUID.randomUUID(), "aerospace_test"));
@@ -128,6 +130,7 @@ public final class WireGameTests {
         public void displayClientMessage(Component message, boolean overlay) {
             if (message.getContents() instanceof TranslatableContents t) {
                 told = t.getKey().substring(t.getKey().indexOf('.') + 1);
+                with = t.getArgs();
             }
         }
 
@@ -458,6 +461,141 @@ public final class WireGameTests {
             });
         }
         helper.runAfterDelay(6, helper::succeed);
+    }
+
+    /** As the world ticks it, but at once. */
+    static void ticks(FittingsBlockEntity f, int ticks) {
+        Level level = f.getLevel();
+        BlockEntityTicker<FittingsBlockEntity> ticker = f.getBlockState().getTicker(level, AerospaceRegistry.FITTINGS_ENTITY.get());
+        for (int i = 0; i < ticks; i++) {
+            ticker.tick(level, f.getBlockPos(), f.getBlockState(), f);
+        }
+    }
+
+    /** Makes a servo hold so many steps to its red side. */
+    static void hold(FittingsBlockEntity f, double steps) {
+        f.setHolding(true);
+        CompoundTag tag = f.saveWithoutMetadata(f.getLevel().registryAccess());
+        tag.putInt("Held", (int) Math.round(300 * steps));
+        f.loadWithComponents(tag, f.getLevel().registryAccess());
+    }
+
+    /** A step a second at a full signal, slower at a weaker one, no further than fifteen; it stays where it is, also saved, and is forgotten with the servo. */
+    @GameTest(template = FIELD)
+    public static void aServoHolds(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = helper.absolutePos(new BlockPos(6, 3, 6));
+        level.setBlock(at.below(), Blocks.STONE.defaultBlockState(), 2);
+        WingFlapGameTests.power(level, at, 0, 0);
+        FittingsBlockEntity f = fittings(level, at);
+        assertTrue(helper, !f.isHolding() && f.held() == 0, "a new one holds");
+        f.setHolding(true);
+        assertTrue(helper, f.isHolding() && f.pull() == 0, "it begins at " + f.pull());
+        record Case(int red, int blue, int ticks, double pull) {}
+        for (Case k : List.of(new Case(15, 0, 20, 1), new Case(0, 0, 100, 1), new Case(5, 0, 30, 1.5), new Case(0, 15, 60, -1.5), new Case(9, 9, 100, -1.5), new Case(1, 0, 1, -1.5 + 1 / 300.0),
+                new Case(15, 3, 500, 15), new Case(0, 15, 1, 14.95), new Case(0, 15, 700, -15), new Case(12, 0, 25, -14))) {
+            WingFlapGameTests.power(level, at, k.red, k.blue);
+            ticks(f, k.ticks);
+            assertTrue(helper, Math.abs(f.pull() - k.pull) < 1e-9 && f.held() == f.pull(), k + ": " + f.pull());
+        }
+        level.getChunkAt(at).setUnsaved(false);
+        ticks(f, 1);
+        assertTrue(helper, level.getChunkAt(at).isUnsaved(), "a servo that moves isn't saved");
+        hold(f, -14);
+        CompoundTag tag = f.getUpdateTag(level.registryAccess()), printed = new CompoundTag();
+        f.writeSafe(printed, level.registryAccess());
+        for (CompoundTag t : List.of(tag, printed)) {
+            FittingsBlockEntity copy = new FittingsBlockEntity(at, f.getBlockState());
+            copy.loadWithComponents(t, level.registryAccess());
+            assertTrue(helper, copy.isHolding() && copy.held() == -14, "saved: " + copy.held() + " of " + t);
+        }
+        for (int held : new int[] {99999, Integer.MIN_VALUE}) {
+            tag.putInt("Held", held);
+            FittingsBlockEntity copy = new FittingsBlockEntity(at, f.getBlockState());
+            copy.loadWithComponents(tag, level.registryAccess());
+            assertTrue(helper, copy.held() == (held > 0 ? 15 : -15), held + " is read as " + copy.held());
+        }
+        tag.remove("Servo");
+        FittingsBlockEntity bare = new FittingsBlockEntity(at, f.getBlockState());
+        bare.loadWithComponents(tag, level.registryAccess());
+        assertTrue(helper, !bare.isHolding(), "no servo holds");
+        assertTrue(helper, f.turnServo() && f.held() == -14, "turned by a wrench it stands at " + f.held());
+        f.take(f.servo());
+        assertTrue(helper, f.addServo(5, 0) && !f.isHolding() && f.held() == 0, "another servo holds what the last one did");
+        // left to the world's own ticks
+        WingFlapGameTests.power(level, at, 0, 0);
+        f.setHolding(true);
+        WingFlapGameTests.power(level, at, 15, 0);
+        helper.runAfterDelay(10, () -> {
+            double pull = f.pull();
+            assertTrue(helper, pull >= 0.4 && pull <= 0.6, "after 10 ticks: " + pull);
+            helper.succeed();
+        });
+    }
+
+    /** The client counts on by itself from what it was told, as the server does, and stops where it does; the arm and the goggles show it. */
+    @GameTest(template = FIELD)
+    public static void theClientCountsWithTheServer(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = helper.absolutePos(new BlockPos(6, 3, 6));
+        level.setBlock(at.below(), Blocks.STONE.defaultBlockState(), 2);
+        WingFlapGameTests.power(level, at, 0, 0);
+        FittingsBlockEntity f = fittings(level, at), copy = new FittingsBlockEntity(at, f.getBlockState());
+        f.setHolding(true);
+        WingFlapGameTests.power(level, at, 2, 13);
+        ticks(f, 1);
+        copy.loadWithComponents(f.getUpdateTag(level.registryAccess()), level.registryAccess());
+        for (int i = 0; i < 450; i++) {
+            assertTrue(helper, copy.held() == f.held(), "after " + i + " ticks the client has " + copy.held() + ", the server " + f.held());
+            ticks(f, 1);
+            copy.clientTick();
+        }
+        assertTrue(helper, f.held() == -15 && copy.held() == -15, "at the stop: " + f.held() + ", " + copy.held());
+        List<Component> tip = new ArrayList<>();
+        copy.addToGoggleTooltip(tip, false);
+        String shown = tip.toString();
+        assertTrue(helper, copy.arm(1) == -1 && List.of("servo.goggles.holding", "servo.goggles.blue", "15.0").stream().allMatch(shown::contains), "shown: arm " + copy.arm(1) + ", " + shown);
+        helper.succeed();
+    }
+
+    /** An empty hand's click, on the servo only; either way it begins in the middle, whatever signal is on. */
+    @GameTest(template = FIELD)
+    public static void aClickLetsAServoHold(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = helper.absolutePos(new BlockPos(6, 3, 6));
+        level.setBlock(at.below(), Blocks.STONE.defaultBlockState(), 2);
+        WingFlapGameTests.power(level, at, 0, 9);
+        FittingsBlockEntity f = fittings(level, at);
+        Spot servo = new Spot(at, Wires.SERVO), hook = hook(level, at, 0);
+        Clicker player = new Clicker(level, at.above(2));
+        assertTrue(helper, player.click(servo).equals("servo.holding") && f.isHolding() && f.pull() == 0, "a click: " + player.told + ", pulls " + f.pull());
+        WingFlapGameTests.power(level, at, 0, 0);
+        hold(f, -3.52);
+        assertTrue(helper, player.click(hook).isEmpty() && f.isHolding(), "a click on a hook: " + player.told);
+        AABB free = f.box(15).move(at);
+        player.click(at, Direction.UP, new Vec3(free.getCenter().x, at.getY() + 1 / 16.0, free.getCenter().z), false);
+        assertTrue(helper, f.isHolding(), "a click beside it");
+        player.holds(Items.REDSTONE, 1).click(servo);
+        assertTrue(helper, f.isHolding() && player.told.isEmpty(), "with something in hand: " + player.told);
+        player.holds(Items.AIR, 0).setItemInHand(InteractionHand.OFF_HAND, new ItemStack(AerospaceRegistry.CONTROL_WIRE.get()));
+        player.both(at, f.box(Wires.SERVO).move(at).getCenter().add(0, 0.09, 0));
+        assertTrue(helper, f.isHolding() && player.told.endsWith("started"), "a wire in the other hand: " + player.told);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(AerospaceRegistry.WIRE_HOOK.get()));
+        player.both(at, f.box(Wires.SERVO).move(at).getCenter().add(0, 0.09, 0));
+        assertTrue(helper, f.isHolding() && player.told.endsWith("no_room"), "a hook in the other hand: " + player.told);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.STICK)); // a wrench here
+        Direction red = f.red();
+        player.both(at, f.box(Wires.SERVO).move(at).getCenter().add(0, 0.09, 0));
+        assertTrue(helper, f.isHolding() && f.held() == -3.52 && f.red() != red, "a wrench in the other hand: " + player.told + ", held " + f.held() + ", red " + f.red());
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        player.getAbilities().mayBuild = false;
+        assertTrue(helper, player.click(servo).isEmpty() && f.isHolding(), "one who may not build: " + player.told);
+        player.getAbilities().mayBuild = true;
+        assertTrue(helper, player.click(servo).equals("servo.centering.blue") && player.with[0].equals("3.5") && !f.isHolding() && f.pull() == 0, "a second click: " + player.told + ", pulls " + f.pull());
+        assertTrue(helper, player.click(servo).equals("servo.holding") && player.click(servo).equals("servo.centering"), "from the middle: " + player.told);
+        hold(f, 0.5);
+        assertTrue(helper, player.click(servo).equals("servo.centering.red"), "from the red side: " + player.told);
+        helper.succeed();
     }
 
     // ---- laying wires -------------------------------------------------------------------------------------------------
@@ -955,6 +1093,7 @@ public final class WireGameTests {
             level.setBlock(on.offset(x, 0, 1), Blocks.STONE.defaultBlockState(), 2);
         }
         Spot servo = servo(level, on.offset(0, 1, 1));
+        hold(fittings(level, servo.pos()), 2.5);
         BlockPos wall = on.offset(1, 0, 2);
         level.setBlock(wall, AerospaceRegistry.FITTINGS.get().defaultBlockState().setValue(AeroPanelBlock.FACING, Direction.SOUTH), 2);
         Spot hook = hook(level, wall, 6), second = hook(level, wall, 8);
@@ -988,6 +1127,7 @@ public final class WireGameTests {
         List<Spot> expected = Wires.spots(from, w).stream().map(s -> new Spot(to.apply(s.pos()), s.part())).toList();
         assertTrue(helper, Wires.spots(copy, w).equals(expected) && !Wires.isCut(level, copy, w), how + "runs over " + Wires.spots(copy, w) + ", not " + expected);
         assertTrue(helper, Wires.isCrossed(level, copy, w) == Wires.isCrossed(level, from, w), how + "a wing's flap turns the other way");
+        assertTrue(helper, fittings(level, copy.fromHere(w.end()).pos()).held() == 2.5, how + "its servo stands elsewhere");
         for (Spot s : Wires.spots(from, w)) {
             Vec3 a = Wires.place(level, s).subtract(Vec3.atLowerCornerOf(origin)), b = Wires.place(level, new Spot(to.apply(s.pos()), s.part())).subtract(Vec3.atLowerCornerOf(anchor));
             assertTrue(helper, StructureTemplate.transform(a, mirror, rotation, BlockPos.ZERO).distanceTo(b) < 1e-3, how + s + " takes hold at " + b);
@@ -1059,7 +1199,8 @@ public final class WireGameTests {
             WingHinges.Plan plan = WingHinges.plan(s.panels(), Direction.EAST, List.of(new Box(p(1, 0, 10), p(1, 0, 12)), new Box(p(1, 0, 0), p(1, 0, 2))), new Angles(0, 200, 200));
             sky.check(plan.refusal() == null && WingHinges.set(level, s, HOME, plan, q -> true).refused().isEmpty(), "no flaps: %s, of %d panels", plan.refusal(), s.panels().size());
             BlockPos right = HOME.offset(1, 0, 1), left = HOME.offset(1, 0, 11);
-            WingFlapGameTests.power(level, HOME.offset(-5, 0, 6), 15, 0);
+            WingFlapGameTests.power(level, HOME.offset(-5, 0, 6), 0, 0);
+            hold(fittings(level, HOME.offset(-5, 0, 6)), 15);
             Spot servo = new Spot(HOME.offset(-5, 0, 6), Wires.SERVO), hook = hook(level, HOME.offset(-1, 0, 6), 9);
             AeroPanelBlockEntity a = panel(level, left), b = panel(level, right);
             a.setBearing();
@@ -1095,6 +1236,8 @@ public final class WireGameTests {
             sky.check(down.size() == 2 && down.stream().allMatch(q -> q.wires().size() == 1 && !Wires.isCut(level, q, q.wires().getFirst())), "on the ground again: %d bearings", down.size());
             Map<Integer, List<Boolean>> is = down.stream().collect(Collectors.toMap(q -> q.wires().getFirst().end().part(), q -> List.of(Wires.isCrossed(level, q, q.wires().getFirst()), q.wires().getFirst().hidden())));
             sky.check(is.equals(was), "crossed and hidden: %s, before %s", is, was);
+            Map<BlockPos, Double> held = WingPanels.gather(level, HOME).held();
+            sky.check(held.size() == 2 && held.values().stream().allMatch(h -> Math.abs(h) == 15), "what its servo holds: %s", held);
             List<String> lie = level.getEntitiesOfClass(ItemEntity.class, new AABB(HOME).inflate(40)).stream().map(e -> e.getItem() + " at " + e.position() + ", " + e.tickCount + " ticks old").toList();
             sky.check(lie.isEmpty() && hooks == 0, "something dropped: %s", lie);
             for (BlockPos q : BlockPos.betweenClosed(HOME.offset(-25, -5, -25), HOME.offset(25, 5, 25))) {

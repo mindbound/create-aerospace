@@ -381,6 +381,8 @@ public final class WingForces {
             calm = LOOK_AGAIN;
             double stir = STIR * body.mass() * gravity.length() * dt;
             FlightStep.Impulse before = held == null ? FlightStep.Impulse.NONE : held;
+            // shortcut: while a flap turns this is asked every tick, and so is whether a craft at rest touches nothing, 5 to 8 ms for the box of an
+            // airship 100 blocks long: keep that answer for LOOK_AGAIN steps if a servo that moves slowly there ever shows in a profile
             held = add.linear().distance(before.linear()) > stir || add.angular().distance(before.angular()) > stir
                     || !rolls && !stands(level, craft, false) ? add : before; // what floats goes with every breeze
             add = held;

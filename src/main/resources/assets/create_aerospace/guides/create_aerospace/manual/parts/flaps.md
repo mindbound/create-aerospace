@@ -14,7 +14,7 @@ What flaps do to the air is on the page [Control surfaces](../physics/control_su
 
 ## Setting one
 
-Press on a panel, drag a frame over the ones that shall turn, and let go. The other half of the wing gets the same flap.
+Press on a panel, drag a frame over the ones that should turn, and let go. The other half of the wing gets the same flap.
 
 | Do | To |
 |---|---|
@@ -28,7 +28,13 @@ Press on a panel, drag a frame over the ones that shall turn, and let go. The ot
 
 A new flap turns 20 degrees down and 20 up. 45 is the most.
 
-The **neutral** angle is where the flap stands without a signal. Leave it at 0, or use it to [trim](../physics/balance.md) the craft.
+The **neutral** angle is where the flap stands without a signal. Leave it at 0, or use it to [trim](../physics/balance.md) the craft. If a servo holds the flap somewhere else, the line below the drawing shows that angle too.
+
+## Landing flaps
+
+Flaps that stay down for slow flight want a [servo that holds](servo.md), with a button or a lever at each of its sides. Set the angle for **Down** to the one you want for landing. Then you can run them all the way to the stop and never too far. That takes 15 seconds with a lever, about 20 with a button held down.
+
+With plain wires the blue side lowers them and the red side brings them back. They don't stop at neutral on the way back but go on up, so end the signal there. Two clicks on the servo bring them in at once.
 
 ## What can be a flap
 
@@ -36,7 +42,7 @@ The **neutral** angle is where the flap stands without a signal. Leave it at 0, 
 - It must reach the trailing edge.
 - A craft can have 16 flaps.
 
-If wing stands in front of the flap, the hinge is at the flap's front edge, and a dark metal bar shows it. If nothing stands in front, the **whole surface** turns, about a quarter of its chord. It has no bar.
+If wing stands in front of the flap, the hinge is at the flap's front edge, and a dark metal bar shows it. If nothing stands in front, the **whole surface** turns about a line a quarter of its chord behind its front edge. It has no bar.
 
 ## On the craft
 

@@ -27,7 +27,7 @@ Both grow with the speed squared, with the density of the air and with the wing'
 | S | wing area, seen from above | m² |
 | CL, CD | lift and drag coefficient | none |
 
-One block is one metre. Masses are in kpg and forces in pN, as everywhere in Create Aeronautics.
+One block is one meter. Masses are in kpg and forces in pN, as everywhere in Create Aeronautics.
 
 Fly twice as fast and you get four times the lift. The coefficients hold everything else: the wing's shape, and its angle to the air.
 

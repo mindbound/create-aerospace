@@ -58,6 +58,7 @@ final class WirePicking {
 
     private static @Nullable Lit lit;
     private static boolean held; // a click of ours: vanilla repeats it every 4 ticks while the key is down
+    private static boolean down; // whether the key has been down since the last tick ended: the next click is such a repeat
 
     static @Nullable Lit lit() {
         return lit;
@@ -85,6 +86,7 @@ final class WirePicking {
 
     /** Once a frame, before the wires are drawn. */
     static void update(ClientLevel level, float partialTick) {
+        down &= Minecraft.getInstance().options.keyUse.isDown(); // up between two ticks: the second click of a quick two is one of its own
         Lit before = lit;
         // where a craft is drawn, not where its tick ends: the view and the distance to what is in front ask Sable for its pose
         LevelPoseProviderExtension poses = (LevelPoseProviderExtension) level;
@@ -173,6 +175,11 @@ final class WirePicking {
         if (!event.isUseItem() || event.isCanceled() || player == null || AeroPanelShapingMode.isOn()) {
             return;
         }
+        if (down && event.getHand() == InteractionHand.MAIN_HAND && blockHit() instanceof BlockHitResult hit && FittingsBlock.isSwitched(player.level(), player, hit)) {
+            event.setCanceled(true); // or a slow click switches a servo there and back, and one on a button that slips off it, or one that just put the servo there, switches it
+            event.setSwingHand(false);
+            return;
+        }
         ItemStack stack = player.getItemInHand(event.getHand());
         // only where the wire's click does something, or a miss would stop what the main hand does while the key is down
         boolean lays = stack.is(AerospaceRegistry.CONTROL_WIRE) && (player.isShiftKeyDown() ? stack.has(AerospaceRegistry.LAYING)
@@ -193,7 +200,8 @@ final class WirePicking {
     }
 
     static void onClientTick(ClientTickEvent.Post event) {
-        held &= Minecraft.getInstance().options.keyUse.isDown();
+        down = Minecraft.getInstance().options.keyUse.isDown();
+        held &= down;
         if (Minecraft.getInstance().level == null) {
             lit = null; // or it would keep the world that was left
         }

@@ -402,7 +402,7 @@ public final class WingAssembly {
         List<WingPanels.Panel> panels = snapshot.panels();
         Layout layout = layout(panels, wake), showing = onlyMain ? layout : layout.showing(snapshot, surface);
         int surfaceWing = showing.reference();
-        List<WingHinges.Hinge> hinges = WingHinges.find(panels, wake);
+        List<WingHinges.Hinge> hinges = WingHinges.find(snapshot, wake);
         boolean fin = showing.isUpright(panels, surfaceWing);
         boolean[] shown = new boolean[panels.size()];
         int from = Integer.MAX_VALUE, to = Integer.MIN_VALUE; // its rows
@@ -471,7 +471,7 @@ public final class WingAssembly {
 
         LiftingSystem system = LiftingSystem.of(strips, w);
         LiftingSystem standing = WingHinges.turned(system, hinges.stream().filter(k -> k.fault() == null
-                && (snapshot.craft() == null || snapshot.out().contains(k.first()))).toList(), WingHinges.Hinge::neutral);
+                && (snapshot.craft() == null || snapshot.out().contains(k.first()))).toList(), WingHinges.Hinge::rest);
         WingFigures figures = new WingFigures(standing, UP, reference);
         Vector3D centre = Vector3D.ZERO;
         double weight = 0;
@@ -572,7 +572,7 @@ public final class WingAssembly {
     }
 
     private static LiftingSystem turned(Geometry g, List<WingHinges.Hinge> sound, java.util.function.ToDoubleFunction<WingHinges.Hinge> further) {
-        return WingHinges.turned(g.system(), sound, k -> k.neutral() + further.applyAsDouble(k));
+        return WingHinges.turned(g.system(), sound, k -> k.rest() + further.applyAsDouble(k));
     }
 
     // ---- bridges and post-stall --------------------------------------------------------------------------------

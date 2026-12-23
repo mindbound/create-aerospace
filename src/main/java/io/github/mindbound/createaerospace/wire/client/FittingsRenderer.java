@@ -23,8 +23,8 @@ import java.util.List;
 /** Draws hooks and the servo. The models stand in the middle of a block on its floor, a servo's pointing at +x. */
 final class FittingsRenderer implements BlockEntityRenderer<FittingsBlockEntity> {
 
-    private static final ModelResourceLocation HOOK = model("hook"), SERVO = model("servo"), RED = model("servo_red"), BLUE = model("servo_blue"), HEAD = model("servo_head");
-    static final List<ModelResourceLocation> MODELS = List.of(HOOK, SERVO, RED, BLUE, HEAD);
+    private static final ModelResourceLocation HOOK = model("hook"), SERVO = model("servo"), RED = model("servo_red"), BLUE = model("servo_blue"), HEAD = model("servo_head"), WHEEL = model("servo_wheel");
+    static final List<ModelResourceLocation> MODELS = List.of(HOOK, SERVO, RED, BLUE, HEAD, WHEEL);
     /** How far the head turns at a full pull. */
     private static final float MOST = 60;
 
@@ -56,6 +56,9 @@ final class FittingsRenderer implements BlockEntityRenderer<FittingsBlockEntity>
         draw(BLUE, f, pose, buffers, light, overlay);
         turn(pose, (right ? 0 : 180) + MOST * f.arm(partialTick) * (right ? -1 : 1));
         draw(HEAD, f, pose, buffers, light, overlay);
+        if (f.isHolding()) {
+            draw(WHEEL, f, pose, buffers, light, overlay);
+        }
         pose.popPose();
     }
 
