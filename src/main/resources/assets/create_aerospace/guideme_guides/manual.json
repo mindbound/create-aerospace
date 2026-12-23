@@ -1,0 +1,7 @@
+{
+  "item_settings": {
+    "display_name": {"translate": "item.create_aerospace.manual"},
+    "tooltip_lines": [{"translate": "item.create_aerospace.manual.tip", "color": "gray"}],
+    "model": "create_aerospace:item/manual"
+  }
+}

@@ -63,3 +63,11 @@ type="required"
 versionRange="${copycats_version_range}"
 ordering="AFTER"
 side="BOTH"
+
+# GuideME: shows the manual.
+[[dependencies.${mod_id}]]
+modId="guideme"
+type="required"
+versionRange="${guideme_version_range}"
+ordering="AFTER"
+side="BOTH"

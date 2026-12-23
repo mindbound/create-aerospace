@@ -1,0 +1,33 @@
+---
+navigation:
+  title: Known limits
+  parent: reference/index.md
+  position: 40
+---
+
+# Known limits
+
+What doesn't work, or only roughly. Better to read it here than to find out in the air.
+
+## In flight
+
+- Panels that turn on a Create bearing only weigh. They give no lift.
+- A wing or a flap on Create Simulated's Swivel Bearing is a craft of its own. It does lift, but if it is very light, its lift comes late. Use the [flaps](../parts/flaps.md) of this mod, or put a heavy block on it.
+- A short craft without a tail and with a heavy nose shakes in pitch above 80 to 120 m/s.
+- A rotor built as a craft of its own has its full lift while it hovers. Flying forward it has 83 to 96 percent.
+- Angles far past the stall and flying backwards are only rough.
+- Many Create sails or much levitite on the same craft make the wings' lift slightly wrong, by up to 8 percent.
+
+## On the diagram
+
+- A fin built in steps of half its depth or more reads too low in yaw. A swept fin laid by a design doesn't.
+- A flap that is deeper than the wing right up to the root is taken for the wing.
+- Take a sheet down, move the craft, and hang it somewhere else: it may show another surface. Leave it hanging and it stays right.
+
+## Flaps and wires
+
+- Flaps of the same craft don't bump into each other.
+- A flap is drawn a tenth of a second late.
+- Wires stay on one craft. They can't go from one craft to another.
+- You can't put a servo or hook on the floor you stand on.
+- On a server, hitting a part from a seat may do nothing. Land and get up first, then hit it again.

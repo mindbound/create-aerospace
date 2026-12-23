@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 
 /**
  * Create: Aerospace, advanced aircraft and spacecraft mechanics for Create Aeronautics.
- * Hard dependencies: Create, Sable, the Create Aeronautics bundle (Aeronautics, Simulated) and Create: Copycats+.
+ * Hard dependencies: Create, Sable, the Create Aeronautics bundle (Aeronautics, Simulated), Create: Copycats+ and GuideME.
  */
 @Mod(CreateAerospace.MOD_ID)
 public final class CreateAerospace {
@@ -38,7 +38,7 @@ public final class CreateAerospace {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     /** The mods Aerospace can't run without, as their mod IDs. */
-    public static final List<String> HARD_DEPENDENCIES = List.of("create", "sable", "aeronautics", "simulated", "copycats");
+    public static final List<String> HARD_DEPENDENCIES = List.of("create", "sable", "aeronautics", "simulated", "copycats", "guideme");
 
     private final ModContainer container;
 

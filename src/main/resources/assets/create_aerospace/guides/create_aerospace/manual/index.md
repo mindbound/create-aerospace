@@ -1,0 +1,23 @@
+---
+navigation:
+  title: Aerospace Manual
+---
+
+# Create: Aerospace
+
+Aerospace gives your crafts wings that work the way real wings do. You build a wing from aero panels, shape it with a wing design diagram, and steer with flaps that control wires pull. The air decides the rest: how fast the craft must fly, how far it glides, and what happens when you pull too hard.
+
+Nothing here needs rotation or power. Servos run on plain redstone.
+
+**Where to begin**
+
+- To fly something today: [A first glider](start/first_glider.md), then [Steering it](start/steering.md).
+- To know why it flies: start with [Lift and drag](physics/lift_and_drag.md) and read on from there.
+- To look up a block or an item: [Parts](parts/index.md).
+- If it won't fly well: [What went wrong?](start/troubleshooting.md)
+- If the diagram says something you don't understand: [Messages](reference/messages.md).
+- If you don't know a word: [Glossary](reference/glossary.md).
+
+All parts are in the creative tab "Create: Aerospace". They have no recipes yet.
+
+<SubPages />

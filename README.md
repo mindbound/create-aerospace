@@ -15,6 +15,7 @@ system (craft control from Gadgets & Gizmos or Create: Flight Control, for examp
 | Sable | 2.0.6 |
 | Create Aeronautics (bundle: Aeronautics, Simulated, Offroad) | 1.3.3 |
 | Create: Copycats+ | 3.0.11 |
+| GuideME | 21.1.22 |
 
 Bundled inside the jar: [Orekit](https://www.orekit.org/) 14.0 (orbital mechanics) and
 [Hipparchus](https://hipparchus.org/) 5.0, the maths library it is built on.

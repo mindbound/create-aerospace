@@ -39,6 +39,7 @@ def packJars = [
         'sable-neoforge-1.21.1-*.jar',
         'create-aeronautics-bundled-1.21.1-*.jar',
         'copycats-*+mc.1.21.1-neoforge.jar',
+        'guideme-21.1.*.jar',
 ]
 // Mods Aerospace has code for but runs without. They go to libs/optional/, and into a run only with -Poptional.
 def optionalPackJars = [
@@ -199,6 +200,7 @@ def generateModMetadata = tasks.register('generateModMetadata', ProcessResources
             sable_version_range      : sable_version_range,
             aeronautics_version_range: aeronautics_version_range,
             copycats_version_range   : copycats_version_range,
+            guideme_version_range    : guideme_version_range,
     ]
     inputs.properties replaceProperties
     expand replaceProperties

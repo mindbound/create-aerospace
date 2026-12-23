@@ -4,10 +4,14 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-23 (15:32): control wires (Arets, 2026-12-23: "Yes, let's go with the wires next."): servos, wire hooks, wire bearings and
+Last updated: 2026-12-23 (17:45): a creative tab and an in-game manual (Arets, 2026-12-23: "let's create a new creative tab for the mod's blocks and
+items, and let's create an in-game manual for the mod. The manual should describe the physics and engineering concepts relevant to the mod, as well as
+the usage of its blocks and items."): 33 pages shown by GuideME, a new hard dependency (Arets: not bundled, "we can just add it as a dependency"); built in
+`claude-tmp\claude\aerospace-build-12`; copied into this clone uncommitted on top of 3c36887; commit draft
+`claude-tmp\claude\aerospace-manual\COMMIT_MSG.txt`. Next: trim (two wires to one flap: stick and trim wheel), then stick and pedals. Before that, 15:32: control wires (Arets, 2026-12-23: "Yes, let's go with the wires next."): servos, wire hooks, wire bearings and
 control wire turn the flaps, in place of `/aerospace flap`; built in `claude-tmp\claude\aerospace-build-11`, a plan critique (37 of 38 points real) and two
 reviews (30 of 33 and 7 of 7 real, all fixed), 226 game tests (with and without Atmospherics), 120 unit tests, 231 mutation checks of the wires' and the older flap rules;
-copied into this clone uncommitted on top of 579aaa9; commit draft `claude-tmp\claude\aerospace-wires\COMMIT_MSG.txt`. Next: see Decisions. Before
+committed and pushed by Arets as 3c36887. Before
 that, 12:15: hinges in the wing design diagram (Arets, 2026-12-23: "Yes, that sounds good to me", with "a visible seam or
 hinge on the actual wing surface"): a Flaps tab, hinges kept on the panels, flaps that come out by themselves on a craft, a metal bar drawn along
 the hinge ("The hinge looks very good!"); built in `claude-tmp\claude\aerospace-build-10`, a plan critique (32 of 34 points real) and two
@@ -101,7 +105,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
 ## Decisions (the user, 2026-12-20)
 
 - Integration instead of inclusion: depend on the pack's addons (required or optional) instead of duplicating them.
-- Hard dependencies: Create, Sable, the Create Aeronautics bundle (`aeronautics`, `simulated`), Create: Copycats+
+- Hard dependencies: Create, Sable, the Create Aeronautics bundle (`aeronautics`, `simulated`), GuideME (`guideme`, shows the manual; Arets, 2026-12-23), Create: Copycats+
   (`copycats`, the base for airframe and aerofoil parts). Everything else optional, in compat code that loads
   only when its mod is there.
 - Scale: 1 block = 1 m (Minecraft, Create, Aeronautics; not glasstone's 5 m). Space at 20 km for now (the value
@@ -218,7 +222,13 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
-- Control wires, in the scratch copy `claude-tmp\claude\aerospace-build-11` (the newest; `-opt` is its twin with Atmospherics), in
+- The manual, in the scratch copy `claude-tmp\claude\aerospace-build-12` (the newest; `-opt` is its twin with Atmospherics, `-b` a second one for client runs),
+  in `aerospace-manual\`: `one.sh`, `gt.sh`, `client.sh <tag>` (`mg...` shows the tab and every page; `m1...` builds, shapes and launches the first glider with
+  real clicks, buttons and commands as its page says, `m1s...` with the player standing still; `m2...` the same with flaps, wires and a flight steered from
+  the seat; `ScratchManual.java`), `pair.sh <tag> <tag>` (two at once), `plots\` (`ManualData.java` asks the mod's own aerodynamics for the numbers;
+  `curves.py` and `sketches.py` draw the pictures, `place.py` puts them beside their pages), `art\` (the book's item), `contents\facts.md` (what the manual has to
+  cover, with sources), `check1.json` and `check2.json` (the readers' findings), `copy_manual.py <target>`, `COMMIT_MSG.txt`.
+- Control wires, in the scratch copy `claude-tmp\claude\aerospace-build-11` (`-opt` is its twin with Atmospherics), in
   `aerospace-wires\`: `PLAN.md` (section 8 wins), `critique.md`, `review\result.md`, `review2\result.md`, `one.sh` (the game tests once, 40 s), `gt.sh` (without and with
   Atmospherics side by side), `load.sh [times]` (the tests on eight copies at once beside a client: finds those that fail only on a busy machine),
   `client.sh <tag>` (`kf...` a flight with levers, servos and wires, `kp...` a parked craft: laying, the wrench, all six faces, items, goggles; `kfl...`
@@ -270,8 +280,10 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
 - `src/main/java/io/github/mindbound/createaerospace/CreateAerospace.java`: the mod class; logs the versions of
   the hard dependencies at common setup.
 - `src/main/templates/META-INF/neoforge.mods.toml`: filled in from `gradle.properties` (`generateModMetadata`).
-- `src/main/java/.../AerospaceRegistry.java`: blocks, items, block entity types (DeferredRegister); the aero
-  panel goes into the vanilla Building Blocks tab (no tab of our own yet).
+- `src/main/java/.../AerospaceRegistry.java`: blocks, items, block entity types (DeferredRegister); the creative
+  tab `main` holds the manual and every item (a game test checks that none is missing).
+- `src/main/resources/assets/create_aerospace/guideme_guides/manual.json` (the book: name, tooltip, model) and `guides/create_aerospace/manual/`: its pages in
+  Markdown, each with its pictures beside it: `start/`, `physics/`, `parts/`, `reference/`. A new item needs a page naming it under `item_ids`; `ManualTest` fails without.
 - `src/main/java/.../aeropanel/`: the aero panel (wings steps 1 and 3). `AeroPanelBlock` (extends Copycats+'s
   `CCWaterloggedCopycatBlock`; placement and adoption; the wrench), `AeroPanelBlockEntity` (extends
   `CCCopycatBlockEntity`; the data, and on the client the shaping prediction), `AeroPanelLayer` (one layer: heights
@@ -495,10 +507,14 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   the flaps' flight flies as it did, its flaps coming out by themselves, drawn within 1 mm of their hinges, also with Sodium, Atmospherics with the pack's
   settings and packfixes; the bar seen on a shaped, a glass and a bent hinge edge, on a fin, at rest and turned. Two reviews: 14 and 4 real problems,
   15 fixed, three listed below. Not checked: the whole pack, two players on a server.
-- 2026-12-23, control wires, built in `aerospace-build-11` and copied into this clone uncommitted on top of 579aaa9: 226 game tests (without and with
+- 2026-12-23, control wires, built in `aerospace-build-11`, committed and pushed by Arets as 3c36887: 226 game tests (without and with
   Create: Atmospherics) and 120 unit tests pass; 231 deliberate breaks of the wires' and the older flap rules each fail a test. In the
   dev client the lever glider is steered by three servos and their wires, also with Sodium, Atmospherics with the pack's settings and packfixes; laying, hiding and
   taking off done with real clicks. `/aerospace flap` is gone: a craft of before needs a servo and wires. Not checked: the whole pack, two players on a server.
+- 2026-12-23, a creative tab and an in-game manual, built in `aerospace-build-12` and copied into this clone uncommitted on top of 3c36887: 227 game
+  tests (without and with Create: Atmospherics) and 124 unit tests pass. The manual's 33 pages were read against the code and published sources twice (82 and 12
+  real mistakes, all corrected) and its two walkthroughs done in the dev client as written: the glider builds, launches and flies some 490 blocks, and
+  is steered from its seat. All pages seen in the dev client, with and without Sodium. Not checked: the whole pack, a small window or a large GUI scale.
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -609,6 +625,18 @@ Known limits:
 - Only drawing on the sheet is refused over 16 flaps; an undo, a schematic or a joined craft can go over, and the last ones in place stay home.
 - A flap that is out can't be shaped by hand: take the craft apart. A craft of 8f8424e loads with its flaps home and unset.
 - Changing a stop works the sheet's figures out anew, though it changes none.
+
+## The manual: what was learned (2026-12-23)
+
+- GuideME reads `<` before a letter or digit and `{` as the start of a tag, and shows an error in place of the page; HTML comments too. `ManualTest` looks for both.
+- Its font draws a bold "½" like a percent sign: write 0.5. The other signs used (ρ, α, γ, π, √, ², ³, ∞, ₀, ×, °, −) come out right.
+- The pages' ground is dark, so the pictures are drawn on #191919. Four picture pixels make one of the GUI's.
+- Pages can be looked at without the game being restarted: `-Dguideme.create_aerospace.manual.sources=<folder>` (from GuideME's documentation, not tried).
+- The manual's tables and curves are the core's own numbers (`ManualData.java`): when the aerodynamics change, run it and `curves.py` again and compare the tables.
+- Instructions were wrong in ways reading didn't show: only building, launching and steering the glider with real clicks as the pages say did. A change to
+  placing, the diagram's buttons or the wires needs `m1...` and `m2...` run again.
+- A craft stops in the air where the world isn't loaded: about 150 blocks from a player who stands still.
+- A half-laid wire is kept on the item's stack, so a script that lays wires must use the same stack for every click.
 
 ## Control wires: what was learned (2026-12-23)
 

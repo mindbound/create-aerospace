@@ -1,5 +1,6 @@
 package io.github.mindbound.createaerospace;
 
+import guideme.Guides;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
@@ -11,22 +12,21 @@ import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
 import io.github.mindbound.createaerospace.wire.Wires;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-import java.util.List;
-
-/** Aerospace's blocks, items, block entity types and entity types. */
+/** Aerospace's blocks, items, block entity types, entity types and creative tab. */
 public final class AerospaceRegistry {
 
     private AerospaceRegistry() {}
@@ -38,6 +38,7 @@ public final class AerospaceRegistry {
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
             DeferredRegister.create(Registries.ENTITY_TYPE, CreateAerospace.MOD_ID);
 
+    public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, CreateAerospace.MOD_ID);
     public static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, CreateAerospace.MOD_ID);
 
     public static final DeferredBlock<AeroPanelBlock> AERO_PANEL =
@@ -66,25 +67,25 @@ public final class AerospaceRegistry {
                     .sized(0.5F, 0.5F).eyeHeight(0.0F).clientTrackingRange(10).updateInterval(Integer.MAX_VALUE).fireImmune()
                     .build("wing_diagram"));
 
+    /** The manual: GuideME's book, its pages in assets/create_aerospace/guides. */
+    public static final ResourceLocation MANUAL = ResourceLocation.fromNamespaceAndPath(CreateAerospace.MOD_ID, "manual");
+    /** The manual, then every item of ours in the order they are registered; beside Create Simulated's tab. */
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.create_aerospace"))
+            .icon(() -> WING_DIAGRAM.toStack())
+            .withTabsBefore(ResourceLocation.fromNamespaceAndPath("simulated", "main_tab"))
+            .displayItems((parameters, out) -> {
+                out.accept(Guides.createGuideItem(MANUAL));
+                ITEMS.getEntries().forEach(i -> out.accept(i.get()));
+            })
+            .build());
+
     static void register(IEventBus modBus) {
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
         ENTITY_TYPES.register(modBus);
         COMPONENTS.register(modBus);
-        modBus.addListener(AerospaceRegistry::addToCreativeTabs);
-    }
-
-    // Aerospace has no creative tab of its own yet.
-    private static void addToCreativeTabs(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
-            event.accept(AERO_PANEL_ITEM);
-        }
-        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-            event.accept(WING_DIAGRAM);
-        }
-        if (event.getTabKey() == CreativeModeTabs.REDSTONE_BLOCKS) {
-            List.of(SERVO, WIRE_HOOK, WIRE_BEARING, CONTROL_WIRE).forEach(event::accept);
-        }
+        TABS.register(modBus);
     }
 }

@@ -1,0 +1,91 @@
+---
+navigation:
+  title: Messages
+  parent: reference/index.md
+  position: 30
+---
+
+# Messages
+
+What the diagram and the wires say, and what to do about it.
+
+## On the diagram
+
+| It says | Do this |
+|---|---|
+| No horizontal wing panels here | hang it closer to the wing, or on the craft |
+| A fin needs a wing on the craft | add a level wing. A craft with fins only gets no air force |
+| Too large to work out | use less span: all wings, tails and fins together can have about 128 blocks of it. Depth doesn't count. **It gets no lift in flight either** |
+| Nearest … panels only | the craft has more than 1024 panels |
+| … broadside panels left out | the flight direction is probably wrong: turn it |
+| The surface this sheet shows is gone | click a surface on the Wing tab |
+| The surface this sheet shows stands across the flight | turn the flight direction, or click another surface |
+| No air at this height | come down. In the Overworld the air ends at y 320 |
+| Hands off: no steady glide | see [Balance](../physics/balance.md) |
+| Made by a newer Aerospace | update the mod |
+
+## About a design
+
+| It says | Do this |
+|---|---|
+| … held short | build closer to the outline, clear the block in front, or accept it |
+| … outside | remove those panels, or widen the design |
+| … cells to fill | place panels there |
+| section not laid on … | a thinner section, less angle or less dihedral. If you shaped the panels by hand, press **Clear heights** on the NACA tab. If a panel ahead of them or behind them is red, widen the design over it or remove it |
+| … hand-shaped | press **Clear heights** on the NACA tab, unless you want these shapes |
+| … with points kept | nothing: these points lie beside panels that can't change |
+| No one dihedral runs near all these steps | split the wing on the Planform tab and set each segment by itself |
+| No section yet | pick one on the NACA tab, or leave the heights as they are |
+
+## When Apply refuses
+
+| It says | Do this |
+|---|---|
+| the wing goes on past the diagram's reach | assemble the craft first. Then the sheet sees all of it |
+| panels have no room for the section | less angle, a thinner section or a shorter chord |
+| panels keep their heights and would stand a step off the rest | extend the design over them, or clear their heights |
+| the design is a fin's, and this is a wing | pick the right surface, or start from "As built" |
+| too soon after the last one | wait a moment and try again |
+| This is the wing as built | change the design first: pick a preset, drag a handle or split a segment |
+| This wing is too large for a design | a design reaches 64 blocks from the root. Shape such a wing with the wrench |
+| the section can't be laid on … panels | a thinner section, less angle or less dihedral. Panels outside the design also stop it: remove them or widen the design |
+| the craft has more panels than the diagram reaches | a design works on crafts with up to 1024 panels |
+
+## About flaps
+
+| It says | Do this |
+|---|---|
+| every block of a flap must be a panel in one plane, facing the same way | draw a smaller frame, fill the holes, or replace the panels that face the other way |
+| these panels face along the flight | check the flight direction |
+| a panel of it is missing | mend the wing, remove the flap and draw it again |
+| the wing goes on behind it | a flap must reach the trailing edge |
+| a wing stands right in front of it | draw it again. It then gets a hinge at its front |
+| the craft flies another way than it faces | turn the flight direction back, or draw the flap again |
+| It comes out once this is a craft | assemble the craft |
+| It stays in: something hangs on it | take the sheet or painting off the flap |
+| It stays in: too heavy for the rest | smaller flaps, or a heavier craft |
+| No wire bearing: a signal can't reach it | put a wire bearing on the flap |
+| One of the two has no wire bearing | put one on the other half's flap too |
+| another flap has a panel there | remove that flap first. To make a flap larger, begin the frame on it |
+| a flap has at most 64 panels | draw a smaller frame |
+| a craft has at most 16 flaps | remove one first |
+
+## About wires
+
+| It says | Do this |
+|---|---|
+| Start at a servo or a flap's wire bearing | a wire can't begin at a hook |
+| Too far: 32 blocks at most from one to the next | put a hook on the way |
+| This wire bearing keeps 8 wires already | go on from another flap's bearing |
+| No wire bearing on this flap | put one on it |
+| This panel is in no flap | draw the flap on the diagram first |
+| This flap isn't whole | a panel of it is missing. Mend the wing, remove the flap on the Flaps tab and draw it again |
+| The wire begun can't come to this craft | start again at an end on this craft |
+| One servo to a block's face | use another face |
+| No room for it there | aim at a free spot of the face. A servo needs two places side by side |
+| The other end goes to a flap's wire bearing | a wire can't join two servos. End it on a flap |
+| Both ends are on the same flap | end the wire on a servo or on another flap |
+| This flap has a wire bearing | one is enough. Lay the wire to that one |
+| 16 hooks at most | use fewer hooks. They can be up to 32 blocks apart |
+| A wire takes hold of servos, hooks and wire bearings | click one of these |
+| You can't change this here | this place is protected |
