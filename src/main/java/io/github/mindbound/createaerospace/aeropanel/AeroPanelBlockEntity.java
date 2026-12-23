@@ -34,6 +34,9 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
     /** Client only: the shape shaping predicts, shown until the server's answer is in. */
     @Nullable
     private AeroPanelData predicted;
+    /** The panel this one is a flap's copy of; never saved, so a copy that was moved or loaded belongs to no flap. */
+    @Nullable
+    private BlockPos master;
 
     public AeroPanelBlockEntity(BlockPos pos, BlockState state) {
         super(AerospaceRegistry.AERO_PANEL_ENTITY.get(), pos, state);
@@ -92,6 +95,24 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
         notifyUpdate();
     }
 
+    /** The panel this one is a flap's copy of, or null. */
+    @Nullable
+    public BlockPos master() {
+        return master;
+    }
+
+    /** Whether it still looks as the panel it is a copy of. */
+    public boolean isCopyOf(AeroPanelBlockEntity panel) {
+        return panel.worldPosition.equals(master) && getMaterial() == panel.getMaterial() && data == panel.data;
+    }
+
+    /** Makes it a flap's copy of a panel: its looks, without the item its material came from. */
+    public void copy(AeroPanelBlockEntity panel) {
+        master = panel.worldPosition;
+        setMaterialInternal(panel.getMaterial());
+        setData(panel.data);
+    }
+
     /** How many shape updates the client has had from the server (shaping drops its prediction once one arrives). */
     public int serverUpdates() {
         return serverUpdates;
@@ -106,6 +127,9 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
     public void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
         AeroPanelShapeNbt.write(tag, data, keptShapeData);
+        if (clientPacket && master != null) {
+            tag.putLong("Master", master.asLong());
+        }
     }
 
     @Override
@@ -123,6 +147,7 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
         keptShapeData = read.kept();
         if (clientPacket) {
             serverUpdates++;
+            master = tag.contains("Master") ? BlockPos.of(tag.getLong("Master")) : null;
         }
         // the first data from the server redraws too: a panel moved by Sable can be meshed before its data is in,
         // and Copycats+ redraws only for a new material (a blank flat panel has neither)

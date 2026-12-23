@@ -4,11 +4,16 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-23 (04:20): wind on the wings (Arets: "I agree! We should try to follow the world's physics instead of
+Last updated: 2026-12-23 (07:11): the first control surface, flaps as sub-levels (Arets, 2026-12-22: "I propose we build a sub-level
+version first and have our ad-hoc implementation as a fallback"): panels at a wing's trailing edge, or a whole tail or fin, put out by
+a command and turned by redstone; built in `claude-tmp\claude\aerospace-build-9`, a plan critique (18 real problems) and two reviews
+(13 and 16 findings, all fixed), 198 game tests (with and without Atmospherics), 117 unit tests, 90 mutation checks of its own, flown in the dev client with levers, with
+Sodium, Atmospherics and packfixes too; copied into this clone uncommitted on top of dbfadac; commit draft
+`claude-tmp\claude\aerospace-flap\COMMIT_MSG.txt`. Next: Arets's look at it, then strip panels or hinge lines in the diagram (see Decisions). Before
+that, 04:20: wind on the wings (Arets: "I agree! We should try to follow the world's physics instead of
 trying to dodge out of it."): wings read the air from Sable's shared wind hook and an adapter puts Create: Atmospherics' wind there;
 built in `claude-tmp\claude\aerospace-build-8`, reviewed three times, 175 game tests (with and without Atmospherics), 106 unit tests,
-118 mutation checks of the wind's and the hookup's rules, flown in the dev client with the pack's settings; copied into this clone uncommitted on top of ce59452; commit
-draft `claude-tmp\claude\aerospace-hookup\COMMIT_MSG-wind.txt`. Next: the first control surface, a flap as a sub-level. Before
+118 mutation checks of the wind's and the hookup's rules, flown in the dev client with the pack's settings; committed and pushed by Arets as dbfadac. Before
 that, 01:57: wings step 5, the Sable hookup (Arets, 2026-12-22: "Yes, I agree, Sable hookup comes next"):
 crafts fly on their aero panels; built in `claude-tmp\claude\aerospace-build-7`, two critiques of the plan and four reviews
 (17, 13, 8 and 5 real problems, fixed or listed as known limits), 163 game tests, 102 unit tests, 381 mutation checks, dev client with and
@@ -201,7 +206,12 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
-- The wind (after step 5), in the scratch copy `claude-tmp\claude\aerospace-build-8` (the newest), in `aerospace-hookup\`:
+- Flaps, in the scratch copy `claude-tmp\claude\aerospace-build-9` (the newest; `-opt` is its twin with Atmospherics), in `aerospace-flap\`:
+  `PLAN.md` (section 4 wins), `critique.md`, `review\result.md` and `review2\result.md`, `one.sh [regex]` (the game tests once, 45 s), `gt.sh`
+  (without and with Atmospherics side by side), `client.sh <tag>` (`kf...` a flight with levers, `kp...` a parked craft and the command;
+  `ScratchFlap.java`), `pack_flight.sh <tag>` (the flight with Sodium, Atmospherics with the pack's settings and packfixes), `copy_flap.py <target>`,
+  `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate9.py` run by `mutate_par9.py` (K* are the flap's; about 4 a minute with 8 workers).
+- The wind (after step 5), in the scratch copy `claude-tmp\claude\aerospace-build-8`, in `aerospace-hookup\`:
   `wind_gt.sh` (the game tests without and with Atmospherics, side by side, 45 s; `EXTRA=<jar>` adds a mod to the second),
   `wind_flight.sh <f...>` (a flight in the dev client with the pack's Atmospherics settings and packfixes), `copy_wind.py <target>`,
   `COMMIT_MSG-wind.txt`, `scratchSails.java.txt` (how hard Create sails are pushed). Breaks: `aerospace-diagram\mutate8.py` run by
@@ -275,7 +285,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   thread, newest job per slot wins; `surfaceWing`, `sameSurface` and `MAIN`: which wing a sheet's surface offset
   picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingForces` (step 5: the listener on Sable's
   physics step; per craft its panels, flight direction, wing and impulse, and the arrows for Simulated's diagram; `wind`: how the
-  air moves at a place), `WingDesign` (part 2: stations y,
+  air moves at a place), `WingFlaps` (a craft's flaps: put out, wired, turned, brought in; their bodies and joints; `turned`: the wing with
+  its flaps as they are; `whole`: mass, centre and inertia of craft and flaps) and `WingFlapCommands` (`/aerospace flap pick|out|down|up|in`), `WingDesign` (part 2: stations y,
   LE, TE; presets, split, merge; NBT; part 3: a section and incidence, `meanChord`; part 4: a station's dihedral,
   twist and own section, `smooth`, `rise`, `angleAt`, `sectionAt`, the edits that keep them),
   `WingDesignSampler` (part 2: a design laid onto the main wing's panels: new design layers, marks, the anchor, the
@@ -313,6 +324,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   frame, read back by the strips, taper steps, slots, flaps, dihedral, what keeps its heights, hand edits, height
   checks, Apply, Clear heights; `WingSpanGameTests`: the span's data and edits, laying it, steps, flaps, limits,
   refusals, figures, Apply; `WingForcesGameTests`: crafts flown in Sable's physics;
+  `WingFlapGameTests`: flaps out, turned, flown, broken, saved and taken apart;
   `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
   through Create's print and schematicannon; `WingDiagramDropGameTests`: a bearing, the dropped item, a sheet moved along its
   craft). Tests that gather from the level use their own structure's panels (`gatherHere`) or
@@ -431,13 +443,18 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   build` clean; each of 381 deliberate breaks fails a test. In the tests a glider's speed and sink come out within 0.3 % of the
   sheet's; in the dev client one of 40 kpg (13 x 2 as NACA 2412, tail at -1.5 degrees) flew 15.7 m/s sinking 2.9 where the sheet said
   15.7 and 3.0. Not checked: the whole pack, two players on a server. Next: the wind, then a flap as a sub-level.
-- 2026-12-23, wind on the wings, built in `aerospace-build-8` and copied into this clone uncommitted on top of ce59452: 175 game
+- 2026-12-23, wind on the wings, built in `aerospace-build-8`, committed and pushed by Arets as dbfadac: 175 game
   tests (without and with Create: Atmospherics; once with Create: Mechanical Drive and Offroad Step Up too) and 106 unit tests pass; each of
   118 deliberate breaks of the wind's and the hookup's rules fails a test (the other parts' weren't run again: nothing of theirs
   changed). In the dev client with
   the pack's Atmospherics settings and packfixes 1.47.0 the 40 kpg glider flew 15.4 to 16.2 m/s through the air sinking 2.8 to 3.1, with
   and without Sodium, where its sheet says 15.7 and 3.0; higher up, in 6.6 m/s of wind that grew weaker below it, it took some 40 s to settle.
   Not checked: the whole pack, two players on a server. Next: a flap as a sub-level.
+- 2026-12-23, flaps as sub-levels, built in `aerospace-build-9` and copied into this clone uncommitted on top of dbfadac: 198 game tests
+  (without and with Create: Atmospherics) and 117 unit tests pass; each of the flap's 90 deliberate breaks fails a test, and all 118 of the hookup's and wind's (W*, U*, N*) and the 85 older ones in the files it changed too. In the dev client a 40 kpg glider (13 x 2, ailerons of 3 panels, a tail of two
+  elevators, a rudder) flown with levers: half a second of 15 degree ailerons banks it 12 degrees, a second of 8 degree elevators lifts its nose by 11,
+  a second and a half of rudder turns it by 13, all three together bank it 36 and turn it; flaps drawn within 0.7 mm of their hinges, with and without
+  Sodium. Not checked: the whole pack, two players on a server, the shaping mode's markers on a flap that is out (client only, no test).
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -477,6 +494,49 @@ Known limits: a heavy craft already rolling on unbraked wheels can roll on with 
 of the ground counts as standing, so does an airship roped to a craft that stands on its wheels (both only below 2 m/s); hulls without panels under a rotor or a swing
 wing are still slowed against the ground; crafts with fins only feel no wind; a roof that is part of another craft isn't seen. Before a
 public release: ProtoManly's Weather (`pmweather`) and Atmospherics both giving wind would add up.
+
+## Flaps (the first control surface): what was learned (2026-12-23)
+
+- A flap's panels stay in the craft, in their places and with their data (`AeroPanelBlock.PART` = `out`: not drawn, no shape, no mass), so wing
+  finding, designs, sheets, undo, saves and schematics need nothing new. What turns is a craft of its own made of copies (`skin`), held by a
+  joint locked on all six axes whose frame is turned in every physics step. The copies are never worth anything: the keeper makes them anew
+  whenever anything is odd (a block missing, the body gone, loaded with the world). Anything that sets or moves an `out` panel without the keeper makes it `home`.
+- All the flap's air force goes to the craft, as other sections of the flap's own strips (`Section.flapped`, `LiftingSystem.with`). Pushed on the body it
+  gave half the lift (the joint's solver) and shook light crafts.
+- The implicit step wants the mass, centre and inertia of craft and flaps together, and the impulse moved to the craft's own centre.
+- `flapped`: thin airfoil theory for the zero-lift angle and moment, cut to NACA TN 796's measured effectiveness; maximum lift from DATCOM's
+  plain flaps; drag 1.7 (cf/c)^1.38 sin^2 (Young). Hinge moments aren't worked out yet (the servos will want them).
+- Bodies are made and removed in `LevelTickEvent.Pre` only, before Sable's tick; inside it one is only marked removed.
+- A dead joint stops the whole game when its frame, motor or limit is set: a joint is touched only while both crafts' mass trackers are the
+  very objects it was made for (Sable swaps them when it takes a body out and puts it back).
+- Turning a joint's frame wakes nobody; waking one of the two bodies wakes both. In wind the changed push wakes them anyway, so test it in still air.
+- Sable's engine keeps a removed craft's blocks for a while, and its pipeline remembers its last chunk by place: a new craft in the same plot
+  gets the old blocks as invisible ones, or blocks nothing can touch (a tail tip shot off fell through the ground). `WingFlaps.empty` sends
+  the sections anew, empty, before a body's blocks are set and before it is removed. True of any craft in Sable: could be reported.
+- Vanilla's chunk source remembers four chunks by place, removed crafts' too: `forgetChunks` pushes them out.
+- To see old blocks left in a plot, a test needs a big one there before (a rock of 7 x 8 x 8): a thin glider's showed only now and then.
+- `setSplitFrom` needs a pose with the body's rotation point, or a new body is drawn millions of blocks off for a tick or two (a blink).
+- An `out` panel weighs nothing, so Sable, moving a craft block by block, finds it without mass before the last `out` panel has gone and breaks what is
+  left, with drops: `afterMove` takes the old panel away itself.
+- Two flaps of one craft whose edges cross: a 40 kpg glider hardly notices, a craft of 2 kpg is thrown at 1.5 rad/s. A joint that holds nothing, its
+  contacts off, keeps two bodies apart; also between a flap and what hangs on the craft's bearings (and its flaps), as the bearing lets those pass.
+- Sable holds a player who quit on a craft to that craft's id until it is there again (8 s at most, no movement): a saved body never comes back,
+  so `handOver` holds them to the craft instead.
+- A wired block that gives a signal itself (a lever, a wire) counts by its own only, or the lever beside it would turn the flap too; any other
+  block counts as redstone reaches it.
+- Create's own handler takes sneak-clicks with other mods' wrenches at HIGH priority: ours is at HIGHEST. The game tests' mod tags the stick as a wrench for this.
+- Seen from the client a flap lags about two ticks behind the server's angle (5 degrees while it turns at 60 a second): interpolation, as with any craft.
+- In game tests: `logicalPose().position()` is the centre of mass, so a block placed on the craft moves it; a frozen game needs `tickRateManager().tick()`.
+
+Known limits:
+
+- A flap is a box of panels in one plane (64 at most) that reaches the trailing edge, turns up to 45 degrees and weighs, with the craft's other flaps, no more than the rest of the craft.
+  Gaps at its ends and its hinge aren't in the air's figures; the sheet shows the wing with its flaps at home.
+- Five flaps add about 0.3 ms to a tick's physics (0.21 to 0.53 ms for the test glider, measured 2026-12-23); the keeper itself takes 0.01 to 0.03.
+- When a flap comes in, its place can be seen empty for a frame or two (the body goes before the craft's section is drawn anew).
+- Every two flaps of a craft get their joint, near each other or not (`shortcut:` in `keepApart`).
+- A player who quit standing on a flap whose craft loads a tick later than the flap's body still waits the 8 seconds.
+- A craft roped or docked to another in a way Sable counts as joined lets the other's flaps pass through it.
 
 ## The Sable hookup (step 5): what was learned (2026-12-23)
 
@@ -537,10 +597,6 @@ Known limits:
 - Impulses other blocks give Sable directly (Create sails, levitite) count twice in what is learned: about 1 % with a few
   sails, 4.5 % when such a push carries half the weight, 8 % at four fifths.
 - A real stall comes 2 to 4 % slower than the sheet's stall row.
-
-For the flaps: a flap's air force and hinge moment come per strip; its loads go to the parent craft beside `FlightStep`, never
-into its `moment`; one function should give a craft's panels with the flaps at home; trailing edge down is positive; the row a
-flap hinges on must hold a panel or be bridged.
 
 ## Wing design diagram (step 6): what was learned (2026-12-21)
 

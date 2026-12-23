@@ -7,8 +7,10 @@ import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
 import io.github.mindbound.createaerospace.compat.AtmosphericsWind;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
+import io.github.mindbound.createaerospace.wing.WingFlaps;
 import io.github.mindbound.createaerospace.wing.WingForces;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
@@ -42,11 +44,15 @@ public final class CreateAerospace {
         AerospaceRegistry.register(modBus);
         modBus.addListener(AeroPanelNetwork::register);
         modBus.addListener(WingDiagramNetwork::register);
+        NeoForge.EVENT_BUS.addListener(WingFlaps::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, WingFlaps::onRightClick); // before Create's, for other mods' wrenches
+        NeoForge.EVENT_BUS.addListener(WingFlaps::onPrePhysicsTick); // before the wings': they fly on the flaps as turned
         NeoForge.EVENT_BUS.addListener(WingForces::onPrePhysicsTick);
         NeoForge.EVENT_BUS.addListener(WingDiagramNetwork::onLogout);
         NeoForge.EVENT_BUS.addListener(AeroPanelCommands::register);
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onLogout);
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(WingFlaps::onServerStopped);
         if (FMLEnvironment.dist.isClient()) {
             AeroPanelClient.init(modBus);
             WingDiagramClient.init(modBus);

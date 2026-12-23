@@ -202,13 +202,16 @@ public final class AeroPanelShapingMode {
         for (int k = 0; k < group.size(); k++) {
             BlockPos pos = group.get(k);
             BlockState state = level.getBlockState(pos);
+            if (state.getValue(AeroPanelBlock.PART) == AeroPanelBlock.Part.OUT) {
+                continue; // where it stands nothing is seen of it
+            }
             for (int j = 0; j <= AeroPanelShape.CELLS; j++) {
                 for (int i = 0; i <= AeroPanelShape.CELLS; i++) {
                     boolean owned = true;
                     if (AeroPanelSharing.isOnEdge(i, j)) {
                         for (AeroPanelSharing.Holder h : AeroPanelSharing.holders(level, pos, state, i, j).holders()) {
                             Integer other = order.get(h.pos());
-                            if (other != null && other < k) {
+                            if (other != null && other < k && h.state().getValue(AeroPanelBlock.PART) != AeroPanelBlock.Part.OUT) {
                                 owned = false;
                                 break;
                             }
@@ -309,7 +312,8 @@ public final class AeroPanelShapingMode {
         if (event.isAttack()) {
             // no breaking the panels being shaped by a stray left click
             BlockHitResult hit = blockHit(minecraft);
-            if (isOn() && hit != null && group.contains(hit.getBlockPos())) {
+            BlockPos master = hit == null ? null : AeroPanelBlock.master(level, hit.getBlockPos());
+            if (isOn() && hit != null && group.contains(master == null ? hit.getBlockPos() : master)) {
                 event.setCanceled(true);
                 event.setSwingHand(false);
             }
@@ -342,6 +346,9 @@ public final class AeroPanelShapingMode {
                 leave();
             }
             return;
+        }
+        if (wrench && hit != null && !player.isShiftKeyDown() && AeroPanelBlock.master(level, hit.getBlockPos()) != null) {
+            player.displayClientMessage(Component.literal("Bring the flap in to shape it"), true);
         }
         if (wrench && onPanel && !player.isShiftKeyDown()) {
             event.setCanceled(true); // the shaping mode takes the click; Copycats+ would take the material back

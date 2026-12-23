@@ -72,7 +72,8 @@ public final class WingForces {
     private @Nullable Direction base; // the direction the panels give by themselves
     private int turns = -1; // its sheets' turns from there; -1: no sheet
     private @Nullable Direction wake;
-    private @Nullable LiftingSystem wing;
+    private @Nullable LiftingSystem wing, turned; // as built, and with its flaps as they are now
+    private int flaps;
     private boolean failed;
     // what the wind gives a craft at rest in each step, null while it moves, and the steps left until the wind is asked again.
     // Always the same, as Sable wakes a craft whose force changes
@@ -82,17 +83,23 @@ public final class WingForces {
 
     private WingForces() {}
 
-    /** The wing a craft flies on now, or null: none, or its first one isn't ready. */
+    /** The wing a craft (or the one a flap is part of) flies on now, its flaps at home, or null: none, or its first one isn't ready. */
     public static @Nullable LiftingSystem wingOf(ServerSubLevel craft) {
-        WingForces f = CRAFTS.get(craft);
+        WingForces f = CRAFTS.get(WingFlaps.isFlap(craft) ? WingFlaps.craftOf(craft) : craft);
         return f == null ? null : f.wing;
+    }
+
+    /** The way a craft's wings face now, in its plot's axes. */
+    static @Nullable Direction wakeOf(ServerSubLevel craft) {
+        WingForces f = CRAFTS.get(craft);
+        return f == null ? null : f.wake;
     }
 
     public static void onPrePhysicsTick(ForgeSablePrePhysicsTickEvent event) {
         SubLevelPhysicsSystem system = event.getPhysicsSystem();
         // newest first: a part that just left a craft asks for the direction that had, before the craft looks at what is left of it
         for (ServerSubLevel craft : SubLevelContainer.getContainer(system.getLevel()).getAllSubLevels().reversed()) {
-            if (craft.isRemoved()) {
+            if (craft.isRemoved() || WingFlaps.isFlap(craft)) { // a flap's force goes to its craft
                 continue;
             }
             WingForces f = CRAFTS.computeIfAbsent(craft, c -> new WingForces());
@@ -114,7 +121,7 @@ public final class WingForces {
      * give. That can turn by 90 degrees with one panel more or less (a tail shot off), so a craft keeps the direction a
      * player set on a sheet, the one it flew in, or the one it had when a part of its wings left it.
      */
-    private static @Nullable Direction kept(ServerSubLevel craft) {
+    static @Nullable Direction kept(ServerSubLevel craft) {
         CompoundTag tag = craft.getUserDataTag();
         return tag != null && tag.contains(WAKE, Tag.TAG_BYTE) ? Direction.from2DDataValue(tag.getByte(WAKE)) : null;
     }
@@ -139,7 +146,7 @@ public final class WingForces {
     }
 
     // in the craft's own saved tag, which other mods write in too: a copy with our key set, never the tag Sable may be saving
-    private static void keep(ServerSubLevel craft, @Nullable Direction wake) {
+    static void keep(ServerSubLevel craft, @Nullable Direction wake) {
         CompoundTag tag = craft.getUserDataTag();
         tag = tag == null ? new CompoundTag() : tag.copy();
         if (wake == null) {
@@ -299,14 +306,19 @@ public final class WingForces {
             failed = false;
             calm = 0; // what is held is the old wing's
         }
-        MassData body = craft.getMassTracker();
+        if (wing != null && (calm == 0 || flaps != WingFlaps.stamp(craft))) {
+            flaps = WingFlaps.stamp(craft);
+            turned = WingFlaps.turned(craft, wing);
+            calm = 0;
+        }
+        WingFlaps.Whole body = WingFlaps.whole(craft); // the flaps' air pushes the craft, so it has to carry their weight along
         double density = Glide.DENSITY_PER_PRESSURE * DimensionPhysicsData.getAirPressure(level, craft.logicalPose().position());
         // by the way it went: with a craft that stands on wheels or hangs on a rope, v is off by what gravity or they do in a step
         Vector3d at = new Vector3d(craft.logicalPose().position());
         double speed = last == null ? v.length() : at.distance(last) / dt;
         last = at;
         boolean rest = speed < REST && w.length() < REST && v.length() < 0.5;
-        if (wing == null || failed || body.isInvalid() || !(density > 0)) {
+        if (wing == null || failed || body == null || !(density > 0)) {
             held = null;
             calm = 0;
             step.reset();
@@ -323,17 +335,19 @@ public final class WingForces {
             step.reset();
         }
         Vector3D[] axes = {of(q.transform(new Vector3d(1, 0, 0))), of(q.transform(new Vector3d(0, 1, 0))), of(q.transform(new Vector3d(0, 0, 1)))};
-        Matrix3dc i = body.getInertiaTensor(); // symmetric
+        Matrix3dc i = body.inertia(); // symmetric
         double[][] inertia = {{i.m00(), i.m01(), i.m02()}, {i.m10(), i.m11(), i.m12()}, {i.m20(), i.m21(), i.m22()}};
         Vector3D[] winds = winds(level, origin);
         // the velocity read here runs ahead of the one Sable moves the craft with, by gravity over its solver's iterations
         double late = (1 - 1.0 / Math.max(1, system.getConfig().solverIterations)) / 2;
         Vector3dc gravity = DimensionPhysicsData.getGravity(level);
-        Vector3D centre = of(body.getCenterOfMass()).subtract(new Vector3D(origin.getX(), origin.getY(), origin.getZ()));
+        Vector3D centre = of(body.centre()).subtract(new Vector3D(origin.getX(), origin.getY(), origin.getZ()));
+        Vector3d off = body.centre().sub(craft.getMassTracker().getCenterOfMass(), new Vector3d()); // Sable's v is that of the craft without its flaps
+        v.add(w.cross(q.transform(off, new Vector3d()), new Vector3d()));
         // shortcut: what Sable has already put on the craft in this step (Create sails, levitite) is in v and in what the step
         // learned, so it counts twice: about 1 % off with some sails, 4.5 % where they carry half the weight. Read v before
         // Sable's own forces if that ever shows
-        FlightStep.Impulse add = step.step(wing, density, axes, centre, body.getMass(), inertia, rest ? Vector3D.ZERO : of(v), of(w), winds,
+        FlightStep.Impulse add = step.step(turned, density, axes, centre, body.mass(), inertia, rest ? Vector3D.ZERO : of(v), of(w), winds,
                 rest ? Vector3D.ZERO : of(gravity), dt, late);
         if (rest) {
             add = step.unyielding(centre, dt);
@@ -341,11 +355,12 @@ public final class WingForces {
         // Sable slows every craft against the ground, as air at rest would; air that moves takes the craft along by as much. Not one that
         // stands or hardly moves on wheels: they only slow it, and a breeze would roll it away
         boolean rolls = speed < 2 && stands(level, craft, true);
-        double slowed = body.getMass() * DimensionPhysicsData.getUniversalDrag(level) * dt * (rolls ? speed * speed / 4 : 1);
-        add = new FlightStep.Impulse(add.linear().add(of(q.transformInverse(to(FlightStep.mean(wing, winds))).mul(slowed))), add.angular());
+        double slowed = body.mass() * DimensionPhysicsData.getUniversalDrag(level) * dt * (rolls ? speed * speed / 4 : 1);
+        add = new FlightStep.Impulse(add.linear().add(of(q.transformInverse(to(FlightStep.mean(turned, winds))).mul(slowed))), add.angular());
+        add = new FlightStep.Impulse(add.linear(), add.angular().add(of(off).crossProduct(add.linear()))); // about its own centre
         if (rest) {
             calm = LOOK_AGAIN;
-            double stir = STIR * body.getMass() * gravity.length() * dt;
+            double stir = STIR * body.mass() * gravity.length() * dt;
             FlightStep.Impulse before = held == null ? FlightStep.Impulse.NONE : held;
             held = add.linear().distance(before.linear()) > stir || add.angular().distance(before.angular()) > stir
                     || !rolls && !stands(level, craft, false) ? add : before; // what floats goes with every breeze
@@ -390,7 +405,7 @@ public final class WingForces {
             return true;
         }
         for (SubLevel other : Sable.HELPER.getAllIntersecting(level, new BoundingBox3d(box))) {
-            if (!joined.contains(other)) {
+            if (!joined.contains(other) && !joined.contains(WingFlaps.craftOf(other))) {
                 return true;
             }
         }

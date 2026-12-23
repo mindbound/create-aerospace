@@ -725,7 +725,7 @@ public final class WingAssembly {
         return new ArrayList<>(joined.values());
     }
 
-    private static WingPatch patch(WingPanels.Panel panel, Direction wake, Direction span) {
+    static WingPatch patch(WingPanels.Panel panel, Direction wake, Direction span) {
         AeroPanelFrame.Axes axes = panel.axes();
         boolean chordAlongV = axes.v().getAxis() == wake.getAxis();
         Direction chordDir = chordAlongV ? axes.v() : axes.u();
@@ -734,7 +734,7 @@ public final class WingAssembly {
         Vec3 c = AeroPanelFrame.position(axes, 0, 0, 0);
         Vector3D corner = new Vector3D(p.getX() + c.x, p.getY() + c.y, p.getZ() + c.z);
         return AeroPanelPatch.of(panel.data().shape(), chord(p, wake), p.get(span.getAxis()), corner,
-                vector(axes.u()), vector(axes.v()), vector(axes.facing()), chordAlongV, chordDir != wake, spanDir != span);
+                vector(axes.u()), vector(axes.v()), vector(axes.facing()), chordAlongV, chordDir != wake, spanDir != span).from(p);
     }
 
     private static int chord(BlockPos p, Direction wake) {
@@ -754,7 +754,7 @@ public final class WingAssembly {
         return Direction.fromAxisAndDirection(spanAxis(facing, wake.getAxis()), Direction.AxisDirection.POSITIVE);
     }
 
-    private static Direction.Axis spanAxis(Direction.Axis facing, Direction.Axis chord) {
+    static Direction.Axis spanAxis(Direction.Axis facing, Direction.Axis chord) {
         for (Direction.Axis a : Direction.Axis.values()) {
             if (a != facing && a != chord) {
                 return a;

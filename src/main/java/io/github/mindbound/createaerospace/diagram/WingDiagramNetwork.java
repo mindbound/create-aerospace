@@ -1,7 +1,6 @@
 package io.github.mindbound.createaerospace.diagram;
 
 import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.api.physics.mass.MassData;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.CreateAerospace;
@@ -14,6 +13,7 @@ import io.github.mindbound.createaerospace.wing.WingDesign;
 import io.github.mindbound.createaerospace.wing.WingDesignSampler;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
+import io.github.mindbound.createaerospace.wing.WingFlaps;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -31,7 +31,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3dc;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -472,10 +471,9 @@ public final class WingDiagramNetwork {
         if (!(craft instanceof ServerSubLevel server)) {
             return new CraftInfo(diagram.getId(), Optional.empty(), Double.NaN, Double.NaN, Double.NaN, Double.NaN);
         }
-        MassData mass = server.getMassTracker();
-        Vector3dc com = mass.getCenterOfMass();
-        return new CraftInfo(diagram.getId(), Optional.of(server.getUniqueId()), mass.getMass(), com == null ? Double.NaN : com.x(),
-                com == null ? Double.NaN : com.y(), com == null ? Double.NaN : com.z());
+        WingFlaps.Whole whole = WingFlaps.whole(server);
+        return whole == null ? new CraftInfo(diagram.getId(), Optional.of(server.getUniqueId()), 0, Double.NaN, Double.NaN, Double.NaN)
+                : new CraftInfo(diagram.getId(), Optional.of(server.getUniqueId()), whole.mass(), whole.centre().x(), whole.centre().y(), whole.centre().z());
     }
 
     /** Null if the settings were applied, otherwise why not (also called by tests). */

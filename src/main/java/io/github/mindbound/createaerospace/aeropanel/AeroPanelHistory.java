@@ -114,11 +114,16 @@ public final class AeroPanelHistory {
     private static boolean continues(Step step, List<AeroPanelEdits.Change> changes) {
         for (AeroPanelEdits.Change change : changes) {
             Entry entry = step.panels().get(change.pos());
-            if (entry != null && (!change.before().equals(entry.after()[0]) || change.state() != entry.state())) {
+            if (entry != null && (!change.before().equals(entry.after()[0]) || !sameFrame(change.state(), entry.state()))) {
                 return false;
             }
         }
         return true;
+    }
+
+    // a flap that went out or came in since has changed the panel's state, not the panel
+    private static boolean sameFrame(BlockState now, BlockState then) {
+        return AeroPanelSharing.isPanel(now) && AeroPanelNetwork.frameOf(now) == AeroPanelNetwork.frameOf(then);
     }
 
     public synchronized Outcome undo(MinecraftServer server) {
@@ -175,7 +180,7 @@ public final class AeroPanelHistory {
             Entry entry = e.getValue();
             AeroPanelData expected = forward ? entry.before() : entry.after()[0];
             AeroPanelData target = forward ? entry.after()[0] : entry.before();
-            if (level != null && level.isLoaded(pos) && level.getBlockState(pos) == entry.state()
+            if (level != null && level.isLoaded(pos) && sameFrame(level.getBlockState(pos), entry.state())
                     && level.getBlockEntity(pos) instanceof AeroPanelBlockEntity panel
                     && !panel.hasKeptData() && panel.getData().equals(expected) && allowed.test(pos)) {
                 panel.setData(target);

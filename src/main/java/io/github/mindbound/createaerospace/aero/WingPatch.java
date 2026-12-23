@@ -14,9 +14,14 @@ import org.hipparchus.geometry.euclidean.threed.Vector3D;
  * @param normal the side the upper surface faces (a panel's FACING); any length
  * @param span   the grid's span axis, the way index j and the span index run (a panel's u or v axis, not moved by
  *               edge offsets); sections are taken square to it. Any length
+ * @param source what the patch was made from, for its maker to find the strips over it again ({@link Strip#first}); may be null
  */
 public record WingPatch(int chordIndex, int spanIndex, Vector3D[][] upper, Vector3D[][] lower, Vector3D normal,
-                        Vector3D span) {
+                        Vector3D span, Object source) {
+
+    public WingPatch(int chordIndex, int spanIndex, Vector3D[][] upper, Vector3D[][] lower, Vector3D normal, Vector3D span) {
+        this(chordIndex, spanIndex, upper, lower, normal, span, null);
+    }
 
     public WingPatch {
         if (upper.length < 2 || upper[0].length < 2) {
@@ -47,6 +52,10 @@ public record WingPatch(int chordIndex, int spanIndex, Vector3D[][] upper, Vecto
 
     /** The same surface seen from its other side: upper and lower swapped, the normal turned round. */
     public WingPatch flipped() {
-        return new WingPatch(chordIndex, spanIndex, lower, upper, normal.negate(), span);
+        return new WingPatch(chordIndex, spanIndex, lower, upper, normal.negate(), span, source);
+    }
+
+    public WingPatch from(Object source) {
+        return new WingPatch(chordIndex, spanIndex, upper, lower, normal, span, source);
     }
 }

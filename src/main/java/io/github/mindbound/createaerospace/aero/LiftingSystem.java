@@ -104,6 +104,30 @@ public final class LiftingSystem {
         }
     }
 
+    private LiftingSystem(LiftingSystem of, Section[] sections) {
+        int n = of.strips.length;
+        strips = new Strip[n];
+        zeroLiftNormals = new Vector3D[n];
+        for (int i = 0; i < n; i++) {
+            strips[i] = sections[i] == null ? of.strips[i] : of.strips[i].withSection(sections[i]);
+            zeroLiftNormals[i] = sections[i] == null ? of.zeroLiftNormals[i] : strips[i].zeroLiftNormal();
+        }
+        wake = of.wake;
+        active = of.active;
+        core = of.core;
+        inverse = of.inverse;
+        induce = of.induce;
+        lineDownwash = of.lineDownwash;
+    }
+
+    /**
+     * This system with other sections on some strips (null: as they are), for flaps that turn: they must keep their lift slope. What the
+     * strips do to each other stays as built with the flaps at home, which costs 1 to 3 % of a flap's lift at 10 to 20 degrees.
+     */
+    public LiftingSystem with(Section[] sections) {
+        return new LiftingSystem(this, sections);
+    }
+
     // LU; if the matrix is singular (two strips in one place), the pseudo-inverse, which shares their circulation.
     private static double[][] invert(double[][] a) {
         RealMatrix m = MatrixUtils.createRealMatrix(a);

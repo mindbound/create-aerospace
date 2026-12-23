@@ -294,7 +294,7 @@ class RuntimeTest {
         List<Strip> out = new java.util.ArrayList<>();
         for (Strip s : strips) {
             out.add(new Strip(wing, s.leadingEdge().add(by), s.trailingEdge().add(by), s.boundStart().add(by),
-                    s.boundEnd().add(by), s.chordDir(), s.normal(), s.spanDir(), s.chord(), s.width(), s.section()));
+                    s.boundEnd().add(by), s.chordDir(), s.normal(), s.spanDir(), s.chord(), s.width(), s.section(), s.first(), s.last()));
         }
         return out;
     }

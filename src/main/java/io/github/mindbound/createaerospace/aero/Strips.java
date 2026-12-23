@@ -119,7 +119,20 @@ public final class Strips {
     }
 
     /** One chordwise run of patches facing one way, its lines joined: {@code from} is its first point's on the lattice. */
-    private record Run(int column, int from, Vector3D[][] up, Vector3D[][] lo, Vector3D facing, Vector3D span) {
+    private record Run(List<WingPatch> patches, int from, Vector3D[][] up, Vector3D[][] lo) {
+
+        int column() {
+            return patches.get(0).spanIndex();
+        }
+
+        Vector3D facing() {
+            return patches.get(0).normal();
+        }
+
+        // What the patch over the cell behind chordwise point k was made from.
+        Object source(int k) {
+            return patches.get(k / (patches.get(0).chordPoints() - 1)).source();
+        }
 
         // The mean of the surfaces at chordwise point k of grid line j.
         Vector3D edge(int j, int k) {
@@ -164,7 +177,7 @@ public final class Strips {
         // Its line on that side is bent: its other one's section counts there too.
         void straighten(int side) {
             bent = side;
-            quarter[side] = level(quarter[side], quarter[1 - side], run.facing);
+            quarter[side] = level(quarter[side], quarter[1 - side], run.facing());
         }
     }
 
@@ -190,17 +203,17 @@ public final class Strips {
         TreeMap<Integer, List<Piece>> first = new TreeMap<>(), last = new TreeMap<>();
         for (Piece p : pieces) {
             if (p.j == 0) {
-                first.computeIfAbsent(p.run.column, k -> new ArrayList<>()).add(p);
+                first.computeIfAbsent(p.run.column(), k -> new ArrayList<>()).add(p);
             }
             if (p.j == lastLine) {
-                last.computeIfAbsent(p.run.column, k -> new ArrayList<>()).add(p);
+                last.computeIfAbsent(p.run.column(), k -> new ArrayList<>()).add(p);
             }
         }
         last.forEach((column, here) -> {
             List<Piece> next = first.getOrDefault(column + 1, List.of());
             for (Piece a : here) {
                 for (Piece b : next) {
-                    if ((a.endsOn(b, 1) || b.endsOn(a, 0)) && Math.abs(a.run.facing.dotProduct(b.run.facing)) >= SAME_FACING) {
+                    if ((a.endsOn(b, 1) || b.endsOn(a, 0)) && Math.abs(a.run.facing().dotProduct(b.run.facing())) >= SAME_FACING) {
                         a.straighten(1);
                         b.straighten(0);
                     }
@@ -212,7 +225,7 @@ public final class Strips {
             for (Piece a : here) {
                 Piece b = mostShared(a, next);
                 if (b == null || mostShared(b, here) != a || !a.meets(b, 1)
-                        || Math.abs(a.run.facing.dotProduct(b.run.facing)) < SAME_FACING) {
+                        || Math.abs(a.run.facing().dotProduct(b.run.facing())) < SAME_FACING) {
                     continue;
                 }
                 int longer = Integer.compare(a.end - a.start, b.end - b.start);
@@ -230,7 +243,7 @@ public final class Strips {
     // Takes one end of a piece's quarter-chord line to a height. What its column stands off by, beyond the bend of the
     // line itself, is spread over the whole column: one strip an eighth of a block wide would bank up to 60 degrees.
     private static void joinEnd(List<Piece> pieces, Piece p, int side, Vector3D to, int lines) {
-        Vector3D up = p.run.facing;
+        Vector3D up = p.run.facing();
         if (Math.abs(to.subtract(p.quarter[side]).dotProduct(up)) < SAME_POINT) {
             return;
         }
@@ -268,7 +281,6 @@ public final class Strips {
         Vector3D[][] up = new Vector3D[points][ns];
         Vector3D[][] lo = new Vector3D[points][ns];
         Vector3D normal = run.get(0).normal();
-        Vector3D span = run.get(0).span();
         for (int r = 0; r < run.size(); r++) {
             WingPatch p = run.get(r);
             for (int i = 0; i < nc; i++) {
@@ -284,7 +296,7 @@ public final class Strips {
                 }
             }
         }
-        Run joined = new Run(run.get(0).spanIndex(), run.get(0).chordIndex() * (nc - 1), up, lo, normal, span);
+        Run joined = new Run(run, run.get(0).chordIndex() * (nc - 1), up, lo);
         for (int j = 0; j + 1 < ns; j++) {
             int k = 0;
             while (k + 1 < points) {
@@ -316,7 +328,7 @@ public final class Strips {
     // The strip a piece makes, or null if it has no chord or width.
     private static Strip element(int wing, Piece piece) {
         Vector3D[][] up = piece.run.up, lo = piece.run.lo;
-        Vector3D facing = piece.run.facing, span = piece.run.span;
+        Vector3D facing = piece.run.facing(), span = piece.run.patches.get(0).span();
         int j = piece.j, start = piece.start, end = piece.end;
         int n = end - start + 1;
         Vector3D[] mid = new Vector3D[n];
@@ -368,6 +380,7 @@ public final class Strips {
             z[k] = d.dotProduct(nHat) / chord;
             t[k] = Math.max(0, thick[k].dotProduct(nHat)) / chord;
         }
-        return new Strip(wing, le, te, qa, qb, cHat, nHat, sHat, chord, area / chord, Section.fromShape(x, z, t));
+        return new Strip(wing, le, te, qa, qb, cHat, nHat, sHat, chord, area / chord, Section.fromShape(x, z, t),
+                piece.run.source(start), piece.run.source(end - 1));
     }
 }

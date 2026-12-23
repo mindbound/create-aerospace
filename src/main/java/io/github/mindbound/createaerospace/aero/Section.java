@@ -20,15 +20,25 @@ package io.github.mindbound.createaerospace.aero;
  * @param normalForce   the flat-plate normal-force coefficient at 90 degrees
  * @param thickness     largest thickness over chord, as built
  * @param camber        largest camber-line height over chord, as built (signed)
+ * @param tilt          how far a turned flap tilts the line from the leading to the trailing edge, nose up: a stalled section
+ *                      works as a flat plate along that line
  */
 public record Section(double liftSlope, double zeroLiftAngle, double zeroLiftMoment, double maxLift, double minLift,
                       double minDrag, double dragRise, double minDragLift, double normalForce, double thickness,
-                      double camber) {
+                      double camber, double tilt) {
 
     /** The share of the maximum lift over which the attached curve rounds into it, either side. */
     static final double ROUNDING = 0.1;
     /** How far past the peak (radians of angle) the curves take to become a flat plate's. */
     static final double STALL_BLEND = Math.toRadians(8);
+    /** A flap works in proportion to its angle up to this one. */
+    private static final double FLAP_LINEAR = Math.toRadians(15);
+
+    /** A section with no flap turned. */
+    public Section(double liftSlope, double zeroLiftAngle, double zeroLiftMoment, double maxLift, double minLift, double minDrag,
+                   double dragRise, double minDragLift, double normalForce, double thickness, double camber) {
+        this(liftSlope, zeroLiftAngle, zeroLiftMoment, maxLift, minLift, minDrag, dragRise, minDragLift, normalForce, thickness, camber, 0);
+    }
 
     /**
      * The flat-plate normal force at 90 degrees for a wing of aspect ratio {@code ar}: Viterna and Corrigan's
@@ -40,12 +50,37 @@ public record Section(double liftSlope, double zeroLiftAngle, double zeroLiftMom
 
     public Section withNormalForce(double cd90) {
         return new Section(liftSlope, zeroLiftAngle, zeroLiftMoment, maxLift, minLift, minDrag, dragRise, minDragLift,
-                cd90, thickness, camber);
+                cd90, thickness, camber, tilt);
+    }
+
+    /**
+     * This section with a plain flap, the rear share {@code e} of its chord, turned by {@code delta} radians, trailing edge down
+     * positive; {@code e} = 1 turns the section as a whole. The angle of zero lift and the moment are thin-airfoil theory's
+     * (Glauert) cut to what NACA TN 796 measured on a sealed flap on a NACA 0009; the maximum lift is DATCOM's for plain flaps, its curves read
+     * by eye; the drag is Young's as McCormick gives it. Past 15 degrees a flap gives less and less more: an estimate, near DATCOM's.
+     */
+    public Section flapped(double e, double delta) {
+        if (delta == 0 || !(e > 0)) { // a hinge behind the section turns nothing of it
+            return this;
+        }
+        double sin = Math.sin(delta), turned = Math.atan2(e * sin, 1 - e + e * Math.cos(delta));
+        if (e >= 1) {
+            return new Section(liftSlope, zeroLiftAngle - delta, zeroLiftMoment, maxLift, minLift, minDrag, dragRise, minDragLift,
+                    normalForce, thickness, camber, tilt + turned);
+        }
+        double hinge = Math.acos(2 * e - 1), size = Math.abs(delta), degrees = Math.toDegrees(size);
+        double works = Math.copySign(size / (1 + Math.max(0, size - FLAP_LINEAR) / Math.toRadians(25)), delta);
+        double share = Math.pow(e, 0.12) * (1 - (hinge - Math.sin(hinge)) / Math.PI);
+        double moment = 0.8 * -0.5 * Math.sin(hinge) * (1 - Math.cos(hinge));
+        double lift = Math.copySign(0.9 * Math.min(1.1, Math.pow(4 * e, 0.47)) * 1.08 * (1 - Math.exp(-degrees / 25)), delta);
+        return new Section(liftSlope, zeroLiftAngle - share * works, zeroLiftMoment + moment * works,
+                Math.max(0.2, maxLift + lift), Math.min(-0.2, minLift + lift), minDrag + 1.7 * Math.pow(e, 1.38) * sin * sin,
+                dragRise, minDragLift, normalForce, thickness, camber, tilt + turned);
     }
 
     /** Writes {cl, cd, cm} at {@code alpha} into {@code out}. */
     public void coefficients(double alpha, double[] out) {
-        double geo = wrap(alpha);
+        double geo = wrap(alpha + tilt);
         double a = wrap(alpha - zeroLiftAngle);
         double limit = a >= 0 ? maxLift : -minLift;
         double x = liftSlope * Math.abs(a) / limit;

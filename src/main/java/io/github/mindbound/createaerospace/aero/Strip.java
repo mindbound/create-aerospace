@@ -19,9 +19,12 @@ import org.hipparchus.geometry.euclidean.threed.Vector3D;
  * @param chord        section chord, metres
  * @param width        the strip's mean width across the chord, metres: its planform area over its chord
  * @param section      the section's aerodynamic model
+ * @param first        what the patch at its leading edge was made from ({@link WingPatch#source}); null: nothing its maker knows
+ * @param last         the same at its trailing edge
  */
 public record Strip(int wing, Vector3D leadingEdge, Vector3D trailingEdge, Vector3D boundStart, Vector3D boundEnd,
-                    Vector3D chordDir, Vector3D normal, Vector3D spanDir, double chord, double width, Section section) {
+                    Vector3D chordDir, Vector3D normal, Vector3D spanDir, double chord, double width, Section section,
+                    Object first, Object last) {
 
     public double area() {
         return chord * width;
@@ -59,6 +62,6 @@ public record Strip(int wing, Vector3D leadingEdge, Vector3D trailingEdge, Vecto
     }
 
     public Strip withSection(Section other) {
-        return new Strip(wing, leadingEdge, trailingEdge, boundStart, boundEnd, chordDir, normal, spanDir, chord, width, other);
+        return new Strip(wing, leadingEdge, trailingEdge, boundStart, boundEnd, chordDir, normal, spanDir, chord, width, other, first, last);
     }
 }

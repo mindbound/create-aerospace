@@ -38,6 +38,7 @@ import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.wing.WingAssembly;
 import io.github.mindbound.createaerospace.wing.WingDesign;
 import io.github.mindbound.createaerospace.wing.WingDesignSampler;
+import io.github.mindbound.createaerospace.wing.WingFlaps;
 import io.github.mindbound.createaerospace.wing.WingForces;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import io.github.mindbound.createaerospace.wing.WingSolver;
@@ -98,12 +99,12 @@ import java.util.stream.IntStream;
 @PrefixGameTestTemplate(false)
 public final class WingForcesGameTests {
 
-    private static final String BATCH = "wing_forces";
-    private static final BlockPos HOME = new BlockPos(200, 150, 200);
+    static final String BATCH = "wing_forces";
+    static final BlockPos HOME = new BlockPos(200, 150, 200);
 
     private WingForcesGameTests() {}
 
-    private static void fly(GameTestHelper helper, Consumer<Sky> test) {
+    static void fly(GameTestHelper helper, Consumer<Sky> test) {
         listen();
         for (int x = -5; x <= 5; x++) {
             for (int z = -5; z <= 5; z++) {
@@ -125,7 +126,7 @@ public final class WingForcesGameTests {
     }
 
     /** The level's crafts and what the tests do to them. World axes: a craft is built nose to -x, wings along z. */
-    private static final class Sky {
+    static final class Sky {
         final GameTestHelper helper;
         final ServerLevel level;
         final ServerSubLevelContainer container;
@@ -137,6 +138,12 @@ public final class WingForcesGameTests {
             level = helper.getLevel();
             container = SubLevelContainer.getContainer(level);
             system = container.physicsSystem();
+        }
+
+        /** A tick of the level, as far as crafts go. */
+        void run() {
+            WingFlaps.tick(level);
+            container.tick();
         }
 
         void check(boolean right, String message, Object... args) {
@@ -308,7 +315,7 @@ public final class WingForcesGameTests {
         }
 
         void tick(ServerSubLevel c, Vector3dc at) {
-            container.tick();
+            run();
             system.getPipeline().teleport(c, at, new Quaterniond(c.logicalPose().orientation()));
         }
 
@@ -316,7 +323,7 @@ public final class WingForcesGameTests {
         void until(ServerSubLevel c, String what, BooleanSupplier so) {
             repeat(so, () -> {
                 set(c, home, new Quaterniond(), new Vector3d(), new Vector3d());
-                container.tick();
+                run();
             });
             check(so.getAsBoolean(), "never happened: %s", what);
         }
@@ -337,11 +344,11 @@ public final class WingForcesGameTests {
         ServerSubLevel ready(ServerSubLevel c) {
             for (int i = 0; i < 2; i++) {
                 set(c, home, new Quaterniond(), new Vector3d(), new Vector3d());
-                container.tick();
+                run();
             }
-            until(c, "the wings worked out", () -> container.getAllSubLevels().stream().noneMatch(s -> slot(s).busy()));
+            until(c, "the wings worked out", () -> container.getAllSubLevels().stream().noneMatch(s -> !WingFlaps.isFlap(s) && slot(s).busy()));
             set(c, home, new Quaterniond(), new Vector3d(), new Vector3d());
-            container.tick();
+            run();
             return c;
         }
 
@@ -374,7 +381,7 @@ public final class WingForcesGameTests {
                     heading.transform(new Vector3d(-1.1 * p.speed() * Math.cos(path), -p.speed() * Math.sin(path), 0)).add(wind), new Vector3d());
             double fell = 0, went = 0;
             for (int i = 0; i < 1600; i++) {
-                container.tick();
+                run();
                 Vector3dc at = c.logicalPose().position().fma(-0.05, wind, new Vector3d()); // the height it lost, not the velocity Sable gives, which runs ahead
                 if (i >= 1200) {
                     fell += (home.y - at.y()) / 20;
@@ -399,7 +406,7 @@ public final class WingForcesGameTests {
             if (!c.isRemoved()) {
                 container.removeSubLevel(c, SubLevelRemovalReason.REMOVED);
             }
-            container.tick();
+            run();
             // the next craft may get this one's place, and the level remembers its last four chunks, a dropped craft's too
             for (int i = 0; i < 8; i++) {
                 level.getChunk((HOME.getX() >> 4) + i % 4, (HOME.getZ() >> 4) + i / 4);
@@ -417,22 +424,22 @@ public final class WingForcesGameTests {
         }
     }
 
-    private static BlockState panel(Direction facing) {
+    static BlockState panel(Direction facing) {
         return AerospaceRegistry.AERO_PANEL.get().defaultBlockState().setValue(AeroPanelBlock.FACING, facing);
     }
 
-    private static List<BlockPos> box(int x0, int x1, int y0, int y1, int z0, int z1) {
+    static List<BlockPos> box(int x0, int x1, int y0, int y1, int z0, int z1) {
         List<BlockPos> l = new ArrayList<>();
         BlockPos.betweenClosed(HOME.offset(x0, y0, z0), HOME.offset(x1, y1, z1)).forEach(p -> l.add(p.immutable()));
         return l;
     }
 
     // Insides, for what can't be seen or brought about from outside.
-    private interface Use<T> {
+    interface Use<T> {
         T of(Field f) throws ReflectiveOperationException;
     }
 
-    private static <T> T field(Class<?> in, String name, Use<T> use) {
+    static <T> T field(Class<?> in, String name, Use<T> use) {
         try {
             Field f = in.getDeclaredField(name);
             f.setAccessible(true);
@@ -442,7 +449,7 @@ public final class WingForcesGameTests {
         }
     }
 
-    private static Object inside(ServerSubLevel c, String name) {
+    static Object inside(ServerSubLevel c, String name) {
         Object keeper = field(WingForces.class, "CRAFTS", f -> ((Map<?, ?>) f.get(null)).get(c));
         return field(WingForces.class, name, f -> f.get(keeper));
     }
@@ -562,7 +569,7 @@ public final class WingForcesGameTests {
     private static @Nullable UnaryOperator<Vector3d> air;
     private static boolean told;
 
-    private static void blow(Sky sky, UnaryOperator<Vector3d> wind) {
+    static void blow(Sky sky, UnaryOperator<Vector3d> wind) {
         air = wind;
         if (!told) { // Sable takes a wind for good
             told = true;
@@ -812,9 +819,10 @@ public final class WingForcesGameTests {
             }
             Quaterniond before = new Quaterniond(c.logicalPose().orientation());
             double middle = c.logicalPose().position().z();
-            blow(sky, p -> new Vector3d(0, Math.abs(p.z - middle) < 0.4 ? 0 : 20 * Math.signum(p.z - middle), 0)); // no push on the whole
+            double low = -Math.signum(before.transform(new Vector3d(0, 0, 1)).y); // it lies on one wing tip or the other: that one is lifted
+            blow(sky, p -> new Vector3d(0, Math.abs(p.z - middle) < 0.4 ? 0 : 20 * low * Math.signum(p.z - middle), 0)); // no push on the whole
             double turned = 0;
-            for (int i = 0; i < 40; i++) {
+            for (int i = 0; i < 80; i++) {
                 sky.container.tick();
                 turned = Math.max(turned, before.difference(c.logicalPose().orientation(), new Quaterniond()).angle());
             }
@@ -1409,7 +1417,7 @@ public final class WingForcesGameTests {
     }
 
     /** A craft with a swivel bearing and panels glued together beyond it, for the bearing to take. */
-    private static ServerSubLevel withBearing(Sky sky, List<BlockPos> flat, List<BlockPos> stone, BlockPos bearing, Direction facing, List<BlockPos> aileron, boolean outFirst) {
+    static ServerSubLevel withBearing(Sky sky, List<BlockPos> flat, List<BlockPos> stone, BlockPos bearing, Direction facing, List<BlockPos> aileron, boolean outFirst) {
         List<BlockPos> all = new ArrayList<>(), out = new ArrayList<>();
         sky.put(all, stone, Blocks.STONE.defaultBlockState());
         sky.put(all, flat, panel(Direction.UP));
@@ -1424,7 +1432,7 @@ public final class WingForcesGameTests {
         return SubLevelAssemblyHelper.assembleBlocks(sky.level, all.getFirst(), all, BoundingBox3i.from(all));
     }
 
-    private static SwivelBearingBlockEntity bearing(ServerSubLevel c) {
+    static SwivelBearingBlockEntity bearing(ServerSubLevel c) {
         for (var actor : c.getPlot().getBlockEntityActors()) {
             if (actor instanceof SwivelBearingBlockEntity b) {
                 return b;
@@ -1434,7 +1442,7 @@ public final class WingForcesGameTests {
     }
 
     /** The craft a bearing has put out. */
-    private static ServerSubLevel out(Sky sky, ServerSubLevel c) {
+    static ServerSubLevel out(Sky sky, ServerSubLevel c) {
         return (ServerSubLevel) sky.container.getSubLevel(bearing(c).getSubLevelID());
     }
 
@@ -1741,6 +1749,7 @@ public final class WingForcesGameTests {
                 LiftingSystem was = round == 0 ? good : round == 1 ? null : bad;
                 sky.repeat(() -> WingForces.wingOf(broken) != was, () -> {
                     sky.set(broken, sky.home, new Quaterniond(), new Vector3d(-20, 0, 0), new Vector3d());
+                    sky.set(other, beside, new Quaterniond(), new Vector3d(-20, 0, 0), new Vector3d()); // or it falls out of the world if this takes long
                     sky.tick(broken);
                 });
                 sky.set(broken, sky.home, new Quaterniond(), new Vector3d(-20, 0, 0), new Vector3d());

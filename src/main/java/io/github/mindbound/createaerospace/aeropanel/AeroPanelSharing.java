@@ -56,7 +56,7 @@ public final class AeroPanelSharing {
     }
 
     public static boolean isPanel(BlockState state) {
-        return state.getBlock() instanceof AeroPanelBlock;
+        return state.getBlock() instanceof AeroPanelBlock && state.getValue(AeroPanelBlock.PART) != AeroPanelBlock.Part.SKIN;
     }
 
     /**

@@ -370,19 +370,20 @@ public final class AeroPanelGameTests {
         });
     }
 
-    /** Sable takes the panel's mass and volume from Aerospace's physics_block_properties file, for all 96 states. */
+    /** Sable takes the panel's mass and volume from Aerospace's physics_block_properties file, for every state but those of a flap that is out. */
     @GameTest(template = "empty")
     public static void sableMassComesFromTheData(GameTestHelper helper) {
         AeroPanelBlockEntity panel = placePanel(helper, Direction.UP);
         double mass = PhysicsBlockPropertyHelper.getMass(helper.getLevel(), helper.absolutePos(PANEL), panel.getBlockState());
         helper.assertTrue(Math.abs(mass - 0.125) < 1e-9, "an aero panel should weigh 0.125 to Sable, got " + mass);
         List<BlockState> states = AerospaceRegistry.AERO_PANEL.get().getStateDefinition().getPossibleStates();
-        helper.assertTrue(states.size() == 96, "a panel should have 96 states (6 facings, 4 rolls, mirrored, waterlogged)");
+        helper.assertTrue(states.size() == 288, "a panel should have 288 states (6 facings, 4 rolls, mirrored, waterlogged, 3 parts)");
         for (BlockState state : states) {
             double stateMass = PhysicsBlockPropertyHelper.getMass(helper.getLevel(), helper.absolutePos(PANEL), state);
             double volume = PhysicsBlockPropertyHelper.getVolume(state);
-            helper.assertTrue(Math.abs(stateMass - 0.125) < 1e-9 && Math.abs(volume - 0.125) < 1e-9,
-                    "every panel state should have mass and volume 0.125, " + state + " has " + stateMass + " and " + volume);
+            double due = state.getValue(AeroPanelBlock.PART) == AeroPanelBlock.Part.OUT ? 0 : 0.125; // the flap's own body has it
+            helper.assertTrue(Math.abs(stateMass - due) < 1e-9 && Math.abs(volume - 0.125) < 1e-9,
+                    "every panel state should have mass " + due + " and volume 0.125, " + state + " has " + stateMass + " and " + volume);
         }
         helper.succeed();
     }
