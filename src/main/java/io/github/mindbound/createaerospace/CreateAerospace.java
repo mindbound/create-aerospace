@@ -1,6 +1,8 @@
 package io.github.mindbound.createaerospace;
 
 import com.mojang.logging.LogUtils;
+import com.simibubi.create.api.contraption.BlockMovementChecks;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelCommands;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
@@ -9,6 +11,8 @@ import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
 import io.github.mindbound.createaerospace.wing.WingForces;
+import io.github.mindbound.createaerospace.wire.WireNetwork;
+import io.github.mindbound.createaerospace.wire.client.WireClient;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -44,6 +48,7 @@ public final class CreateAerospace {
         AerospaceRegistry.register(modBus);
         modBus.addListener(AeroPanelNetwork::register);
         modBus.addListener(WingDiagramNetwork::register);
+        modBus.addListener(WireNetwork::register);
         NeoForge.EVENT_BUS.addListener(WingFlaps::onLevelTick);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, WingFlaps::onRightClick); // before Create's, for other mods' wrenches
         NeoForge.EVENT_BUS.addListener(WingFlaps::onPrePhysicsTick); // before the wings': they fly on the flaps as turned
@@ -56,10 +61,14 @@ public final class CreateAerospace {
         if (FMLEnvironment.dist.isClient()) {
             AeroPanelClient.init(modBus);
             WingDiagramClient.init(modBus);
+            WireClient.init(modBus);
         }
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
+        // hooks and servos go with the block they stand on, on contraptions and crafts
+        event.enqueueWork(() -> BlockMovementChecks.registerAttachedCheck((state, level, pos, toward) -> !state.is(AerospaceRegistry.FITTINGS)
+                ? BlockMovementChecks.CheckResult.PASS : BlockMovementChecks.CheckResult.of(toward == state.getValue(AeroPanelBlock.FACING).getOpposite())));
         if (ModList.get().isLoaded("aeronauticswinds")) {
             event.enqueueWork(AtmosphericsWind::register);
         }

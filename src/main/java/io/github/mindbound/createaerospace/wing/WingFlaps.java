@@ -21,7 +21,6 @@ import dev.ryanhcode.sable.physics.config.block_properties.PhysicsBlockPropertyH
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.plot.LevelPlot;
-import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import dev.ryanhcode.sable.util.SableMathUtils;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
@@ -30,8 +29,9 @@ import io.github.mindbound.createaerospace.aero.LiftingSystem;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock.Part;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
-import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.wing.WingHinges.Hinge;
+import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
+import io.github.mindbound.createaerospace.wire.Wires;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -39,13 +39,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -70,7 +70,7 @@ import java.util.WeakHashMap;
 import java.util.stream.Stream;
 
 /**
- * One craft's flaps: parts of its wings that turn on a hinge, by redstone. Which panels make one is kept on them ({@link WingHinges});
+ * One craft's flaps: parts of its wings that turn on a hinge, by control wires ({@link Wires}). Which panels make one is kept on them ({@link WingHinges});
  * on an assembled craft every flap that can turn goes out by itself.
  *
  * <p>A flap's panels stay where they are in the craft, unseen ({@link Part#OUT}), so its wing, designs and sheets go on as if the
@@ -94,8 +94,6 @@ public final class WingFlaps {
     private static final double RATE = Math.toRadians(60);
     /** A body further than this (blocks) from where it hangs didn't come along when its craft was put elsewhere. */
     private static final double ASTRAY = 0.5;
-    /** How far from a flap what turns it may be. */
-    private static final double LEVER_REACH = 128;
     /** Ticks until a flap that had to stay home is tried again. */
     private static final int TRY_AGAIN = 20;
 
@@ -104,6 +102,8 @@ public final class WingFlaps {
     private @Nullable List<WingPanels.Panel> seen; // the panels they were found among, and the way the craft flew
     private @Nullable Direction way;
     private int wait;
+    private Map<BlockPos, List<Wires.Pull>> net = Map.of(); // what pulls them, by their first panels
+    private int wired = -1; // the wires' stamp when that was found; -1: not yet for these panels
     private final List<Apart> apart = new ArrayList<>();
     private List<SubLevel> joined = List.of(); // the crafts on this one's bearings, or that hold it on theirs
     private int stamp; // another number whenever a flap has turned, gone out or come in
@@ -272,11 +272,14 @@ public final class WingFlaps {
                     event.getHitVec().withPosition(master));
             result = used.consumesAction() ? used.result() : result;
         }
+        if (result == InteractionResult.FAIL && event.getHand() == InteractionHand.MAIN_HAND && (event.getItemStack().isEmpty() || event.getItemStack().is(AerospaceRegistry.CONTROL_WIRE))) {
+            result = InteractionResult.PASS; // the other hand is asked too
+        }
         event.setCanceled(true);
         event.setCancellationResult(result);
     }
 
-    // ---- found, put out and wired -------------------------------------------------------------------------------------
+    // ---- found and put out -------------------------------------------------------------------------------------
 
     /** Finds the craft's flaps anew when its panels or its flight have changed. */
     private void look(ServerLevel level, ServerSubLevel craft, List<WingPanels.Panel> panels, @Nullable Direction wake) {
@@ -284,6 +287,7 @@ public final class WingFlaps {
         seen = panels;
         way = wake;
         wait = 0;
+        wired = -1;
         BlockPos origin = craft.getPlot().getCenterBlock();
         home = new ArrayList<>(WingHinges.find(panels, wake).stream().filter(h -> h.fault() == null).toList());
         for (Flap f : flaps) {
@@ -308,11 +312,9 @@ public final class WingFlaps {
             }
         }
         List<BlockPos> lost = new ArrayList<>(); // of no flap any more, if they are out
-        for (PlotChunkHolder holder : craft.getPlot().getLoadedChunks()) {
-            for (BlockEntity be : holder.getChunk() == null ? List.<BlockEntity>of() : holder.getChunk().getBlockEntities().values()) {
-                if (be instanceof AeroPanelBlockEntity && at(be.getBlockPos().subtract(origin)) == null) {
-                    lost.add(be.getBlockPos());
-                }
+        for (AeroPanelBlockEntity be : WingPanels.entities(craft)) {
+            if (at(be.getBlockPos().subtract(origin)) == null) {
+                lost.add(be.getBlockPos());
             }
         }
         lost.forEach(p -> home(level, p));
@@ -340,24 +342,6 @@ public final class WingFlaps {
         }
         flaps.add(new Flap(h));
         return true;
-    }
-
-    /**
-     * The redstone signal at {@code by} turns the flap with the panel at {@code pos} down (a fin's: to the left), or up; on a craft or
-     * before it is one. Returns why not, or null.
-     */
-    public static @Nullable String wire(ServerLevel level, BlockPos pos, BlockPos by, boolean down) {
-        BlockPos master = AeroPanelBlock.master(level, pos);
-        AeroPanelBlockEntity first = WingHinges.firstPanel(level, master == null ? pos : master);
-        if (first == null) {
-            return "There is no flap";
-        }
-        if (Sable.HELPER.getContaining(level, by) != Sable.HELPER.getContaining(level, first.getBlockPos()) || !by.closerThan(first.getBlockPos(), LEVER_REACH)) {
-            return "That block isn't on the flap's craft";
-        }
-        Hinge h = WingHinges.find(List.of(panel(level, first.getBlockPos(), BlockPos.ZERO)), null).getFirst();
-        first.setLever(down == h.awayIsDown(), by);
-        return null;
     }
 
     // ---- every tick ------------------------------------------------------------------------------------------------
@@ -456,12 +440,21 @@ public final class WingFlaps {
         }
     }
 
-    private static double wanted(ServerLevel level, ServerSubLevel craft, Hinge h) {
-        AeroPanelBlockEntity first = panel(level, h.first().offset(craft.getPlot().getCenterBlock()));
-        return h.angle(signal(level, craft, first.lever(h.awayIsDown())) - signal(level, craft, first.lever(!h.awayIsDown())));
+    // How far its wires turn it: what the servos at their other ends pull, all together at most one servo's full pull.
+    private double wanted(ServerLevel level, ServerSubLevel craft, Hinge h) {
+        if (wired != Wires.stamp()) {
+            wired = Wires.stamp();
+            net = Wires.net(level, WingPanels.entities(craft));
+        }
+        int away = 0;
+        for (Wires.Pull p : net.getOrDefault(h.first().offset(craft.getPlot().getCenterBlock()), List.of())) {
+            away += level.getBlockEntity(p.servo()) instanceof FittingsBlockEntity servo ? p.way() * servo.pull() : 0;
+        }
+        away = Math.clamp(away, -15, 15);
+        return h.angle(h.awayIsDown() ? away : -away);
     }
 
-    /** Sees to a flap's body and reads its signals. False: it isn't whole any more. */
+    /** Sees to a flap's body and to what its wires want. False: it isn't whole any more. */
     private boolean keep(ServerLevel level, ServerSubLevel craft, Flap f) {
         BlockPos origin = craft.getPlot().getCenterBlock();
         if (f.cells.stream().anyMatch(c -> part(level, c.offset(origin)) != Part.OUT)) {
@@ -576,21 +569,6 @@ public final class WingFlaps {
         }
     }
 
-    private static int signal(ServerLevel level, ServerSubLevel craft, @Nullable BlockPos at) {
-        if (at == null || Sable.HELPER.getContaining(level, at) != craft) { // left behind, or on another craft's plot
-            return 0;
-        }
-        BlockState state = level.getBlockState(at);
-        if (!state.isSignalSource()) {
-            return level.getBestNeighborSignal(at);
-        }
-        int own = 0; // a lever's or a wire's own, not that of the lever or the stronger wire beside it
-        for (Direction d : Direction.values()) {
-            own = Math.max(own, state.getSignal(level, at, d));
-        }
-        return own;
-    }
-
     private static @Nullable Part part(Level level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         return state.is(AerospaceRegistry.AERO_PANEL) ? state.getValue(AeroPanelBlock.PART) : null;
@@ -598,10 +576,6 @@ public final class WingFlaps {
 
     private static AeroPanelBlockEntity panel(Level level, BlockPos pos) {
         return (AeroPanelBlockEntity) level.getBlockEntity(pos);
-    }
-
-    private static WingPanels.Panel panel(Level level, BlockPos origin, BlockPos rel) {
-        return new WingPanels.Panel(rel, AeroPanelFrame.axes(level.getBlockState(rel.offset(origin))), panel(level, rel.offset(origin)).getData());
     }
 
     private static void home(ServerLevel level, BlockPos pos) {

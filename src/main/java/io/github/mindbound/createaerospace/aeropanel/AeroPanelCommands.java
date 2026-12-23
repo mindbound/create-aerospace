@@ -7,7 +7,6 @@ import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import io.github.mindbound.createaerospace.wing.WingFlapCommands;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -63,7 +62,7 @@ public final class AeroPanelCommands {
                 .then(Commands.literal("redo").executes(c -> undo(c, true)))
                 .then(Commands.literal("check").then(Commands.argument("pos", BlockPosArgument.blockPos())
                         .executes(AeroPanelCommands::check)));
-        event.getDispatcher().register(Commands.literal("aerospace").requires(source -> source.hasPermission(2)).then(panel).then(WingFlapCommands.flap()));
+        event.getDispatcher().register(Commands.literal("aerospace").requires(source -> source.hasPermission(2)).then(panel));
     }
 
     /** {@code <pos> <i> <j>} followed by {@code tail}. */

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aero.Airfoil;
 import io.github.mindbound.createaerospace.aero.Glide;
 import io.github.mindbound.createaerospace.aero.Section;
@@ -53,6 +54,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * The wing design diagram's screen: the craft's lifting surfaces seen from above, flight direction up the page (or from
@@ -1820,6 +1822,11 @@ public class WingDiagramScreen extends Screen {
             String nose = Double.isInfinite(e.nose()) ? Component.translatable(KEY + "flap.stall").getString() : perDegree(e.nose(), "\u00b0"), roll = perDegree(e.roll(), "\u00b0/s");
             notes.add(new Row(Component.translatable(KEY + (fin ? "flap.effect.fin" : other != null ? "flap.effect.pair" : "flap.effect.one"), fin ? perDegree(e.slip(), "\u00b0") : nose, roll).getString(),
                     "", INK, Component.translatable(KEY + (fin ? "flap.effect.fin.tip" : other != null ? "flap.effect.pair.tip" : "flap.effect.one.tip"), fmt("%.0f", e.speed()), perDegree(e.slip(), "\u00b0")), false));
+        }
+        long without = Stream.of(h, twin == null ? h : twin).distinct().filter(f -> f.box().cells().stream()
+                .noneMatch(c -> diagram.level().getBlockEntity(c.offset(origin())) instanceof AeroPanelBlockEntity p && p.hasBearing())).count();
+        if (without > 0) {
+            notes.add(new Row(Component.translatable(KEY + (twin != null && without == 1 ? "flap.no_bearing.one" : "flap.no_bearing")).getString(), "", INK_SOFT, Component.translatable(KEY + "flap.no_bearing.tip"), false));
         }
         if (submitted != null && !submitted.onCraft()) {
             notes.add(new Row(Component.translatable(KEY + "flap.ground").getString(), "", INK_SOFT, Component.translatable(KEY + "flap.ground.tip"), false));

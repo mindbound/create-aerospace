@@ -1,0 +1,7 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "t": "create_aerospace:block/servo",
+    "particle": "create_aerospace:block/servo"
+  }
+}

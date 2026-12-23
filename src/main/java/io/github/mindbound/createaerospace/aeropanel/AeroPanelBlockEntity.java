@@ -2,18 +2,27 @@ package io.github.mindbound.createaerospace.aeropanel;
 
 import com.copycatsplus.copycats.foundation.copycat.CCCopycatBlockEntity;
 import com.copycatsplus.copycats.utility.BlockEntityUtils;
+import com.simibubi.create.content.schematics.requirement.ItemRequirement;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.client.SubLevelRemesh;
+import io.github.mindbound.createaerospace.wing.WingHinges;
+import io.github.mindbound.createaerospace.wire.Wires;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.client.model.data.ModelProperty;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -41,13 +50,13 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
     /** The panel this one is a flap's copy of; never saved, so a copy that was moved or loaded belongs to no flap. */
     @Nullable
     private BlockPos master;
-    /**
-     * On a flap's first panel: the blocks whose signals turn it away from the panel's FACING and toward it, as steps along u, v
-     * and FACING. Kept when it is no longer one, for an undo.
-     * shortcut: another flap drawn from this panel in between clears them for good; keep them in the undo's step once wires set them.
-     */
+    /** Whether a wire bearing sits on it, round the hinge of its flap ({@link #collar}), and the wires that one keeps. Not in the data: an undo would double them. */
+    private boolean bearing;
+    private List<Wires.Wire> wires = List.of();
+    private static volatile int shapes; // another number whenever any panel, on either side, has other data or is another
     @Nullable
-    private BlockPos leverAway, leverToward;
+    private WingHinges.Collar collar;
+    private int collarShapes;
 
     public AeroPanelBlockEntity(BlockPos pos, BlockState state) {
         super(AerospaceRegistry.AERO_PANEL_ENTITY.get(), pos, state);
@@ -103,40 +112,142 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
     public void setData(AeroPanelData data) {
         this.data = data;
         this.keptShapeData = null;
+        shapes++;
         notifyUpdate();
     }
 
-    /** The place whose signal turns the flap this is the first panel of, away from FACING or toward it; null: none. */
-    @Nullable
-    public BlockPos lever(boolean away) {
-        BlockPos lever = away ? leverAway : leverToward;
-        AeroPanelFrame.Axes axes = AeroPanelFrame.axes(getBlockState());
-        return lever == null ? null : worldPosition.relative(axes.u(), lever.getX()).relative(axes.v(), lever.getY()).relative(axes.facing(), lever.getZ());
+    public AeroPanelFrame.Axes axes() {
+        return AeroPanelFrame.axes(getBlockState());
     }
 
-    public void setLever(boolean away, @Nullable BlockPos at) {
-        AeroPanelFrame.Axes axes = AeroPanelFrame.axes(getBlockState());
-        BlockPos by = at == null ? null : at.subtract(worldPosition);
-        BlockPos lever = by == null ? null : new BlockPos(along(by, axes.u()), along(by, axes.v()), along(by, axes.facing()));
-        if (away) {
-            leverAway = lever;
+    // ---- the wire bearing --------------------------------------------------------------------------------------
+
+    public boolean hasBearing() {
+        return bearing;
+    }
+
+    public void setBearing() {
+        bearing = true;
+        wiresChanged();
+    }
+
+    /** The wires its bearing keeps; their places are steps from here. */
+    public List<Wires.Wire> wires() {
+        return wires;
+    }
+
+    public void setWires(List<Wires.Wire> wires) {
+        this.wires = List.copyOf(wires);
+        wiresChanged();
+    }
+
+    /** @param now null: it is taken off */
+    public void replaceWire(Wires.Wire wire, @Nullable Wires.Wire now) {
+        List<Wires.Wire> all = new ArrayList<>(wires);
+        int k = all.indexOf(wire);
+        if (now == null) {
+            all.remove(k);
         } else {
-            leverToward = lever;
+            all.set(k, now);
         }
+        setWires(all);
+    }
+
+    private void wiresChanged() {
         notifyUpdate();
+        tellWires();
+    }
+
+    private void tellWires() {
+        if (level != null && !level.isClientSide) {
+            Wires.changed();
+        } else if (level != null && bearing) {
+            Wires.show(this);
+        }
+    }
+
+    /** The bearing and the wires it keeps, as items. */
+    public List<ItemStack> wireParts() {
+        List<ItemStack> parts = new ArrayList<>();
+        if (bearing) {
+            parts.add(new ItemStack(AerospaceRegistry.WIRE_BEARING.get()));
+        }
+        if (!wires.isEmpty()) {
+            parts.add(new ItemStack(AerospaceRegistry.CONTROL_WIRE.get(), wires.size()));
+        }
+        return parts;
+    }
+
+    public void clearWireParts() {
+        bearing = false;
+        setWires(List.of());
+    }
+
+    /** Where the bearing sits, or would. */
+    public WingHinges.Collar collar() {
+        int now = shapes;
+        if (collar == null || collarShapes != now) {
+            collar = WingHinges.collar(level, this);
+            collarShapes = now;
+        }
+        return collar;
+    }
+
+    /** A part's place from steps along this panel's axes, and back. */
+    public Wires.Spot fromHere(Wires.Spot steps) {
+        AeroPanelFrame.Axes axes = axes();
+        BlockPos by = steps.pos();
+        return new Wires.Spot(worldPosition.relative(axes.u(), by.getX()).relative(axes.v(), by.getY()).relative(axes.facing(), by.getZ()), steps.part());
+    }
+
+    public Wires.Spot toHere(Wires.Spot spot) {
+        AeroPanelFrame.Axes axes = axes();
+        BlockPos by = spot.pos().subtract(worldPosition);
+        return new Wires.Spot(new BlockPos(along(by, axes.u()), along(by, axes.v()), along(by, axes.facing())), spot.part());
     }
 
     private static int along(BlockPos by, Direction way) {
         return by.getX() * way.getStepX() + by.getY() * way.getStepY() + by.getZ() * way.getStepZ();
     }
 
-    private void writeLevers(CompoundTag tag) {
-        if (leverAway != null) {
-            tag.putLong("LeverAway", leverAway.asLong());
+    private void writeWires(CompoundTag tag) {
+        if (bearing) {
+            tag.putBoolean("Bearing", true);
         }
-        if (leverToward != null) {
-            tag.putLong("LeverToward", leverToward.asLong());
+        if (!wires.isEmpty()) {
+            tag.put("Wires", Wires.write(wires));
         }
+    }
+
+    @Override
+    public void clearRemoved() {
+        super.clearRemoved();
+        shapes++;
+        if (bearing) {
+            tellWires();
+        }
+    }
+
+    @Override
+    public void invalidate() {
+        super.invalidate();
+        shapes++;
+        if (bearing) {
+            tellWires();
+        }
+    }
+
+    @Override
+    public void setBlockState(BlockState state) {
+        super.setBlockState(state);
+        shapes++; // turned, perhaps
+    }
+
+    @Override
+    public ItemRequirement getRequiredItems(BlockState state) {
+        List<ItemStack> parts = wireParts();
+        ItemRequirement own = super.getRequiredItems(state);
+        return parts.isEmpty() ? own : own.union(new ItemRequirement(ItemRequirement.ItemUseType.CONSUME, parts));
     }
 
     /** The panel this one is a flap's copy of, or null. */
@@ -171,7 +282,7 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
     public void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
         AeroPanelShapeNbt.write(tag, data, keptShapeData);
-        writeLevers(tag); // to the client too, whose Create saves schematics
+        writeWires(tag); // to the client too, whose Create saves schematics
         if (clientPacket && master != null) {
             tag.putLong("Master", master.asLong());
         }
@@ -181,7 +292,7 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
     public void writeSafe(CompoundTag tag, HolderLookup.Provider registries) {
         super.writeSafe(tag, registries);
         AeroPanelShapeNbt.write(tag, data, keptShapeData);
-        writeLevers(tag);
+        writeWires(tag);
     }
 
     @Override
@@ -192,8 +303,12 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
         AeroPanelHinge hinge = data.hinge();
         data = read.data();
         keptShapeData = read.kept();
-        leverAway = tag.contains("LeverAway") ? BlockPos.of(tag.getLong("LeverAway")) : null;
-        leverToward = tag.contains("LeverToward") ? BlockPos.of(tag.getLong("LeverToward")) : null;
+        shapes++;
+        bearing = tag.getBoolean("Bearing");
+        wires = bearing ? Wires.read(tag.getList("Wires", Tag.TAG_COMPOUND)) : List.of();
+        if (bearing) {
+            tellWires();
+        }
         if (clientPacket) {
             serverUpdates++;
             master = tag.contains("Master") ? BlockPos.of(tag.getLong("Master")) : null;
@@ -223,8 +338,13 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
         if (other instanceof AeroPanelBlockEntity panel) {
             data = panel.data;
             keptShapeData = panel.keptShapeData == null ? null : panel.keptShapeData.copy();
-            leverAway = panel.leverAway;
-            leverToward = panel.leverToward;
+            shapes++;
+            if (level instanceof ServerLevel) { // a schematic printed over it: what its own bearing kept isn't lost
+                wireParts().forEach(part -> Block.popResource(level, worldPosition, part));
+            }
+            bearing = panel.bearing;
+            wires = panel.wires;
+            tellWires();
         }
         super.accept(other); // material, then an update
     }

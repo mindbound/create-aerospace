@@ -508,7 +508,7 @@ public final class AeroPanelEdits {
             if (!level.isLoaded(pos)) {
                 return AeroPanelSharing.isEmptyPlot(level, pos);
             }
-            return level.getBlockState(pos).canBeReplaced();
+            return AeroPanelSharing.isFree(level.getBlockState(pos));
         }
 
         String clearPanel(BlockPos pos) {

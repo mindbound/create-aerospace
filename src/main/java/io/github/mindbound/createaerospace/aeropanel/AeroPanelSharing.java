@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.aeropanel;
 
 import dev.ryanhcode.sable.Sable;
+import io.github.mindbound.createaerospace.AerospaceRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
@@ -117,6 +118,11 @@ public final class AeroPanelSharing {
             return null;
         }
         return new int[] {(int) ti, (int) tj};
+    }
+
+    /** Whether a panel's edge may reach into a cell with this in it: nothing solid, or a hook or a servo, which are small and often stand right beside a wing. */
+    public static boolean isFree(BlockState state) {
+        return state.canBeReplaced() || state.is(AerospaceRegistry.FITTINGS);
     }
 
     /**
@@ -324,7 +330,7 @@ public final class AeroPanelSharing {
                     Direction direction = alongU ? axes.u() : axes.v();
                     BlockPos beside = pos.relative(atStart ? direction.getOpposite() : direction);
                     boolean free = level.isOutsideBuildHeight(beside) || (level instanceof Level world && !world.isLoaded(beside)
-                            ? level instanceof Level w && isEmptyPlot(w, beside) : level.getBlockState(beside).canBeReplaced());
+                            ? level instanceof Level w && isEmptyPlot(w, beside) : isFree(level.getBlockState(beside)));
                     if (!free) {
                         if (alongU) {
                             offset.edgeU(i, j, -data.design().edgeURaw(i, j));

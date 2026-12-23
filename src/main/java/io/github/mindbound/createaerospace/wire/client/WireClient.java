@@ -1,0 +1,44 @@
+package io.github.mindbound.createaerospace.wire.client;
+
+import com.simibubi.create.content.contraptions.wrench.RadialWrenchMenu;
+import io.github.mindbound.createaerospace.AerospaceRegistry;
+import io.github.mindbound.createaerospace.CreateAerospace;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+
+/** The wire drive's client side: its models, the wires themselves, and what the wrench does to them. */
+public final class WireClient {
+
+    private WireClient() {}
+
+    public static void init(IEventBus modBus) {
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerBlockEntityRenderer(AerospaceRegistry.FITTINGS_ENTITY.get(), context -> new FittingsRenderer()));
+        modBus.addListener((ModelEvent.RegisterAdditional event) -> FittingsRenderer.MODELS.forEach(event::register));
+        // Create's wheel turns a block by its state, and the parts with it off their face
+        modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> RadialWrenchMenu.registerBlacklistedBlock(CreateAerospace.id("fittings"))));
+        NeoForge.EVENT_BUS.addListener(WireRenderer::onRenderLevel);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, WirePicking::onInteraction); // before the shaping mode's and Create's
+        NeoForge.EVENT_BUS.addListener(WirePicking::onClientTick);
+        NeoForge.EVENT_BUS.addListener(WirePicking::onHighlight);
+        NeoForge.EVENT_BUS.addListener(WireClient::onTooltip);
+    }
+
+    private static void onTooltip(ItemTooltipEvent event) {
+        ItemStack stack = event.getItemStack();
+        String key = stack.getDescriptionId() + ".tip";
+        if (key.contains(CreateAerospace.MOD_ID) && I18n.exists(key)) {
+            for (String line : I18n.get(key).split("\n")) {
+                event.getToolTip().add(Component.literal(line).withStyle(ChatFormatting.GRAY));
+            }
+        }
+    }
+}

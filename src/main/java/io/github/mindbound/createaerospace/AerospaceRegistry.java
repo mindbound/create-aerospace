@@ -4,6 +4,12 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramItem;
+import io.github.mindbound.createaerospace.wire.ControlWireItem;
+import io.github.mindbound.createaerospace.wire.FittingItem;
+import io.github.mindbound.createaerospace.wire.FittingsBlock;
+import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
+import io.github.mindbound.createaerospace.wire.Wires;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -18,6 +24,8 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import java.util.List;
+
 /** Aerospace's blocks, items, block entity types and entity types. */
 public final class AerospaceRegistry {
 
@@ -30,12 +38,25 @@ public final class AerospaceRegistry {
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
             DeferredRegister.create(Registries.ENTITY_TYPE, CreateAerospace.MOD_ID);
 
+    public static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, CreateAerospace.MOD_ID);
+
     public static final DeferredBlock<AeroPanelBlock> AERO_PANEL =
             BLOCKS.register("aero_panel", () -> new AeroPanelBlock(AeroPanelBlock.defaultProperties()));
     public static final DeferredItem<BlockItem> AERO_PANEL_ITEM = ITEMS.registerSimpleBlockItem(AERO_PANEL);
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AeroPanelBlockEntity>> AERO_PANEL_ENTITY =
             BLOCK_ENTITIES.register("aero_panel",
                     () -> BlockEntityType.Builder.of(AeroPanelBlockEntity::new, AERO_PANEL.get()).build(null));
+
+    public static final DeferredBlock<FittingsBlock> FITTINGS = BLOCKS.register("fittings", () -> new FittingsBlock(FittingsBlock.defaultProperties()));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FittingsBlockEntity>> FITTINGS_ENTITY =
+            BLOCK_ENTITIES.register("fittings", () -> BlockEntityType.Builder.of(FittingsBlockEntity::new, FITTINGS.get()).build(null));
+    public static final DeferredItem<FittingItem> SERVO = ITEMS.register("servo", () -> new FittingItem(FITTINGS.get(), true, new Item.Properties()));
+    public static final DeferredItem<FittingItem> WIRE_HOOK = ITEMS.register("wire_hook", () -> new FittingItem(FITTINGS.get(), false, new Item.Properties()));
+    public static final DeferredItem<Item> WIRE_BEARING = ITEMS.registerSimpleItem("wire_bearing");
+    public static final DeferredItem<ControlWireItem> CONTROL_WIRE = ITEMS.register("control_wire", () -> new ControlWireItem(new Item.Properties()));
+    /** On a control wire in hand; not saved. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Wires.Laying>> LAYING =
+            COMPONENTS.registerComponentType("laying", b -> b.networkSynchronized(Wires.Laying.STREAM_CODEC));
 
     public static final DeferredItem<WingDiagramItem> WING_DIAGRAM =
             ITEMS.register("wing_diagram", () -> new WingDiagramItem(new Item.Properties()));
@@ -50,6 +71,7 @@ public final class AerospaceRegistry {
         ITEMS.register(modBus);
         BLOCK_ENTITIES.register(modBus);
         ENTITY_TYPES.register(modBus);
+        COMPONENTS.register(modBus);
         modBus.addListener(AerospaceRegistry::addToCreativeTabs);
     }
 
@@ -60,6 +82,9 @@ public final class AerospaceRegistry {
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(WING_DIAGRAM);
+        }
+        if (event.getTabKey() == CreativeModeTabs.REDSTONE_BLOCKS) {
+            List.of(SERVO, WIRE_HOOK, WIRE_BEARING, CONTROL_WIRE).forEach(event::accept);
         }
     }
 }

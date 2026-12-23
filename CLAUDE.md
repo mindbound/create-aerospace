@@ -4,11 +4,15 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-23 (12:15): hinges in the wing design diagram (Arets, 2026-12-23: "Yes, that sounds good to me", with "a visible seam or
+Last updated: 2026-12-23 (15:32): control wires (Arets, 2026-12-23: "Yes, let's go with the wires next."): servos, wire hooks, wire bearings and
+control wire turn the flaps, in place of `/aerospace flap`; built in `claude-tmp\claude\aerospace-build-11`, a plan critique (37 of 38 points real) and two
+reviews (30 of 33 and 7 of 7 real, all fixed), 226 game tests (with and without Atmospherics), 120 unit tests, 231 mutation checks of the wires' and the older flap rules;
+copied into this clone uncommitted on top of 579aaa9; commit draft `claude-tmp\claude\aerospace-wires\COMMIT_MSG.txt`. Next: see Decisions. Before
+that, 12:15: hinges in the wing design diagram (Arets, 2026-12-23: "Yes, that sounds good to me", with "a visible seam or
 hinge on the actual wing surface"): a Flaps tab, hinges kept on the panels, flaps that come out by themselves on a craft, a metal bar drawn along
 the hinge ("The hinge looks very good!"); built in `claude-tmp\claude\aerospace-build-10`, a plan critique (32 of 34 points real) and two
-reviews, 208 game tests (with and without Atmospherics), 120 unit tests, 147 mutation checks of its own; copied into this clone uncommitted on top of 8f8424e;
-commit draft `claude-tmp\claude\aerospace-hinges\COMMIT_MSG.txt`. Next: strip panels or the wires (see Decisions). Before that, 07:11: the first control surface, flaps as sub-levels (Arets, 2026-12-22: "I propose we build a sub-level
+reviews, 208 game tests (with and without Atmospherics), 120 unit tests, 147 mutation checks of its own; committed and pushed by Arets as 579aaa9.
+Before that, 07:11: the first control surface, flaps as sub-levels (Arets, 2026-12-22: "I propose we build a sub-level
 version first and have our ad-hoc implementation as a fallback"): panels at a wing's trailing edge, or a whole tail or fin, put out by
 a command and turned by redstone; built in `claude-tmp\claude\aerospace-build-9`, a plan critique (18 real problems) and two reviews
 (13 and 16 findings, all fixed), 198 game tests (with and without Atmospherics), 117 unit tests, 90 mutation checks of its own, flown in the dev client with levers, with
@@ -121,7 +125,10 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   collider are the fallback, if flaps come loose, visibly lag or clash with a mod. Then strip panels (Arets's idea: a panel a
   quarter block deep that grows by quarters along the chord, so a 1-block fin can carry a flap), not top priority. Then wires:
   control wires that carry an angle first, wires that carry SU later; servos and spools work weakly on plain redstone; our own
-  wire items (Claude's recommendation, not objected to). Hinges in the diagram come before strip panels and wires (Arets, 2026-12-23). The rest of the design: the design doc, "Control surfaces and wires".
+  wire items (Claude's recommendation, not objected to). Hinges in the diagram come before strip panels and wires (Arets, 2026-12-23).
+  Then the wires, before strip panels (Arets, 2026-12-23). Built so far: control wire, servo, hooks, wire bearing. Not built: the spool, FE and strength for
+  servos, trim, stick and pedals, SU wires, wires between crafts. Written down for later, not urgent (Arets, 2026-12-23): wires from bearing to bearing inside
+  the wing, and a toggle that shows a wing as glass with what is built in it. The rest of the design: the design doc, "Control surfaces and wires".
 - The hinge is a design element of the wing, not an editing aid, in a colour of its own whatever the wing is made of (Arets, 2026-12-23).
   Styles for it, or for wings and their parts: not now; Arets may bring ideas later.
 
@@ -211,7 +218,14 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
-- Hinges in the diagram, in the scratch copy `claude-tmp\claude\aerospace-build-10` (the newest; `-opt` is its twin with Atmospherics), in
+- Control wires, in the scratch copy `claude-tmp\claude\aerospace-build-11` (the newest; `-opt` is its twin with Atmospherics), in
+  `aerospace-wires\`: `PLAN.md` (section 8 wins), `critique.md`, `review\result.md`, `review2\result.md`, `one.sh` (the game tests once, 40 s), `gt.sh` (without and with
+  Atmospherics side by side), `load.sh [times]` (the tests on eight copies at once beside a client: finds those that fail only on a busy machine),
+  `client.sh <tag>` (`kf...` a flight with levers, servos and wires, `kp...` a parked craft: laying, the wrench, all six faces, items, goggles; `kfl...`
+  a wrench on a wire in flight: in how many frames it is lit),
+  `pack_flight.sh <tag>` (the flight with Sodium, Atmospherics and packfixes), `sheet.py`, `copy_wires.py <target>`, `COMMIT_MSG.txt`. Breaks:
+  `aerospace-diagram\mutate11.py` run by `mutate_par11.py` (L* are the wires').
+- Hinges in the diagram, in the scratch copy `claude-tmp\claude\aerospace-build-10` (`-opt` is its twin with Atmospherics), in
   `aerospace-hinges\`: `PLAN.md` (section 9 wins), `DRAWING.md` (the bar), `critique.md`, `review\result.md`, `one.sh` (the game tests once, 40 s), `gt.sh`
   (without and with Atmospherics side by side), `client.sh <tag>` (`ph...` the Flaps tab, `pi...` a fin's, a glass and a bent hinge, `kf...` a flight with
   levers), `pack_flight.sh <tag>` (that flight with Sodium, Atmospherics and packfixes), `sheet.py` (a contact sheet of a run's screenshots), `copy_hinges.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate10.py`
@@ -298,7 +312,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingForces` (step 5: the listener on Sable's
   physics step; per craft its panels, flight direction, wing and impulse, and the arrows for Simulated's diagram; `wind`: how the
   air moves at a place), `WingFlaps` (a craft's flaps: put out, wired, turned, brought in; their bodies and joints; `turned`: the wing with
-  its flaps as they are; `whole`: mass, centre and inertia of craft and flaps) and `WingFlapCommands` (`/aerospace flap pick|down|up`: levers only), `WingHinges` (the flaps
+  its flaps as they are; `whole`: mass, centre and inertia of craft and flaps), `WingHinges` (the flaps
   set on a craft's panels: `find` with why one can't turn, `plan` for a frame drawn on the sheet, `set`; `Box`, `Angles`), `WingDesign` (part 2: stations y,
   LE, TE; presets, split, merge; NBT; part 3: a section and incidence, `meanChord`; part 4: a station's dihedral,
   twist and own section, `smooth`, `rise`, `angleAt`, `sectionAt`, the edits that keep them),
@@ -306,6 +320,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   cells to fill, refusals; `asBuilt`; `point`/`coords` map design and snapshot coordinates; part 3: the heights pass
   laying a section, `reachRefusal`; part 4: `Levels`, the steps and the one dihedral that fits them, each line at its
   own height, angle and section, the refusal of a torn wing).
+- `src/main/java/.../wire/`: control wires. `Wires` (`Spot`: a part on a block, a hook 0 to 15, `SERVO` or `BEARING`; `Wire`: what a panel with a
+  bearing keeps, as steps along its own axes; `net`: which servos pull which flap; laying, mending, crossing; `Change`: what the wrench does), `FittingsBlock`
+  and `FittingsBlockEntity` (one block for up to sixteen hooks and one servo on a face), `FittingItem` (servo, hook), `ControlWireItem`, `WirePath` (where the
+  two strands run), `WireNetwork` (the wrench's payload). `client/`: `WireRenderer`, `WirePicking` (the wire or bearing under the crosshair),
+  `FittingsRenderer`, `WireClient`.
 - `src/main/java/.../compat/`: code for optional mods, loaded only with them. `AtmosphericsWind`: Create: Atmospherics' wind for
   Sable's hook (4-block cells, one reading a tick; still air under solid blocks and water).
 - `src/main/java/.../aero/Airfoil.java` (part 3): a wing section as designed: camber and thickness at six stations,
@@ -339,6 +358,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   refusals, figures, Apply; `WingForcesGameTests`: crafts flown in Sable's physics;
   `WingFlapGameTests`: flaps out, turned, flown, broken, saved and taken apart;
   `WingHingeGameTests`: hinges found, set, saved, undone, through the payloads, their figures and levers;
+  `WireGameTests`: the parts on every face, laying, turning and mirroring, the net, the wrench, schematics, crafts;
   `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
   through Create's print and schematicannon; `WingDiagramDropGameTests`: a bearing, the dropped item, a sheet moved along its
   craft). Tests that gather from the level use their own structure's panels (`gatherHere`) or
@@ -469,12 +489,16 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   elevators, a rudder) flown with levers: half a second of 15 degree ailerons banks it 12 degrees, a second of 8 degree elevators lifts its nose by 11,
   a second and a half of rudder turns it by 13, all three together bank it 36 and turn it; flaps drawn within 0.7 mm of their hinges, with and without
   Sodium. Not checked: the whole pack, two players on a server, the shaping mode's markers on a flap that is out (client only, no test).
-- 2026-12-23, hinges in the wing design diagram, built in `aerospace-build-10` and copied into this clone uncommitted on top of 8f8424e: 208 game
+- 2026-12-23, hinges in the wing design diagram, built in `aerospace-build-10`, committed and pushed by Arets as 579aaa9: 208 game
   tests (without and with Create: Atmospherics) and 120 unit tests pass; 147 deliberate breaks of the
   hinges' and the flaps' rules each fail a test. In the dev client the lever glider of
   the flaps' flight flies as it did, its flaps coming out by themselves, drawn within 1 mm of their hinges, also with Sodium, Atmospherics with the pack's
   settings and packfixes; the bar seen on a shaped, a glass and a bent hinge edge, on a fin, at rest and turned. Two reviews: 14 and 4 real problems,
   15 fixed, three listed below. Not checked: the whole pack, two players on a server.
+- 2026-12-23, control wires, built in `aerospace-build-11` and copied into this clone uncommitted on top of 579aaa9: 226 game tests (without and with
+  Create: Atmospherics) and 120 unit tests pass; 231 deliberate breaks of the wires' and the older flap rules each fail a test. In the
+  dev client the lever glider is steered by three servos and their wires, also with Sodium, Atmospherics with the pack's settings and packfixes; laying, hiding and
+  taking off done with real clicks. `/aerospace flap` is gone: a craft of before needs a servo and wires. Not checked: the whole pack, two players on a server.
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -542,8 +566,6 @@ public release: ProtoManly's Weather (`pmweather`) and Atmospherics both giving 
   contacts off, keeps two bodies apart; also between a flap and what hangs on the craft's bearings (and its flaps), as the bearing lets those pass.
 - Sable holds a player who quit on a craft to that craft's id until it is there again (8 s at most, no movement): a saved body never comes back,
   so `handOver` holds them to the craft instead.
-- A wired block that gives a signal itself (a lever, a wire) counts by its own only, or the lever beside it would turn the flap too; any other
-  block counts as redstone reaches it.
 - Create's own handler takes sneak-clicks with other mods' wrenches at HIGH priority: ours is at HIGHEST. The game tests' mod tags the stick as a wrench for this.
 - Seen from the client a flap lags about two ticks behind the server's angle (5 degrees while it turns at 60 a second): interpolation, as with any craft.
 - In game tests: `logicalPose().position()` is the centre of mass, so a block placed on the craft moves it; a frozen game needs `tickRateManager().tick()`.
@@ -584,10 +606,37 @@ Known limits:
 
 - A panel wholly under another can't be started on in the top view. A tail or fin that turns as a whole has no bar.
 - On a hinge edge bent by hand the bar's middle can stand out of the wing.
-- A flap's levers are lost when another flap is drawn from the same first panel between its removal and the undo (`shortcut:` in `AeroPanelBlockEntity`).
 - Only drawing on the sheet is refused over 16 flaps; an undo, a schematic or a joined craft can go over, and the last ones in place stay home.
 - A flap that is out can't be shaped by hand: take the craft apart. A craft of 8f8424e loads with its flaps home and unset.
 - Changing a stop works the sheet's figures out anew, though it changes none.
+
+## Control wires: what was learned (2026-12-23)
+
+- A wire is kept by the panel with the bearing, in steps along that panel's own axes: turned, mirrored, printed, assembled or saved it comes along like
+  the shape does. Where the shape's data goes, the wires must go too (`accept`, `writeSafe`, the hinge steps of undo, a flap drawn anew).
+- `away`, not plain or crossed, is what is kept: a red pull turns the flap away from its panels' FACING. Mirrored it stays right; plain or crossed is worked out.
+- A servo reads only what comes through its two side faces (`getSignal(from, side)`): the wall it stands on, or dust passing by, would turn flaps by itself.
+- Two bearings of one flap are one to the net and to laying: laid again on the other one, a wire was a second one and pulled against the first.
+- A plate one pixel thick is collided with, or Sable gives the block no mass and drops it twice when a craft is taken apart.
+  `forceSolidOn`, or water washes it away; brittle and attached to Create, or a contraption leaves it behind.
+- `Level#removeBlock` of a stone drops the servo on it, `UPDATE_KNOWN_SHAPE` doesn't.
+- Sable's helpers take a craft's pose at the end of its tick, but for `GameRenderer.pick`: on a craft at 29 m/s a wire aimed at was lit in 294 of 692 frames.
+  Whatever measures against what is drawn pushes the render pose first (`LevelPoseProviderExtension.sable$pushPoseSupplier`).
+- A click that the main hand's wire can do nothing with must pass, or the part in the other hand is never put; on a flap that is out `WingFlaps.onRightClick`
+  answers for both hands.
+- Two wires over the same hooks lie in the same place: the lit one is drawn last, or the other covers it.
+- The server looks along its own view of a player, a tick old: a blow that hits no part there takes nothing.
+- What is seen through the wing is drawn before what isn't, or one strand shows through the other.
+- Tests that fail only on a busy machine: a craft dropped in a test hands its blocks on to the next one in its plot (Sable's engine keeps them for a while, unseen):
+  `Sky.drop` tells it the sections are empty. What hangs on a bearing isn't held there and glides off while a test waits for the solver; over a chunk that
+  isn't loaded Sable puts it away with every craft joined to it, without a word in the log ("Body has been removed"): `Sky.until` holds them all. Discarding entities while going through `getAllEntities` skips some. What a test leaves behind by its own cleaning
+  up (a servo whose stone went first) fails whichever test runs next.
+
+Known limits:
+
+- On a server, a blow from a seat on a turned craft may take nothing; sneaking with the wrench works.
+- A part can't be put on the floor of the cell one stands in (its plate would be in the way).
+- Wires stay on their craft; one leg is at most 32 blocks, a wire goes over 16 hooks at most, a bearing keeps 8.
 
 ## The Sable hookup (step 5): what was learned (2026-12-23)
 

@@ -9,17 +9,19 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelEdits;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelHinge;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelHingeBar;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelShape;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -91,7 +93,7 @@ public final class WingHinges {
     /**
      * A flap as its panels say it is.
      *
-     * @param first      its first panel, which keeps what it has and its levers
+     * @param first      its first panel, which keeps what it has
      * @param flow       the way the air goes along it
      * @param allMoving  it turns as a whole, about a quarter of its chord; else about its front edge
      * @param awayIsDown whether away from the panels' FACING is down (a fin's: to the left)
@@ -173,10 +175,14 @@ public final class WingHinges {
         return new Hinge(first, box, p.axes().facing(), p.data().hinge().ahead(p.axes()).getOpposite(), false, false, Angles.USUAL, null, null, MISSING);
     }
 
+    private static Box box(BlockPos first, AeroPanelFrame.Axes axes, AeroPanelHinge.Flap f) {
+        return Box.of(first.relative(axes.u(), f.uLow()).relative(axes.v(), f.vLow()), first.relative(axes.u(), f.uHigh()).relative(axes.v(), f.vHigh()));
+    }
+
     private static Hinge read(Map<BlockPos, WingPanels.Panel> at, WingPanels.Panel first, @Nullable Direction wake) {
         AeroPanelFrame.Axes axes = first.axes();
         AeroPanelHinge.Flap f = first.data().hinge().flap();
-        Box box = Box.of(first.rel().relative(axes.u(), f.uLow()).relative(axes.v(), f.vLow()), first.rel().relative(axes.u(), f.uHigh()).relative(axes.v(), f.vHigh()));
+        Box box = box(first.rel(), axes, f);
         Direction facing = axes.facing(), flow = first.data().hinge().ahead(axes).getOpposite();
         boolean level = flow.getAxis() != Direction.Axis.Y;
         boolean awayIsDown = facing == (facing.getAxis() == Direction.Axis.Y || !level ? Direction.UP : WingAssembly.right(flow));
@@ -289,11 +295,10 @@ public final class WingHinges {
      * What to set to make each box one flap, or with no angles to leave none in it; whatever flap has a panel in a box goes.
      *
      * @param hinges by panel; null: part of none
-     * @param from   by the first panel of each new flap, the first panels of those it takes the place of, the one it goes on from first
      */
-    public record Plan(@Nullable String refusal, Map<BlockPos, @Nullable AeroPanelHinge> hinges, Map<BlockPos, List<BlockPos>> from) {
+    public record Plan(@Nullable String refusal, Map<BlockPos, @Nullable AeroPanelHinge> hinges) {
         static Plan refused(String why) {
-            return new Plan(why, Map.of(), Map.of());
+            return new Plan(why, Map.of());
         }
     }
 
@@ -309,7 +314,6 @@ public final class WingHinges {
         }
         Map<BlockPos, WingPanels.Panel> at = byPlace(panels);
         Map<BlockPos, @Nullable AeroPanelHinge> set = new LinkedHashMap<>();
-        Map<BlockPos, List<BlockPos>> from = new HashMap<>();
         List<BlockPos> made = new ArrayList<>();
         List<Hinge> old = find(panels, wake);
         for (Box box : boxes) {
@@ -362,9 +366,6 @@ public final class WingHinges {
                         !allMoving && front.contains(c), flap));
             }
             made.add(first);
-            List<BlockPos> before = new ArrayList<>(gone);
-            before.sort(Comparator.comparing(f -> !f.equals(first))); // itself first
-            from.put(first, before);
         }
         // read back as everyone will. One too many can put another flap over the limit, as they count in the order of their places
         List<BlockPos> sound = old.stream().filter(h -> h.fault == null).map(Hinge::first).toList();
@@ -374,7 +375,7 @@ public final class WingHinges {
                 return Plan.refused(h.fault);
             }
         }
-        return new Plan(null, set, from);
+        return new Plan(null, set);
     }
 
     private static int along(BlockPos by, Direction way) {
@@ -387,34 +388,94 @@ public final class WingHinges {
         return new int[] {Math.min(a, b), Math.max(a, b)};
     }
 
-    /**
-     * Carries out a plan for the panels of {@code snapshot}, all or nothing. A new flap goes on with the levers of the one whose place it takes;
-     * a panel left from an older flap has none.
-     */
+    /** Carries out a plan for the panels of {@code snapshot}, all or nothing. */
     public static AeroPanelEdits.Result set(Level level, WingPanels.Snapshot snapshot, BlockPos by, Plan plan, Predicate<BlockPos> allowed) {
         Map<BlockPos, @Nullable AeroPanelHinge> hinges = new LinkedHashMap<>();
         plan.hinges.forEach((p, h) -> hinges.put(p.offset(snapshot.origin()), h));
-        AeroPanelEdits.Result result = AeroPanelEdits.apply(level, List.of(new AeroPanelEdits.SetHinges(by, hinges)), allowed);
-        if (result.refused().isEmpty()) {
-            plan.from.forEach((first, from) -> {
-                if (level.getBlockEntity(first.offset(snapshot.origin())) instanceof AeroPanelBlockEntity to) {
-                    AeroPanelBlockEntity old = from.isEmpty() ? null : level.getBlockEntity(from.getFirst().offset(snapshot.origin())) instanceof AeroPanelBlockEntity b ? b : null;
-                    // the same facing, so away is away
-                    to.setLever(true, old == null ? null : old.lever(true));
-                    to.setLever(false, old == null ? null : old.lever(false));
-                }
-            });
-        }
-        return result;
+        return AeroPanelEdits.apply(level, List.of(new AeroPanelEdits.SetHinges(by, hinges)), allowed);
     }
 
+    // ---- one flap, where it stands ----------------------------------------------------------------------------------
+
     /** The first panel of the flap a panel at {@code pos} is part of, on a craft or on the ground; null: of none. */
-    static @Nullable AeroPanelBlockEntity firstPanel(Level level, BlockPos pos) {
+    private static @Nullable AeroPanelBlockEntity firstPanel(Level level, BlockPos pos) {
         if (level.getBlockEntity(pos) instanceof AeroPanelBlockEntity panel && panel.getData().hinge() instanceof AeroPanelHinge hinge) {
             BlockPos first = hinge.first(pos, AeroPanelFrame.axes(panel.getBlockState()));
             return level.isLoaded(first) && Sable.HELPER.getContaining(level, first) == Sable.HELPER.getContaining(level, pos)
                     && level.getBlockEntity(first) instanceof AeroPanelBlockEntity f && f.getData().hinge() != null && f.getData().hinge().isFirst() ? f : null;
         }
         return null;
+    }
+
+    /**
+     * The flap with the panel at {@code pos}, places as in the level: on the server and the client, on a craft or before it is one. Which way the
+     * craft flies isn't asked, so it says why it can't turn whether it can or not. Null: the panel is part of none.
+     */
+    public static @Nullable Hinge at(Level level, BlockPos pos) {
+        AeroPanelBlockEntity first = firstPanel(level, pos);
+        Box box = first == null ? null : box(first.getBlockPos(), first.axes(), first.getData().hinge().flap());
+        if (box == null || !box.holds(pos) || box.isTooLarge()) {
+            return null;
+        }
+        Map<BlockPos, WingPanels.Panel> at = new HashMap<>();
+        for (BlockPos c : box.cells()) {
+            if (level.isLoaded(c) && level.getBlockEntity(c) instanceof AeroPanelBlockEntity p) {
+                at.put(c, new WingPanels.Panel(c, p.axes(), p.getData()));
+            }
+        }
+        return read(at, at.get(first.getBlockPos()), null);
+    }
+
+    /**
+     * Where a wire bearing goes round a hinge.
+     *
+     * @param axis  along the hinge, unit
+     * @param half  half the wing's thickness there
+     * @param flow  the way the air goes along the flap
+     * @param loose there is no hinge: the panel is part of no flap, or of one that isn't whole
+     */
+    public record Collar(Vec3 at, Vec3 axis, double half, Direction flow, boolean loose) {}
+
+    /** The collar of a bearing on this panel: round its flap's hinge, in the middle of the panel's column along the span. */
+    public static Collar collar(Level level, AeroPanelBlockEntity panel) {
+        Hinge h = at(level, panel.getBlockPos());
+        if (h == null || h.point == null) {
+            return new Collar(place(panel, new double[] {0.5, middle(panel, 4, 4), 0.5}), Vec3.atLowerCornerOf(panel.axes().v().getNormal()),
+                    half(panel, 4, 4), panel.axes().u(), true);
+        }
+        Direction.Axis span = WingAssembly.spanAxis(h.facing.getAxis(), h.flow.getAxis());
+        List<BlockPos> column = h.box.cells().stream().filter(c -> c.get(span) == panel.getBlockPos().get(span)).toList();
+        if (!h.allMoving) {
+            for (BlockPos c : column) {
+                if (!h.box.holds(c.relative(h.flow, -1)) && level.getBlockEntity(c) instanceof AeroPanelBlockEntity p) {
+                    int front = AeroPanelHinge.frontOf(p.axes(), h.flow.getOpposite());
+                    double[] on = AeroPanelHingeBar.point(p.getShape(), front, 4);
+                    return new Collar(place(p, on), place(p, AeroPanelHingeBar.point(p.getShape(), front, 5)).subtract(place(p, AeroPanelHingeBar.point(p.getShape(), front, 3))).normalize(),
+                            on[3] - AeroPanelHingeBar.PROUD, h.flow, false);
+                }
+            }
+        }
+        Vec3 point = new Vec3(h.point.getX(), h.point.getY(), h.point.getZ()), axis = new Vec3(h.axis.getX(), h.axis.getY(), h.axis.getZ());
+        Vec3 at = point.add(axis.scale((panel.getBlockPos().get(span) + 0.5 - point.get(span)) / axis.get(span)));
+        double half = AeroPanelHingeBar.LEAST;
+        for (BlockPos c : column) {
+            double[] g = level.getBlockEntity(c) instanceof AeroPanelBlockEntity p ? AeroPanelFrame.gridCoordinates(p.axes(), at.subtract(Vec3.atLowerCornerOf(c))) : null;
+            if (g != null && g[0] >= 0 && g[0] <= AeroPanelShape.CELLS && g[1] >= 0 && g[1] <= AeroPanelShape.CELLS) {
+                half = half((AeroPanelBlockEntity) level.getBlockEntity(c), (int) Math.round(g[0]), (int) Math.round(g[1]));
+            }
+        }
+        return new Collar(at, axis, half, h.flow, false);
+    }
+
+    private static Vec3 place(AeroPanelBlockEntity p, double[] on) { // u, height, v
+        return AeroPanelFrame.position(p.axes(), on[0] * AeroPanelShape.CELLS, on[2] * AeroPanelShape.CELLS, on[1]).add(Vec3.atLowerCornerOf(p.getBlockPos()));
+    }
+
+    private static double middle(AeroPanelBlockEntity p, int i, int j) {
+        return 0.5 * (p.getShape().upper(i, j) + p.getShape().lower(i, j));
+    }
+
+    private static double half(AeroPanelBlockEntity p, int i, int j) {
+        return 0.5 * (p.getShape().upper(i, j) - p.getShape().lower(i, j));
     }
 }

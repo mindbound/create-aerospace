@@ -1,0 +1,213 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "t": "create_aerospace:block/hook",
+    "particle": "create_aerospace:block/hook"
+  },
+  "elements": [
+    {
+      "from": [
+        2.75,
+        3.0,
+        2.75
+      ],
+      "to": [
+        13.25,
+        5.625,
+        13.25
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            3,
+            3,
+            4
+          ],
+          "texture": "#t"
+        },
+        "south": {
+          "uv": [
+            0,
+            3,
+            3,
+            4
+          ],
+          "texture": "#t"
+        },
+        "east": {
+          "uv": [
+            0,
+            3,
+            3,
+            4
+          ],
+          "texture": "#t"
+        },
+        "west": {
+          "uv": [
+            0,
+            3,
+            3,
+            4
+          ],
+          "texture": "#t"
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "texture": "#t"
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            3,
+            3
+          ],
+          "texture": "#t"
+        }
+      }
+    },
+    {
+      "from": [
+        6.25,
+        5.625,
+        6.25
+      ],
+      "to": [
+        9.75,
+        11.75,
+        9.75
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            4,
+            1,
+            6
+          ],
+          "texture": "#t"
+        },
+        "south": {
+          "uv": [
+            0,
+            4,
+            1,
+            6
+          ],
+          "texture": "#t"
+        },
+        "east": {
+          "uv": [
+            0,
+            4,
+            1,
+            6
+          ],
+          "texture": "#t"
+        },
+        "west": {
+          "uv": [
+            0,
+            4,
+            1,
+            6
+          ],
+          "texture": "#t"
+        },
+        "up": {
+          "uv": [
+            0,
+            4,
+            1,
+            5
+          ],
+          "texture": "#t"
+        },
+        "down": {
+          "uv": [
+            0,
+            4,
+            1,
+            5
+          ],
+          "texture": "#t"
+        }
+      }
+    },
+    {
+      "from": [
+        3.625,
+        11.75,
+        3.625
+      ],
+      "to": [
+        12.375,
+        13.5,
+        12.375
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            11,
+            3,
+            12
+          ],
+          "texture": "#t"
+        },
+        "south": {
+          "uv": [
+            0,
+            11,
+            3,
+            12
+          ],
+          "texture": "#t"
+        },
+        "east": {
+          "uv": [
+            0,
+            11,
+            3,
+            12
+          ],
+          "texture": "#t"
+        },
+        "west": {
+          "uv": [
+            0,
+            11,
+            3,
+            12
+          ],
+          "texture": "#t"
+        },
+        "up": {
+          "uv": [
+            0,
+            8,
+            3,
+            11
+          ],
+          "texture": "#t"
+        },
+        "down": {
+          "uv": [
+            0,
+            8,
+            3,
+            11
+          ],
+          "texture": "#t"
+        }
+      }
+    }
+  ]
+}

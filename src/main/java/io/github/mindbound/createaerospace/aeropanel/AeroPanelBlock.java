@@ -6,12 +6,15 @@ import com.simibubi.create.content.contraptions.StructureTransform;
 import dev.ryanhcode.sable.api.block.BlockSubLevelAssemblyListener;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
+import io.github.mindbound.createaerospace.wire.Wires;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -35,6 +38,8 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -284,7 +289,21 @@ public class AeroPanelBlock extends CCWaterloggedCopycatBlock implements BlockSu
 
     @Override
     protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
-        return state.getValue(PART) == Part.SKIN ? List.of() : super.getDrops(state, params);
+        if (state.getValue(PART) == Part.SKIN) {
+            return List.of();
+        }
+        List<ItemStack> drops = new ArrayList<>(super.getDrops(state, params));
+        if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof AeroPanelBlockEntity panel) {
+            drops.addAll(panel.wireParts());
+        }
+        return drops;
+    }
+
+    // Taken here, not by the items: of a click on a flap that is out nothing else reaches its panel (WingFlaps.onRightClick).
+    @Override
+    public ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        return stack.is(AerospaceRegistry.WIRE_BEARING) || stack.is(AerospaceRegistry.CONTROL_WIRE) ? Wires.clickPanel(stack, level, player, hand, pos)
+                : super.useItemOn(stack, state, level, pos, player, hand, hit);
     }
 
     @Override

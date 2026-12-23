@@ -1,0 +1,7 @@
+{
+  "selector": "create_aerospace:fittings",
+  "properties": {
+    "sable:mass": 0.02,
+    "sable:volume": 0.02
+  }
+}

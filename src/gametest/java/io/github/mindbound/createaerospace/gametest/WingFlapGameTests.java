@@ -1,5 +1,6 @@
 package io.github.mindbound.createaerospace.gametest;
 
+import com.google.common.collect.Lists;
 import com.mojang.authlib.GameProfile;
 import com.simibubi.create.api.contraption.BlockMovementChecks;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
@@ -28,6 +29,8 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelHistory;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.gametest.WingForcesGameTests.Sky;
+import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
+import io.github.mindbound.createaerospace.wire.Wires;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
 import io.github.mindbound.createaerospace.wing.WingForces;
 import io.github.mindbound.createaerospace.wing.WingHinges;
@@ -43,6 +46,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
@@ -51,13 +55,12 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -101,7 +104,7 @@ public final class WingFlapGameTests {
     private WingFlapGameTests() {}
 
     /** A craft and what is done to its flaps. Places are those it was built at, from its first panel. */
-    private static final class Rig {
+    static final class Rig {
         final Sky sky;
         final ServerSubLevel c;
 
@@ -141,17 +144,14 @@ public final class WingFlapGameTests {
             return WingHinges.find(sky.snapshot(c).panels(), sky.wake(c));
         }
 
-        /** A block of redstone at one place, wire along the boom from there, so that each block on is one weaker. */
-        void redstone(BlockPos from, int wires) {
-            sky.level.setBlock(at(from), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
-            for (int i = 1; i <= wires; i++) {
-                sky.level.setBlock(at(from.east(i)), Blocks.REDSTONE_WIRE.defaultBlockState(), 3);
-            }
+        /** A servo that points at the nose, and this much redstone into its red side (the right one, -z) and its blue one. */
+        void power(BlockPos servo, int red, int blue) {
+            WingFlapGameTests.power(sky.level, at(servo), red, blue);
         }
 
-        void wire(BlockPos flap, BlockPos by, boolean down) {
-            String refused = WingFlaps.wire(sky.level, at(flap), at(by), down);
-            sky.check(refused == null, "refused: %s", refused);
+        /** A wire from a flap's bearing to a servo, over no hooks, in place of what was there: plain, the red side pulls its trailing edge up or left. */
+        void wire(BlockPos flap, BlockPos servo, boolean crossed) {
+            WingFlapGameTests.wire(sky.level, at(flap), at(servo), crossed);
         }
 
         List<ServerSubLevel> bodies() {
@@ -222,6 +222,28 @@ public final class WingFlapGameTests {
             }
             sky.check(bodies().isEmpty(), "%s: %d bodies left", when, bodies().size());
         }
+    }
+
+    static void power(ServerLevel level, BlockPos servo, int red, int blue) {
+        if (!level.getBlockState(servo).is(AerospaceRegistry.FITTINGS)) {
+            level.setBlock(servo, AerospaceRegistry.FITTINGS.get().defaultBlockState(), 3);
+            FittingsBlockEntity f = (FittingsBlockEntity) level.getBlockEntity(servo);
+            f.addServo(5, FittingsBlockEntity.turnOf(f.axes(), Direction.WEST));
+        }
+        Direction side = ((FittingsBlockEntity) level.getBlockEntity(servo)).red();
+        for (BlockPos at : List.of(servo.relative(side), servo.relative(side.getOpposite()))) {
+            BlockState target = Blocks.TARGET.defaultBlockState();
+            if (!level.getBlockState(at).is(Blocks.TARGET)) {
+                level.setBlock(at, target, 2); // one that is new sets itself to 0
+            }
+            level.setBlock(at, target.setValue(BlockStateProperties.POWER, at.equals(servo.relative(side)) ? red : blue), 2);
+        }
+    }
+
+    static void wire(ServerLevel level, BlockPos flap, BlockPos servo, boolean crossed) {
+        AeroPanelBlockEntity panel = (AeroPanelBlockEntity) level.getBlockEntity(flap);
+        panel.setBearing();
+        panel.setWires(List.of(new Wires.Wire(panel.toHere(new Wires.Spot(servo, Wires.SERVO)), List.of(), Wires.isPlainAway(level, flap) != crossed, false)));
     }
 
     static @Nullable String hinge(Sky sky, ServerSubLevel c, BlockPos a, BlockPos b, @Nullable Angles angles) {
@@ -310,10 +332,11 @@ public final class WingFlapGameTests {
             WingPanels.Snapshot s = WingPanels.gather(sky.level, HOME);
             WingHinges.Plan plan = WingHinges.plan(s.panels(), Direction.EAST, List.of(new WingHinges.Box(p(1, 0, 10), p(1, 0, 12)), new WingHinges.Box(p(1, 0, 0), p(1, 0, 2))), new Angles(50, 300, 100));
             sky.check(plan.refusal() == null && WingHinges.set(sky.level, s, HOME, plan, q -> true).refused().isEmpty(), "refused: %s", plan.refusal());
-            sky.check(WingFlaps.wire(sky.level, HOME.offset(1, 0, 11), HOME.offset(-8, 0, 6), true) == null
-                    && WingFlaps.wire(sky.level, HOME.offset(1, 0, 1), HOME.offset(-8, 0, 6), false) == null, "not wired on the ground");
-            sky.level.setBlock(HOME.offset(-8, 0, 6), Blocks.REDSTONE_BLOCK.defaultBlockState(), 2);
-            all.add(HOME.offset(-8, 0, 6));
+            BlockPos servo = HOME.offset(-7, 0, 6);
+            power(sky.level, servo, 15, 0);
+            wire(sky.level, HOME.offset(1, 0, 11), servo, true);
+            wire(sky.level, HOME.offset(1, 0, 1), servo, false);
+            all.addAll(List.of(servo, servo.north(), servo.south()));
             sky.run();
             sky.check(flat.stream().allMatch(q -> partAt(sky, q) == Part.HOME), "a flap goes out on the ground");
             Rotation turn = Rotation.CLOCKWISE_90;
@@ -337,7 +360,7 @@ public final class WingFlapGameTests {
                 List<BlockPos> down = blocks;
                 sky.check(blocks.size() == all.size() && down.stream().allMatch(q -> partAt(sky, q) == null || partAt(sky, q) == Part.HOME), "time %d: %d blocks of %d", time, blocks.size(), all.size());
             }
-            blocks.forEach(q -> sky.level.setBlock(q, Blocks.AIR.defaultBlockState(), 2));
+            blocks.forEach(q -> sky.level.setBlock(q, Blocks.AIR.defaultBlockState(), 2 | Block.UPDATE_KNOWN_SHAPE)); // or the servo drops with its stone
         });
     }
 
@@ -380,49 +403,37 @@ public final class WingFlapGameTests {
             Rig r = new Rig(sky, sky.glider()).out(end, p(1, 0, 12), 30);
             double front = r.front(flap); // over half a block up: the wing has dihedral
             Vector3d tail = r.drawn(flap, 1, front, 0.5);
-            r.wire(flap, p(-8, 0, 6), true);
-            r.wire(flap, p(-3, 0, 6), false);
+            BlockPos servo = p(-5, 0, 6);
+            r.power(servo, 0, 0);
+            r.wire(flap, servo, true);
             sky.set(r.c, sky.home, new Quaterniond(), new Vector3d(-14, 0, 0), new Vector3d(0.3, 0.6, 0));
-            r.redstone(p(-8, 0, 6), 0); // 15 against nothing
+            r.power(servo, 15, 0);
             for (int i = 1; i <= 20; i++) {
                 sky.run();
                 sky.check(Math.abs(r.turned(flap) - Math.min(30, 3 * i)) < 0.5, "after %d ticks at %.2f degrees", i, r.turned(flap));
                 near(sky, "the hinge after " + i + " ticks", new Vector3d(1, front, 11.5), r.drawn(flap, 0, front, 0.5), 0.01);
             }
             sky.near("its trailing edge went down", -Math.sin(Math.toRadians(30)), r.drawn(flap, 1, front, 0.5).y - tail.y, 0.02);
-            r.wire(flap, p(-8, -1, 6), true); // the stone under it, which gives no signal of its own
-            for (int i = 0; i < 15; i++) {
-                sky.run();
+            record Case(int red, int blue, double down) {}
+            for (Case k : List.of(new Case(15, 11, 8), new Case(15, 15, 0), new Case(2, 7, -10), new Case(0, 15, -30))) {
+                r.power(servo, k.red, k.blue);
+                for (int i = 0; i < 25; i++) {
+                    r.tick();
+                }
+                sky.check(Math.abs(Math.abs(k.down) - r.turned(flap)) < 0.05, "%s: turned by %.3f", k, r.turned(flap));
+                double up = r.drawn(flap, 1, front, 0.5).y - tail.y;
+                sky.check(Math.abs(up + Math.sin(Math.toRadians(k.down))) < 0.005, "%s: its trailing edge went up by %.3f", k, up);
             }
-            sky.near("by a powered block", 30, r.turned(flap), 0.01);
-            r.wire(flap, p(-8, 0, 6), true);
-            r.redstone(p(-8, 0, 6), 6); // 15 against the 11 five blocks on
-            for (int i = 0; i < 20; i++) {
-                sky.run();
-            }
-            sky.near("at 15 against 11", 30 * 4 / 15.0, r.turned(flap), 0.03);
-            sky.level.setBlock(r.at(-8, 0, 6), Blocks.AIR.defaultBlockState(), 3);
-            r.wire(flap, p(-3, 0, 6), true);
-            r.redstone(p(-4, 0, 6), 0);
-            r.wire(flap, p(-4, 0, 6), false); // its own signal, up; the wire beside it, 15 too, down
-            for (int i = 0; i < 10; i++) {
-                sky.run();
-            }
-            sky.check(r.turned(flap) < 0.1, "both ways at once: %.2f degrees", r.turned(flap));
-            r.wire(flap, p(8, -1, 6), true); // nothing there
-            for (int i = 0; i < 15; i++) {
-                sky.run();
-            }
-            sky.near("up", 30, r.turned(flap), 0.01);
-            sky.near("its trailing edge went up", Math.sin(Math.toRadians(30)), r.drawn(flap, 1, front, 0.5).y - tail.y, 0.02);
-            for (int x = 3; x <= 4; x++) { // two levers side by side, the first one thrown
-                sky.level.setBlock(r.at(x, 0, 6), Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR).setValue(LeverBlock.POWERED, x == 3), 3);
-                r.wire(flap, p(x, 0, 6), x == 3);
-            }
+            r.wire(flap, servo, false);
             for (int i = 0; i < 25; i++) {
-                sky.run();
+                r.tick();
             }
-            sky.near("the lever beside it is another", 30, r.turned(flap), 0.01);
+            sky.near("uncrossed", -Math.sin(Math.toRadians(30)), r.drawn(flap, 1, front, 0.5).y - tail.y, 0.02);
+            ((FittingsBlockEntity) sky.level.getBlockEntity(r.at(servo))).take(5);
+            for (int i = 0; i < 15; i++) {
+                r.tick();
+            }
+            sky.check(r.turned(flap) < 0.1, "without its servo: %.2f degrees", r.turned(flap));
         });
     }
 
@@ -470,9 +481,9 @@ public final class WingFlapGameTests {
                     new Case("elevator down", p(9, 0, 4), p(9, 0, 8), new Vector3d(0, 0, 1)),
                     new Case("rudder left", p(9, 1, 6), p(9, 2, 6), new Vector3d(0, 1, 0)))) {
                 Rig r = new Rig(sky, sky.glider()).out(k.a, k.b, 10).out(p(1, 0, 8), p(1, 0, 9), 10); // the second stays as it is
-                r.redstone(p(-8, 0, 6), 0);
+                r.power(p(-5, 0, 6), 15, 0);
                 Vector3d straight = kicked(r, 20);
-                r.wire(k.a, p(-8, 0, 6), true);
+                r.wire(k.a, p(-5, 0, 6), k.way.y == 0);
                 for (int i = 0; i < 10; i++) {
                     r.tick();
                 }
@@ -507,8 +518,8 @@ public final class WingFlapGameTests {
                     new Build("a flap beside the fuselage", gap, p(1, 0, 1), p(1, 0, 4), 1, 0.5, -1))) {
                 ServerSubLevel c = sky.ready(sky.assemble(k.flat, List.of(), box(-6, 8, k.boom, k.boom, 5, 5)));
                 Rig r = new Rig(sky, c).out(k.a, k.b, 15);
-                r.redstone(p(-6, k.boom + 1, 5), 0);
-                r.wire(k.a, p(-6, k.boom + 1, 5), true);
+                r.power(p(-5, k.boom + 1, 5), 15, 0);
+                r.wire(k.a, p(-5, k.boom + 1, 5), true);
                 for (int i = 0; i < 10; i++) {
                     r.tick();
                 }
@@ -538,12 +549,12 @@ public final class WingFlapGameTests {
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
     public static void anElevatorAndARudderMayCross(GameTestHelper helper) {
         fly(helper, sky -> {
-            BlockPos elevator = p(1, 0, 3), rudder = p(1, 1, 3), lever = p(0, 1, 6);
+            BlockPos elevator = p(1, 0, 3), rudder = p(1, 1, 3), servo = p(0, 1, 6);
             Rig r = new Rig(sky, sky.ready(sky.assemble(box(0, 1, 0, 0, 0, 6), box(1, 1, 1, 2, 3, 3), List.of())))
                     .out(p(1, 0, 2), p(1, 0, 4), 45).out(rudder, p(1, 2, 3), 45);
-            sky.level.setBlock(r.at(lever), Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR).setValue(LeverBlock.POWERED, true), 3);
-            r.wire(elevator, lever, false);
-            r.wire(rudder, lever, true);
+            r.power(servo, 15, 0);
+            r.wire(elevator, servo, false);
+            r.wire(rudder, servo, false);
             for (int i = 1; i <= 25; i++) {
                 sky.set(r.c, sky.home, new Quaterniond(), new Vector3d(), new Vector3d());
                 sky.run();
@@ -600,7 +611,7 @@ public final class WingFlapGameTests {
             sky.turn(r.c, sheet, 2, Direction.WEST);
             sky.ready(r.c);
             r.out(p(0, 0, 2), p(1, 0, 4), 30).out(p(-6, 0, 2), p(-5, 0, 5), 30);
-            r.redstone(p(5, 0, 4), 0);
+            r.power(p(5, 0, 4), 15, 0);
             r.wire(p(0, 0, 3), p(5, 0, 4), true);
             r.wire(p(-5, 0, 3), p(5, 0, 4), true);
             for (int i = 0; i < 12; i++) {
@@ -615,7 +626,7 @@ public final class WingFlapGameTests {
             flat = box(0, 1, 0, 0, 0, 7); // and one that flies the usual way
             flat.addAll(box(6, 7, 0, 0, 2, 5));
             Rig usual = new Rig(sky, sky.ready(sky.assemble(flat, List.of(), box(-7, 8, -1, -1, 4, 4)))).out(p(6, 0, 2), p(7, 0, 5), 30);
-            usual.redstone(p(-5, 0, 4), 0);
+            usual.power(p(-5, 0, 4), 15, 0);
             usual.wire(p(6, 0, 3), p(-5, 0, 4), true);
             for (int i = 0; i < 12; i++) {
                 usual.tick();
@@ -655,11 +666,11 @@ public final class WingFlapGameTests {
             sky.set(before, new Vector3d(sky.home).add(0, 60, 0), new Quaterniond(), new Vector3d(), new Vector3d());
             Rig r = new Rig(sky, sky.glider());
             BlockPos place = before.getPlot().getCenterBlock();
-            sky.drop(before); // the flap gets its plot: nothing of the rock that stood there a moment ago may hang on it
+            sky.drop(before, false); // the flap gets its plot: nothing of the rock that stood there a moment ago may hang on it
             r.out(flap, p(9, 0, 8), 40);
-            r.redstone(p(-6, 0, 6), 0);
+            BlockPos servo = p(-5, 0, 6);
+            r.power(servo, 15, 0);
             sky.check(r.body(flap).getPlot().getCenterBlock().equals(place), "the flap got another plot");
-            r.wire(flap, p(-8, 0, 6), true);
             for (int i = 0; i < 300; i++) {
                 sky.run();
             }
@@ -670,12 +681,18 @@ public final class WingFlapGameTests {
             sky.check(at.equals(r.c.logicalPose().position()), "crept from %s to %s", at, r.c.logicalPose().position());
             sky.system.getPipeline().applyLinearAndAngularImpulse(r.c, new Vector3d(0, 14, 0), new Vector3d(), false); // lost on one that sleeps
             sky.check(sky.velocity(r.c).length() < 0.5, "its flap keeps it awake: %s", sky.velocity(r.c));
-            for (BlockPos by : List.of(p(-6, 0, 6), p(-2, 0, 6))) { // in still air nothing but the flap itself wakes the two
-                r.wire(flap, by, false);
-                for (int i = 0; i < 20; i++) {
+            for (int due : new int[] {40, -40, 0}) { // in still air nothing but the flap itself wakes the two
+                if (due != 0) {
+                    r.wire(flap, servo, due < 0);
+                } else {
+                    sky.at(r.c, flap).setWires(List.of());
+                }
+                for (int i = 0; i < 40; i++) {
                     sky.run();
                 }
-                sky.check(Math.abs(r.turned(flap) - (by.getX() == -6 ? 40 : 0)) < 0.5, "it slept on: %.2f degrees by %s", r.turned(flap), by);
+                sky.check(Math.abs(r.turned(flap) - Math.abs(due)) < 0.5, "it slept on: %.2f degrees, not %d", r.turned(flap), due);
+                // one of the two ways would push the rock into the ground
+                sky.check(at.distance(r.c.logicalPose().position()) < 0.05, "at %d degrees it was pushed from %s to %s", due, at, r.c.logicalPose().position());
             }
             // in the wind the flap's force on it changes at once, though nothing moves
             WingForcesGameTests.blow(sky, x -> new Vector3d(5, 0, 0));
@@ -684,8 +701,8 @@ public final class WingFlapGameTests {
             }
             Object held = WingForcesGameTests.inside(r.c, "held");
             sky.check(held != null, "it isn't at rest in the wind");
-            Vector3d nose = r.c.logicalPose().transformPosition(JOMLConversion.toJOML(r.at(-1, -1, 6).getCenter()), new Vector3d()); // the block of redstone moves the centre
-            r.redstone(p(-8, 0, 6), 0);
+            Vector3d nose = r.c.logicalPose().transformPosition(JOMLConversion.toJOML(r.at(-1, -1, 6).getCenter()), new Vector3d());
+            r.wire(flap, servo, false);
             for (int i = 0; i < 20; i++) {
                 Object wing = WingForcesGameTests.inside(r.c, "turned");
                 sky.run();
@@ -854,7 +871,7 @@ public final class WingFlapGameTests {
             sky.run();
             r.home("shot", p(1, 0, 10), p(1, 0, 12));
             int panels = 0, diamonds = 0;
-            for (Entity e : sky.level.getAllEntities()) {
+            for (Entity e : Lists.newArrayList(sky.level.getAllEntities())) { // a copy: one discarded on the way can hide the next
                 if (e instanceof ItemEntity i && !there.contains(e.getId())) {
                     panels += i.getItem().is(AerospaceRegistry.AERO_PANEL.get().asItem()) ? i.getItem().getCount() : 0;
                     diamonds += i.getItem().is(Items.DIAMOND) ? i.getItem().getCount() : 0;
@@ -870,9 +887,9 @@ public final class WingFlapGameTests {
         fly(helper, sky -> {
             BlockPos flap = p(1, 0, 11);
             Rig r = new Rig(sky, sky.glider()).out(p(1, 0, 10), p(1, 0, 12), 30).out(p(9, 0, 4), p(9, 0, 8), 30);
-            r.redstone(p(-8, 0, 6), 0);
-            r.wire(flap, p(-8, 0, 6), true);
-            r.wire(p(9, 0, 6), p(-8, 0, 6), false);
+            r.power(p(-5, 0, 6), 15, 0);
+            r.wire(flap, p(-5, 0, 6), true);
+            r.wire(p(9, 0, 6), p(-5, 0, 6), false);
             for (int i = 0; i < 12; i++) {
                 sky.tick(r.c);
             }
@@ -1023,8 +1040,8 @@ public final class WingFlapGameTests {
                     AeroPanelEdits.apply(sky.level, List.of(new AeroPanelEdits.SetHeight(r.at(1, 0, z), 0, j, AeroPanelEdits.Surface.UPPER, true, 0.9)));
                 }
             }
-            r.redstone(p(-8, 0, 6), 0);
-            r.wire(flap, p(-8, 0, 6), true);
+            r.power(p(-5, 0, 6), 15, 0);
+            r.wire(flap, p(-5, 0, 6), true);
             for (int i = 0; i < 12; i++) {
                 r.tick();
             }

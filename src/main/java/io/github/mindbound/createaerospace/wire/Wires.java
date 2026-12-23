@@ -1,0 +1,463 @@
+package io.github.mindbound.createaerospace.wire;
+
+import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.sublevel.SubLevel;
+import io.github.mindbound.createaerospace.AerospaceRegistry;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
+import io.github.mindbound.createaerospace.wing.WingHinges;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+
+/**
+ * Control wires: a servo's pull led over hooks to the wire bearing on a flap's hinge, and from there on to further flaps. A wire is kept by the panel
+ * whose bearing it runs to ({@link AeroPanelBlockEntity#wires}; between two bearings by the one clicked first), as steps along that panel's own axes, so
+ * it goes with its craft however that is turned. A wire that has lost one of its parts is cut: it stays, pulls nothing, and works again with the part back.
+ */
+public final class Wires {
+
+    private Wires() {}
+
+    /** Hooks between a wire's ends, wires kept by one bearing, and blocks from one part to the next, at most. */
+    public static final int HOOKS = 16, WIRES = 8, LEG = 32;
+
+    /** {@link Spot#part}: a hook is the tile it is on (0 to 15); a block has one servo, a panel one bearing. */
+    public static final int NONE = -1, SERVO = 16, BEARING = 17;
+
+    /** A part that wires run to: its block, or the steps to that along a panel's u, v and FACING; and which part there. */
+    public record Spot(BlockPos pos, int part) {
+        static final StreamCodec<ByteBuf, Spot> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.VAR_LONG.map(BlockPos::of, BlockPos::asLong), Spot::pos,
+                ByteBufCodecs.VAR_INT, Spot::part, Spot::new);
+
+        boolean isEnd() {
+            return part >= SERVO;
+        }
+    }
+
+    /**
+     * @param end    a servo or another panel's bearing
+     * @param hooks  what it is led over, from the panel that keeps it on
+     * @param away   a pull on the red strand turns the flap here away from its panels' FACING; between two bearings: both turn away together. Told by the
+     *               FACINGs, as those are mirrored with the craft: a mirrored rudder then turns the mirrored way
+     * @param hidden not drawn but for who looks for it
+     */
+    public record Wire(Spot end, List<Spot> hooks, boolean away, boolean hidden) {
+        CompoundTag write() {
+            CompoundTag tag = new CompoundTag();
+            int[] n = new int[4 + 4 * hooks.size()];
+            for (int k = 0; k <= hooks.size(); k++) {
+                Spot s = k == 0 ? end : hooks.get(k - 1);
+                n[4 * k] = s.pos.getX();
+                n[4 * k + 1] = s.pos.getY();
+                n[4 * k + 2] = s.pos.getZ();
+                n[4 * k + 3] = s.part;
+            }
+            tag.putIntArray("Spots", n);
+            tag.putBoolean("Away", away);
+            tag.putBoolean("Hidden", hidden);
+            return tag;
+        }
+
+        /** Null if it isn't one. */
+        static @Nullable Wire read(CompoundTag tag) {
+            int[] n = tag.getIntArray("Spots");
+            if (n.length < 4 || n.length % 4 != 0 || n.length > 4 + 4 * HOOKS) {
+                return null;
+            }
+            List<Spot> spots = new ArrayList<>();
+            for (int k = 0; k < n.length; k += 4) {
+                Spot s = new Spot(new BlockPos(n[k], n[k + 1], n[k + 2]), n[k + 3]);
+                int most = (HOOKS + 1) * (LEG + 2);
+                if (Math.max(Math.max(Math.abs((long) n[k]), Math.abs((long) n[k + 1])), Math.abs((long) n[k + 2])) > most
+                        || (k == 0 ? s.part != SERVO && s.part != BEARING : s.part < 0 || s.part >= SERVO)) {
+                    return null;
+                }
+                spots.add(s);
+            }
+            return new Wire(spots.getFirst(), List.copyOf(spots.subList(1, spots.size())), tag.getBoolean("Away"), tag.getBoolean("Hidden"));
+        }
+
+        Wire going(boolean away) {
+            return new Wire(end, hooks, away, hidden);
+        }
+
+        Wire toggled() {
+            return new Wire(end, hooks, away, !hidden);
+        }
+    }
+
+    /** What the panels with a bearing keep. */
+    public static List<Wire> read(ListTag tags) {
+        List<Wire> wires = new ArrayList<>();
+        for (int k = 0; k < Math.min(tags.size(), WIRES); k++) {
+            if (Wire.read(tags.getCompound(k)) instanceof Wire w) {
+                wires.add(w);
+            }
+        }
+        return List.copyOf(wires);
+    }
+
+    public static ListTag write(List<Wire> wires) {
+        ListTag tags = new ListTag();
+        wires.forEach(w -> tags.add(w.write()));
+        return tags;
+    }
+
+    // ---- where the parts are --------------------------------------------------------------------------------------
+
+    private static int stamp;
+
+    /** Moves whenever, on a server, something that wires run to is set, changed, loaded or gone. */
+    public static int stamp() {
+        return stamp;
+    }
+
+    public static void changed() {
+        stamp++;
+    }
+
+    private static final Set<AeroPanelBlockEntity> SHOWN = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /** A client's panel that has a bearing now: the renderer's list. */
+    public static void show(AeroPanelBlockEntity panel) {
+        SHOWN.add(panel);
+    }
+
+    /** The panels with a bearing in a client's level. */
+    public static List<AeroPanelBlockEntity> shown(Level level) {
+        SHOWN.removeIf(p -> p.isRemoved() || !p.hasBearing());
+        return SHOWN.stream().filter(p -> p.getLevel() == level).toList(); // not a schematic's or a contraption's
+    }
+
+    private static @Nullable BlockEntity at(Level level, BlockPos pos) {
+        return level.isLoaded(pos) ? level.getBlockEntity(pos) : null; // asked alone it would load the chunk
+    }
+
+    /** Where a part takes hold of a wire, between its strands; null: it isn't there. */
+    public static @Nullable Vec3 place(Level level, Spot s) {
+        return switch (at(level, s.pos)) {
+            case AeroPanelBlockEntity panel when s.part == BEARING && panel.hasBearing() -> panel.collar().at();
+            case FittingsBlockEntity f when s.part != BEARING && f.place(s.part) instanceof Vec3 in -> in.add(Vec3.atLowerCornerOf(s.pos));
+            case null, default -> null;
+        };
+    }
+
+    /** The same, or where a part that is gone about was. */
+    public static Vec3 placeOrCell(Level level, Spot s) {
+        return place(level, s) instanceof Vec3 at ? at : Vec3.atCenterOf(s.pos);
+    }
+
+    /** The parts a wire runs over, from the bearing of the panel that keeps it. */
+    public static List<Spot> spots(AeroPanelBlockEntity panel, Wire wire) {
+        List<Spot> spots = new ArrayList<>();
+        spots.add(new Spot(panel.getBlockPos(), BEARING));
+        wire.hooks.forEach(h -> spots.add(panel.fromHere(h)));
+        spots.add(panel.fromHere(wire.end));
+        return spots;
+    }
+
+    /** Whether one of its parts is gone. In a chunk that isn't loaded a part may well be there. */
+    public static boolean isCut(Level level, AeroPanelBlockEntity panel, Wire wire) {
+        return spots(panel, wire).stream().anyMatch(s -> level.isLoaded(s.pos) && place(level, s) == null);
+    }
+
+    private static List<BlockPos> bearings(Level level, BlockPos pos) {
+        WingHinges.Hinge h = WingHinges.at(level, pos);
+        return (h == null ? List.<BlockPos>of() : h.box().cells()).stream().filter(c -> at(level, c) instanceof AeroPanelBlockEntity p && p.hasBearing()).toList();
+    }
+
+    /** The bearing nearest to {@code pos} on the flap with the panel there. Null: none, or no flap. */
+    public static @Nullable BlockPos bearingOf(Level level, BlockPos pos) {
+        return bearings(level, pos).stream().min(Comparator.comparingInt(c -> c.distManhattan(pos))).orElse(null);
+    }
+
+    // All bearings of one flap are one to the wires: it turns as a whole.
+    private static BlockPos flap(Level level, BlockPos bearing) {
+        WingHinges.Hinge h = WingHinges.at(level, bearing);
+        return h == null ? bearing : h.first();
+    }
+
+    /** Whether away from its panels' FACING is where a plain wire's red strand pulls a flap: a wing's trailing edge up, a fin's to the left. */
+    public static boolean isPlainAway(Level level, BlockPos bearing) {
+        WingHinges.Hinge h = WingHinges.at(level, bearing);
+        return h == null || h.awayIsDown() == (h.facing().getAxis() != Direction.Axis.Y);
+    }
+
+    /** Whether a wire is crossed: its red strand pulls the other way than a plain one's, or one flap goes up as the other goes down. */
+    public static boolean isCrossed(Level level, AeroPanelBlockEntity panel, Wire wire) {
+        Spot end = panel.fromHere(wire.end);
+        return wire.away != plain(level, panel.getBlockPos(), end);
+    }
+
+    private static boolean plain(Level level, BlockPos bearing, Spot end) {
+        return isPlainAway(level, bearing) == (end.part == SERVO || isPlainAway(level, end.pos));
+    }
+
+    // ---- what pulls what ------------------------------------------------------------------------------------------
+
+    /** A servo, and which way its pull turns a flap: 1 away from the panels' FACING, -1 toward it, 0 neither. */
+    public record Pull(BlockPos servo, int way) {}
+
+    private record Link(BlockPos to, boolean isServo, int way) {}
+
+    /**
+     * What pulls each flap, by the place of its first panel, among a craft's panels. A servo that reaches one several ways pulls it once, by the way
+     * with the fewest wires; not at all if two such ways would turn it against each other.
+     */
+    public static Map<BlockPos, List<Pull>> net(Level level, Collection<AeroPanelBlockEntity> panels) {
+        Map<BlockPos, List<Link>> links = new HashMap<>();
+        for (AeroPanelBlockEntity p : panels) {
+            for (Wire w : p.wires()) {
+                if (spots(p, w).stream().allMatch(s -> place(level, s) != null)) {
+                    Spot end = p.fromHere(w.end);
+                    BlockPos here = flap(level, p.getBlockPos()), there = end.part == SERVO ? end.pos : flap(level, end.pos);
+                    links.computeIfAbsent(here, k -> new ArrayList<>()).add(new Link(there, end.part == SERVO, w.away ? 1 : -1));
+                    if (end.part == BEARING) {
+                        links.computeIfAbsent(there, k -> new ArrayList<>()).add(new Link(here, false, w.away ? 1 : -1));
+                    }
+                }
+            }
+        }
+        Map<BlockPos, List<Pull>> net = new HashMap<>();
+        for (BlockPos flap : links.keySet()) {
+            List<Pull> pulls = new ArrayList<>();
+            Set<BlockPos> seen = new HashSet<>();
+            Map<BlockPos, Integer> at = Map.of(flap, 1); // the flaps so many wires away, and which way they turn with this one
+            while (!at.isEmpty()) {
+                seen.addAll(at.keySet());
+                Map<BlockPos, Integer> next = new HashMap<>(), servos = new HashMap<>();
+                at.forEach((from, way) -> {
+                    for (Link l : links.getOrDefault(from, List.of())) {
+                        if (!seen.contains(l.to)) {
+                            (l.isServo ? servos : next).merge(l.to, way * l.way, (a, b) -> a.equals(b) ? a : 0);
+                        }
+                    }
+                });
+                servos.forEach((servo, way) -> pulls.add(new Pull(servo, way)));
+                seen.addAll(servos.keySet());
+                at = next;
+            }
+            net.put(flap, pulls);
+        }
+        return net;
+    }
+
+    // ---- putting on -----------------------------------------------------------------------------------------------
+
+    /** The parts clicked so far with a wire in hand. */
+    public record Laying(ResourceKey<Level> dimension, List<Spot> spots) {
+        public static final StreamCodec<ByteBuf, Laying> STREAM_CODEC = StreamCodec.composite(ResourceKey.streamCodec(Registries.DIMENSION), Laying::dimension,
+                Spot.STREAM_CODEC.apply(ByteBufCodecs.list(HOOKS + 1)), Laying::spots, Laying::new);
+
+        /** Whether all of them are still there and on the craft (or all on the ground) of {@code pos}. */
+        public boolean goesOnTo(Level level, BlockPos pos) {
+            SubLevel craft = Sable.HELPER.getContaining(level, pos);
+            return level.dimension() == dimension && spots.stream().allMatch(s -> canBeWired(level, s) && Sable.HELPER.getContaining(level, s.pos) == craft);
+        }
+    }
+
+    /** A click with a wire or a wire bearing on an aero panel. */
+    public static ItemInteractionResult clickPanel(ItemStack stack, Level level, Player player, InteractionHand hand, BlockPos pos) {
+        if (!stack.is(AerospaceRegistry.WIRE_BEARING)) {
+            BlockPos bearing = bearingOf(level, pos);
+            if (bearing == null && player.getOffhandItem().is(AerospaceRegistry.WIRE_BEARING)) {
+                return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION; // the other hand puts one there
+            }
+            return click(stack, level, player, hand, bearing != null ? new Spot(bearing, BEARING) : new Spot(pos, NONE));
+        }
+        if (!player.mayBuild()) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
+        if (!level.isClientSide) {
+            String refusal = putBearing(level, player, pos);
+            if (refusal == null) {
+                stack.consume(1, player);
+                level.playSound(null, pos, SoundEvents.COPPER_PLACE, SoundSource.BLOCKS, 1, 1);
+            }
+            tell(player, refusal == null ? "bearing.done" : refusal);
+        }
+        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    // Null, or why not.
+    private static @Nullable String putBearing(Level level, Player player, BlockPos pos) {
+        WingHinges.Hinge h = WingHinges.at(level, pos);
+        if (h == null || h.point() == null) {
+            return h == null ? "bearing.no_flap" : "bearing.not_whole";
+        }
+        if (bearingOf(level, pos) != null) {
+            return "bearing.has_one";
+        }
+        if (!(level.getBlockEntity(pos) instanceof AeroPanelBlockEntity panel) || !level.mayInteract(player, pos)) {
+            return "not_allowed";
+        }
+        panel.setBearing();
+        return null;
+    }
+
+    /** A click with a wire on a part. The first and the last are a servo or a bearing each, those between hooks. Sneaking it takes the last one back. */
+    static ItemInteractionResult click(ItemStack stack, Level level, Player player, InteractionHand hand, Spot spot) {
+        if (!stack.is(AerospaceRegistry.CONTROL_WIRE) || !player.mayBuild()) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
+        if (player.isSecondaryUseActive()) { // reaches here from a flap that is out
+            stack.use(level, player, hand);
+        } else if (!level.isClientSide && lay(stack, level, player, spot) instanceof String what) {
+            tell(player, what);
+        }
+        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    // A bearing on no flap can't: which way a plain wire would turn it isn't known.
+    private static boolean canBeWired(Level level, Spot s) {
+        return place(level, s) != null && (s.part != BEARING || WingHinges.at(level, s.pos) != null);
+    }
+
+    // What to tell the player; null: nothing.
+    private static @Nullable String lay(ItemStack stack, Level level, Player player, Spot spot) {
+        if (!canBeWired(level, spot)) {
+            return !(level.getBlockEntity(spot.pos) instanceof AeroPanelBlockEntity) ? "nothing_there" : WingHinges.at(level, spot.pos) == null ? "bearing.no_flap" : "no_bearing";
+        }
+        Laying laying = stack.get(AerospaceRegistry.LAYING);
+        boolean goesOn = laying != null && laying.goesOnTo(level, spot.pos);
+        List<Spot> spots = goesOn ? laying.spots : List.of();
+        if (spots.isEmpty()) {
+            if (!spot.isEnd()) {
+                return laying == null ? "start_at_an_end" : "not_from_there";
+            }
+        } else if (spots.contains(spot)) {
+            return null; // a slow click counts again
+        } else if (spot.part == SERVO && spots.getFirst().part == SERVO) {
+            return "two_servos";
+        } else if (place(level, spots.getLast()).distanceTo(place(level, spot)) > LEG) {
+            return "too_long";
+        } else if (spot.isEnd()) {
+            return finish(stack, level, player, spots, spot);
+        } else if (spots.size() > HOOKS) {
+            return "too_many_hooks";
+        }
+        List<Spot> now = new ArrayList<>(spots);
+        now.add(spot);
+        stack.set(AerospaceRegistry.LAYING, new Laying(level.dimension(), List.copyOf(now)));
+        level.playSound(null, spot.pos, SoundEvents.LEASH_KNOT_PLACE, SoundSource.BLOCKS, 0.6f, 1.2f);
+        return !spots.isEmpty() ? "over_hook" : laying == null ? "started" : "started_anew";
+    }
+
+    private static String finish(ItemStack stack, Level level, Player player, List<Spot> spots, Spot last) {
+        Spot first = spots.getFirst();
+        if (first.part == BEARING && last.part == BEARING && flap(level, first.pos).equals(flap(level, last.pos))) {
+            return "same_flap";
+        }
+        boolean on = first.part == BEARING; // the panel that keeps it is the first
+        Spot keeper = on ? first : last, end = on ? last : first;
+        AeroPanelBlockEntity panel = (AeroPanelBlockEntity) level.getBlockEntity(keeper.pos);
+        List<Kept> there = new ArrayList<>(between(level, first, last));
+        there.addAll(between(level, last, first));
+        if (!level.mayInteract(player, keeper.pos) || !level.mayInteract(player, end.pos) || there.stream().anyMatch(k -> !level.mayInteract(player, k.panel.getBlockPos()))) {
+            return "not_allowed";
+        }
+        Kept whole = there.stream().filter(k -> !isCut(level, k.panel, k.wire)).findFirst().orElse(null);
+        if (whole != null) { // laid again: crossed, or uncrossed; all of them one way, or two bearings of a flap would pull against each other
+            there.forEach(k -> k.panel.replaceWire(k.wire, k.wire.going(!whole.wire.away)));
+            stack.remove(AerospaceRegistry.LAYING);
+            level.playSound(null, last.pos, SoundEvents.LEASH_KNOT_PLACE, SoundSource.BLOCKS, 0.8f, 0.8f);
+            return isCrossed(level, whole.panel, whole.wire.going(!whole.wire.away)) ? "crossed" : "uncrossed";
+        }
+        // laid again a cut one takes the new way, and pulls as it did: this panel's own first, or it would keep two to one end
+        Spot to = panel.toHere(end);
+        Kept cut = there.stream().min(Comparator.comparing(k -> k.panel != panel || !k.wire.end.equals(to))).orElse(null);
+        if (panel.wires().size() - (cut != null && cut.panel == panel ? 1 : 0) >= WIRES) {
+            return "full";
+        }
+        if (cut != null) { // the others may be mended by a hook put back: all one way, as above
+            there.stream().filter(k -> k != cut).forEach(k -> k.panel.replaceWire(k.wire, k.wire.going(cut.wire.away)));
+            cut.panel.replaceWire(cut.wire, null);
+        }
+        List<Spot> hooks = spots.subList(1, spots.size());
+        List<Wire> wires = new ArrayList<>(panel.wires());
+        wires.add(new Wire(to, (on ? hooks : hooks.reversed()).stream().map(panel::toHere).toList(), cut == null ? plain(level, keeper.pos, end) : cut.wire.away, cut != null && cut.wire.hidden));
+        panel.setWires(wires);
+        stack.remove(AerospaceRegistry.LAYING);
+        if (cut == null) {
+            stack.consume(1, player);
+        }
+        level.playSound(null, last.pos, SoundEvents.LEASH_KNOT_PLACE, SoundSource.BLOCKS, 0.8f, 1);
+        return cut == null ? "done" : "mended";
+    }
+
+    private record Kept(AeroPanelBlockEntity panel, Wire wire) {}
+
+    // The wires that a flap keeps to a servo or to another flap, whichever of its bearings and to whichever of the other's.
+    private static List<Kept> between(Level level, Spot flap, Spot other) {
+        List<Kept> found = new ArrayList<>();
+        for (BlockPos c : flap.part == BEARING ? bearings(level, flap.pos) : List.<BlockPos>of()) {
+            AeroPanelBlockEntity panel = (AeroPanelBlockEntity) level.getBlockEntity(c);
+            for (Wire w : panel.wires()) {
+                Spot end = panel.fromHere(w.end);
+                if (end.part == other.part && (end.pos.equals(other.pos) || end.part == BEARING && flap(level, end.pos).equals(flap(level, other.pos)))) {
+                    found.add(new Kept(panel, w));
+                }
+            }
+        }
+        return found;
+    }
+
+    static void tell(Player player, String what) {
+        player.displayClientMessage(Component.translatable("create_aerospace.wire." + what), true);
+    }
+
+    // ---- by what is lit under the crosshair --------------------------------------------------------------------------
+
+    /** What can be done to a wire or a bearing that needn't be in sight. */
+    public enum Change {
+        HIDE, TAKE;
+
+        static final StreamCodec<ByteBuf, Change> STREAM_CODEC = ByteBufCodecs.VAR_INT.map(i -> values()[Math.floorMod(i, 2)], Change::ordinal);
+    }
+
+    /** Changes the wire a panel keeps to {@code end} (steps), or its bearing (null: with all the wires it keeps). What comes off; null: there is no such thing. */
+    static @Nullable List<ItemStack> change(AeroPanelBlockEntity panel, @Nullable Spot end, Change what) {
+        if (end == null) {
+            if (!panel.hasBearing() || what != Change.TAKE) {
+                return null;
+            }
+            List<ItemStack> parts = panel.wireParts();
+            panel.clearWireParts();
+            return parts;
+        }
+        Wire wire = panel.wires().stream().filter(w -> w.end.equals(end)).findFirst().orElse(null);
+        if (wire == null) {
+            return null;
+        }
+        panel.replaceWire(wire, what == Change.TAKE ? null : wire.toggled());
+        return what == Change.TAKE ? List.of(new ItemStack(AerospaceRegistry.CONTROL_WIRE.get())) : List.of();
+    }
+}

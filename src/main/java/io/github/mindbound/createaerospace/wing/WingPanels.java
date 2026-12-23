@@ -157,16 +157,20 @@ public final class WingPanels {
                 Map.copyOf(cells), Set.copyOf(out));
     }
 
-    /** Every panel of a craft that this version can read, relative to {@code origin}: what its wings are made of. */
-    static List<Panel> onCraft(SubLevel craft, BlockPos origin) {
+    static List<AeroPanelBlockEntity> entities(SubLevel craft) {
         List<AeroPanelBlockEntity> found = new ArrayList<>();
         for (PlotChunkHolder holder : craft.getPlot().getLoadedChunks()) {
             if (holder.getChunk() != null) {
                 collect(holder.getChunk(), found);
             }
         }
+        return found;
+    }
+
+    /** Every panel of a craft that this version can read, relative to {@code origin}: what its wings are made of. */
+    static List<Panel> onCraft(SubLevel craft, BlockPos origin) {
         List<Panel> panels = new ArrayList<>();
-        for (AeroPanelBlockEntity be : found) {
+        for (AeroPanelBlockEntity be : entities(craft)) {
             if (!be.isRemoved() && !be.hasKeptData()) {
                 panels.add(new Panel(be.getBlockPos().subtract(origin), AeroPanelFrame.axes(be.getBlockState()), be.getData()));
             }
@@ -214,7 +218,7 @@ public final class WingPanels {
         if (AeroPanelSharing.isPanel(state)) {
             return foreign(state);
         }
-        return state.canBeReplaced() ? Cell.FREE : Cell.BLOCKED;
+        return AeroPanelSharing.isFree(state) ? Cell.FREE : Cell.BLOCKED;
     }
 
     private static void collect(LevelChunk chunk, List<AeroPanelBlockEntity> out) {

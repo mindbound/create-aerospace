@@ -17,6 +17,8 @@ import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlockEntity;
 import dev.ryanhcode.sable.neoforge.event.ForgeSablePrePhysicsTickEvent;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
+import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
+import dev.ryanhcode.sable.companion.math.Pose3d;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelSerializer;
@@ -44,8 +46,11 @@ import io.github.mindbound.createaerospace.wing.WingPanels;
 import io.github.mindbound.createaerospace.wing.WingSolver;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -60,6 +65,7 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.ServerLevelData;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -81,6 +87,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -118,6 +125,11 @@ public final class WingForcesGameTests {
             Sky sky = new Sky(helper);
             try {
                 test.accept(sky);
+            } catch (GameTestAssertException e) {
+                throw e;
+            } catch (RuntimeException e) { // the report has its message only
+                CreateAerospace.LOGGER.error("[wing forces] thrown in {}", helper.testInfo.getTestName(), e);
+                throw e;
             } finally {
                 sky.clear();
             }
@@ -321,10 +333,19 @@ public final class WingForcesGameTests {
 
         /** Ticks with the craft held still at home, in real time (wings are worked out on another thread), until it is so. */
         void until(ServerSubLevel c, String what, BooleanSupplier so) {
-            repeat(so, () -> {
+            // no joint holds here, and in a long wait what hangs on a bearing glides to where no chunk is loaded: Sable puts it away, its craft with it
+            Map<ServerSubLevel, Pose3d> others = new HashMap<>();
+            container.getAllSubLevels().stream().filter(s -> s != c && !WingFlaps.isFlap(s)).forEach(s -> others.put(s, new Pose3d(s.logicalPose())));
+            Runnable hold = () -> {
                 set(c, home, new Quaterniond(), new Vector3d(), new Vector3d());
+                others.forEach((s, at) -> {
+                    if (!s.isRemoved()) {
+                        set(s, at.position(), at.orientation(), new Vector3d(), new Vector3d());
+                    }
+                });
                 run();
-            });
+            };
+            repeat(so, hold);
             check(so.getAsBoolean(), "never happened: %s", what);
         }
 
@@ -406,6 +427,17 @@ public final class WingForcesGameTests {
         }
 
         void drop(ServerSubLevel c) {
+            drop(c, true);
+        }
+
+        /** Sable's engine keeps a dropped craft's blocks for a while, and the next craft would get them with its place, unseen: emptied first, or left. */
+        void drop(ServerSubLevel c, boolean emptied) {
+            if (emptied && !c.isRemoved()) {
+                BoundingBox3ic b = c.getPlot().getBoundingBox();
+                LevelChunkSection none = new LevelChunkSection(level.registryAccess().registryOrThrow(Registries.BIOME));
+                SectionPos.betweenClosedStream(b.minX() >> 4, b.minY() >> 4, b.minZ() >> 4, b.maxX() >> 4, b.maxY() >> 4, b.maxZ() >> 4)
+                        .forEach(q -> system.getPipeline().handleChunkSectionAddition(none, q.x(), q.y(), q.z(), false));
+            }
             if (!c.isRemoved()) {
                 container.removeSubLevel(c, SubLevelRemovalReason.REMOVED);
             }

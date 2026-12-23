@@ -8,6 +8,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelHistory;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.gametest.WingDesignGameTests.Placed;
+import io.github.mindbound.createaerospace.wire.Wires;
 import io.github.mindbound.createaerospace.wing.WingAssembly;
 import io.github.mindbound.createaerospace.wing.WingDesign;
 import io.github.mindbound.createaerospace.wing.WingHinges;
@@ -85,7 +86,7 @@ public final class WingHingeGameTests {
 
     // ---- what the panels keep ----------------------------------------------------------------------------------------
 
-    /** In every frame, turned every way and mirrored: the same flap, down is down, its levers where they went; a fin's left is a mirrored one's right. */
+    /** In every frame, turned every way and mirrored: the same flap, down is down, its wires where they went; a fin's left is a mirrored one's right. */
     @GameTest(template = EMPTY)
     public static void aHingeTurnsWithItsWing(GameTestHelper helper) {
         List<Placed> fin = new ArrayList<>();
@@ -114,7 +115,7 @@ public final class WingHingeGameTests {
             Vector3D goes = h.axis().crossProduct(Vector3D.PLUS_I);
             assertTrue(helper, goes.dotProduct(c.upright ? Vector3D.PLUS_K : Vector3D.MINUS_J) > 0.99, c.name + ": turns to " + goes);
             assertTrue(helper, Math.abs(h.point().getX() - (c.allMoving ? 0.5 : c.box.from().getX())) < 1e-6, c.name + ": the line at " + h.point());
-            BlockPos lever = c.box.from().offset(-3, 1, 2);
+            Wires.Spot servo = new Wires.Spot(c.box.from().offset(-3, 1, 2), Wires.SERVO), hook = new Wires.Spot(c.box.from().offset(-1, 0, 5), 7);
             for (Rotation rotation : Rotation.values()) {
                 for (Mirror mirror : Mirror.values()) {
                     String how = c.name + ", " + rotation + ", " + mirror + ": ";
@@ -124,10 +125,16 @@ public final class WingHingeGameTests {
                         BlockPos to = StructureTemplate.transform(q.pos(), mirror, rotation, BlockPos.ZERO);
                         AeroPanelBlockEntity was = new AeroPanelBlockEntity(q.pos(), q.state());
                         was.setData(q.data());
-                        was.setLever(true, lever);
+                        was.setBearing();
+                        was.setWires(List.of(new Wires.Wire(was.toHere(servo), List.of(was.toHere(hook)), true, true)));
                         AeroPanelBlockEntity now = load(helper, to, state, was.saveWithoutMetadata(registries(helper)));
                         assertTrue(helper, now.getData().equals(q.data()), how + "saved as " + q.data().hinge() + ", read as " + now.getData().hinge());
-                        assertTrue(helper, StructureTemplate.transform(lever, mirror, rotation, BlockPos.ZERO).equals(now.lever(true)) && now.lever(false) == null, how + "lever at " + now.lever(true));
+                        assertTrue(helper, now.hasBearing() && now.wires().equals(was.wires()), how + "wires " + now.wires());
+                        Wires.Wire wire = now.wires().getFirst();
+                        for (Wires.Spot spot : List.of(servo, hook)) {
+                            Wires.Spot found = now.fromHere(spot == servo ? wire.end() : wire.hooks().getFirst());
+                            assertTrue(helper, found.equals(new Wires.Spot(StructureTemplate.transform(spot.pos(), mirror, rotation, BlockPos.ZERO), spot.part())), how + "a part at " + found);
+                        }
                         turned.add(new Placed(to, state, now.getData()));
                     }
                     Direction wake = rotation.rotate(mirror.mirror(Direction.EAST));
@@ -193,19 +200,19 @@ public final class WingHingeGameTests {
         return null;
     }
 
-    /** What becomes of the flaps in a box: taken away, gone on with, their levers with them. */
+    /** What becomes of the flaps in a box: taken away, gone on with. */
     @GameTest(template = EMPTY)
     public static void aFlapTakesAnothersPlace(GameTestHelper helper) {
         List<Placed> set = with(helper, wing(3, 0, 9, UP), Direction.EAST, SET, new Box(p(2, 0, 1), p(2, 0, 4)), new Box(p(2, 0, 6), p(2, 0, 9)));
         assertTrue(helper, found(set, Direction.EAST).size() == 2, "a pair");
-        record Case(String name, Box box, BlockPos first, int left, List<BlockPos> from) {}
-        for (Case c : List.of(new Case("smaller, its first panel in it", new Box(p(2, 0, 0), p(2, 0, 2)), p(2, 0, 1), 1, List.of(p(2, 0, 1))),
-                new Case("without its first panel", new Box(p(2, 0, 3), p(2, 0, 5)), p(2, 0, 3), 1, List.of(p(2, 0, 1))),
-                new Case("deeper", new Box(p(1, 0, 1), p(2, 0, 4)), p(2, 0, 1), 1, List.of(p(2, 0, 1))),
-                new Case("over both", new Box(p(2, 0, 0), p(2, 0, 9)), p(2, 0, 1), 0, List.of(p(2, 0, 1), p(2, 0, 6))),
-                new Case("beside them", new Box(p(2, 0, 5), p(2, 0, 5)), p(2, 0, 5), 2, List.of()))) {
+        record Case(String name, Box box, BlockPos first, int left) {}
+        for (Case c : List.of(new Case("smaller, its first panel in it", new Box(p(2, 0, 0), p(2, 0, 2)), p(2, 0, 1), 1),
+                new Case("without its first panel", new Box(p(2, 0, 3), p(2, 0, 5)), p(2, 0, 3), 1),
+                new Case("deeper", new Box(p(1, 0, 1), p(2, 0, 4)), p(2, 0, 1), 1),
+                new Case("over both", new Box(p(2, 0, 0), p(2, 0, 9)), p(2, 0, 1), 0),
+                new Case("beside them", new Box(p(2, 0, 5), p(2, 0, 5)), p(2, 0, 5), 2))) {
             WingHinges.Plan plan = WingHinges.plan(snapshot(set, Map.of()).panels(), Direction.EAST, List.of(c.box), Angles.USUAL);
-            assertTrue(helper, plan.refusal() == null && plan.from().equals(Map.of(c.first, c.from)), c.name + ": " + plan.refusal() + ", from " + plan.from());
+            assertTrue(helper, plan.refusal() == null, c.name + ": " + plan.refusal());
             List<Placed> then = with(helper, set, Direction.EAST, Angles.USUAL, c.box);
             List<Hinge> all = found(then, Direction.EAST);
             assertTrue(helper, all.size() == c.left + 1 && all.stream().allMatch(h -> h.fault() == null), c.name + ": " + all);
@@ -233,7 +240,7 @@ public final class WingHingeGameTests {
         for (Angles by : new Angles[] {SET, null}) {
             Box over = new Box(p(2, 0, 3), p(2, 0, 4));
             WingHinges.Plan plan = WingHinges.plan(snapshot(printed, Map.of()).panels(), Direction.EAST, List.of(over), by);
-            assertTrue(helper, plan.refusal() == null && plan.from().equals(by == null ? Map.of() : Map.of(p(2, 0, 3), List.of())), "over old marks: " + plan);
+            assertTrue(helper, plan.refusal() == null, "over old marks: " + plan);
             List<Placed> then = with(helper, printed, Direction.EAST, by, over);
             assertTrue(helper, found(then, Direction.EAST).stream().filter(h -> h.fault() == null).count() == (by == null ? 2 : 3), "over old marks: " + found(then, Direction.EAST));
             assertTrue(helper, then.stream().filter(q -> q.pos().getZ() > 2 && q.pos().getZ() < 5 && q.data().hinge() != null).count() == (by == null ? 0 : 2), "old marks stay under it");
@@ -397,9 +404,9 @@ public final class WingHingeGameTests {
         helper.succeed();
     }
 
-    /** A new flap goes on with the levers of the one it takes the place of, its first panel's own first; drawn where there is none it has none. */
+    /** A bearing is its panel's: whatever becomes of the flap, it and its wires stay, and an undo brings no second one. */
     @GameTest(template = FIELD)
-    public static void leversGoOnWithTheFlap(GameTestHelper helper) {
+    public static void theBearingStaysOnItsPanel(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos base = new BlockPos(6, 335, 12);
         for (int z = 0; z < 8; z++) {
@@ -408,32 +415,28 @@ public final class WingHingeGameTests {
             }
         }
         BlockPos on = helper.absolutePos(base);
-        java.util.function.BiConsumer<@Nullable Angles, Box> set = (angles, b) -> {
+        java.util.function.BiFunction<@Nullable Angles, Box, List<AeroPanelEdits.Change>> set = (angles, b) -> {
             WingPanels.Snapshot s = WingPanels.gather(level, on);
             WingHinges.Plan plan = WingHinges.plan(s.panels(), Direction.EAST, List.of(b), angles);
-            assertTrue(helper, plan.refusal() == null && WingHinges.set(level, s, on, plan, q -> true).refused().isEmpty(), "refused: " + plan.refusal());
+            AeroPanelEdits.Result done = plan.refusal() == null ? WingHinges.set(level, s, on, plan, q -> true) : null;
+            assertTrue(helper, done != null && done.refused().isEmpty(), "refused: " + plan.refusal());
+            return done.changes();
         };
         java.util.function.IntFunction<AeroPanelBlockEntity> at = z -> (AeroPanelBlockEntity) level.getBlockEntity(on.offset(1, 0, z));
-        BlockPos a = on.offset(0, 1, 0), b = on.offset(0, 1, 5), c = on.offset(0, 2, 0);
-        set.accept(SET, new Box(p(1, 0, 0), p(1, 0, 2)));
-        set.accept(SET, new Box(p(1, 0, 3), p(1, 0, 5)));
-        at.apply(0).setLever(true, a);
-        at.apply(0).setLever(false, c);
-        at.apply(3).setLever(true, b);
-        set.accept(Angles.USUAL, new Box(p(1, 0, 3), p(1, 0, 5)));
-        assertTrue(helper, b.equals(at.apply(3).lever(true)), "its angles changed: " + at.apply(3).lever(true));
-        set.accept(SET, new Box(p(1, 0, 2), p(1, 0, 4))); // over parts of both, the second one's first panel in it
-        assertTrue(helper, b.equals(at.apply(3).lever(true)) && at.apply(3).lever(false) == null, "over both: " + at.apply(3).lever(true) + ", " + at.apply(3).lever(false));
-        set.accept(null, new Box(p(1, 0, 3), p(1, 0, 3)));
-        set.accept(SET, new Box(p(1, 0, 0), p(1, 0, 2)));
-        assertTrue(helper, at.apply(0).lever(true) == null && at.apply(0).lever(false) == null, "drawn where none was: " + at.apply(0).lever(true));
-        at.apply(0).setLever(true, a);
-        at.apply(0).setLever(false, c);
-        set.accept(SET, new Box(p(1, 0, 1), p(1, 0, 4)));
-        assertTrue(helper, a.equals(at.apply(1).lever(true)) && c.equals(at.apply(1).lever(false)), "from another first panel: " + at.apply(1).lever(true) + ", " + at.apply(1).lever(false));
-        at.apply(7).accept(at.apply(1)); // as a schematic printed over it does
-        BlockPos by = p(0, 0, 6);
-        assertTrue(helper, a.offset(by).equals(at.apply(7).lever(true)) && c.offset(by).equals(at.apply(7).lever(false)), "printed over: " + at.apply(7).lever(true) + ", " + at.apply(7).lever(false));
+        AeroPanelHistory history = AeroPanelHistory.of(UUID.randomUUID());
+        history.record(level.dimension(), 1, set.apply(SET, new Box(p(1, 0, 0), p(1, 0, 3))));
+        WingFlapGameTests.wire(level, on.offset(1, 0, 2), on.offset(0, 1, 5), true);
+        List<Wires.Wire> wires = at.apply(2).wires();
+        List<Runnable> steps = List.of(() -> history.undo(level.getServer()), () -> history.redo(level.getServer()), () -> set.apply(Angles.USUAL, new Box(p(1, 0, 2), p(1, 0, 4))),
+                () -> set.apply(null, new Box(p(1, 0, 3), p(1, 0, 3))), () -> set.apply(SET, new Box(p(1, 0, 1), p(1, 0, 6))));
+        for (int i = 0; i < steps.size(); i++) {
+            steps.get(i).run();
+            for (int z = 0; z < 8; z++) {
+                assertTrue(helper, at.apply(z).hasBearing() == (z == 2) && at.apply(z).wires().equals(z == 2 ? wires : List.of()), "step " + i + ": at " + z + " " + at.apply(z).wires());
+            }
+        }
+        at.apply(7).accept(at.apply(2)); // as a schematic printed over it does
+        assertTrue(helper, at.apply(7).hasBearing() && at.apply(7).wires().equals(wires), "printed over: " + at.apply(7).wires());
         helper.succeed();
     }
 
