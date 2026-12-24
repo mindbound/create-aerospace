@@ -51,8 +51,12 @@ public final class AerospaceRegistry {
     public static final DeferredBlock<FittingsBlock> FITTINGS = BLOCKS.register("fittings", () -> new FittingsBlock(FittingsBlock.defaultProperties()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FittingsBlockEntity>> FITTINGS_ENTITY =
             BLOCK_ENTITIES.register("fittings", () -> BlockEntityType.Builder.of(FittingsBlockEntity::new, FITTINGS.get()).build(null));
-    public static final DeferredItem<FittingItem> SERVO = ITEMS.register("servo", () -> new FittingItem(FITTINGS.get(), true, new Item.Properties()));
-    public static final DeferredItem<FittingItem> WIRE_HOOK = ITEMS.register("wire_hook", () -> new FittingItem(FITTINGS.get(), false, new Item.Properties()));
+    public static final DeferredItem<FittingItem> SERVO = ITEMS.register("servo", () -> new FittingItem(FITTINGS.get(), FittingsBlockEntity.Device.SERVO, new Item.Properties()));
+    public static final DeferredItem<FittingItem> WIRE_HOOK = ITEMS.register("wire_hook", () -> new FittingItem(FITTINGS.get(), null, new Item.Properties()));
+    public static final DeferredItem<FittingItem> CONTROL_STICK =
+            ITEMS.register("control_stick", () -> new FittingItem(FITTINGS.get(), FittingsBlockEntity.Device.STICK, new Item.Properties()));
+    public static final DeferredItem<FittingItem> RUDDER_PEDALS =
+            ITEMS.register("rudder_pedals", () -> new FittingItem(FITTINGS.get(), FittingsBlockEntity.Device.PEDALS, new Item.Properties()));
     public static final DeferredItem<Item> WIRE_BEARING = ITEMS.registerSimpleItem("wire_bearing");
     public static final DeferredItem<ControlWireItem> CONTROL_WIRE = ITEMS.register("control_wire", () -> new ControlWireItem(new Item.Properties()));
     /** On a control wire in hand; not saved. */

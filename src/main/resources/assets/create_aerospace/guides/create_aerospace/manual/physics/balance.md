@@ -63,7 +63,7 @@ The tail's angle is the glider's speed control:
 
 You can set this angle in the design, as incidence on the Chord tab. Or give the elevators a **neutral** angle on the Flaps tab, with the trailing edge up. That works without a new design.
 
-To change it in flight, let a second servo that [holds](../parts/servo.md) pull the elevators. That is what pilots call trimming, and [Steering it](../start/steering.md) shows how.
+To change it in flight, let a servo that [holds](../parts/servo.md) pull the elevators as well. That is what pilots call trimming, and [Steering it](../start/steering.md) shows how.
 
 ## The slow swing
 

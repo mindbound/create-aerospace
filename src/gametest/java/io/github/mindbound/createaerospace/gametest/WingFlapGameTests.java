@@ -228,7 +228,7 @@ public final class WingFlapGameTests {
         if (!level.getBlockState(servo).is(AerospaceRegistry.FITTINGS)) {
             level.setBlock(servo, AerospaceRegistry.FITTINGS.get().defaultBlockState(), 3);
             FittingsBlockEntity f = (FittingsBlockEntity) level.getBlockEntity(servo);
-            f.addServo(5, FittingsBlockEntity.turnOf(f.axes(), Direction.WEST));
+            f.add(FittingsBlockEntity.Device.SERVO, 5, FittingsBlockEntity.turnOf(f.axes(), Direction.WEST));
         }
         Direction side = ((FittingsBlockEntity) level.getBlockEntity(servo)).red();
         for (BlockPos at : List.of(servo.relative(side), servo.relative(side.getOpposite()))) {

@@ -12,6 +12,9 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
@@ -30,6 +33,12 @@ public final class WireClient {
         NeoForge.EVENT_BUS.addListener(WirePicking::onClientTick);
         NeoForge.EVENT_BUS.addListener(WirePicking::onHighlight);
         NeoForge.EVENT_BUS.addListener(WireClient::onTooltip);
+        modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(PilotSeat.LOOK));
+        modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAbove(VanillaGuiLayers.HOTBAR, CreateAerospace.id("controls"), PilotSeat::draw));
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PilotSeat::onInteraction);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PilotSeat::onMovementInput);
+        NeoForge.EVENT_BUS.addListener(PilotSeat::onTurn);
+        NeoForge.EVENT_BUS.addListener(PilotSeat::onClientTick);
     }
 
     private static void onTooltip(ItemTooltipEvent event) {

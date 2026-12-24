@@ -10,11 +10,11 @@ item_ids:
 
 # Control Wire
 
-Carries the pull of a [servo](servo.md) to a flap, or from one flap to the next.
+Carries the pull of a [control stick, pedals](control_stick.md) or a [servo](servo.md) to a flap, or from one flap to the next.
 
 ## Laying one
 
-1. Click a servo, or a flap with a [wire bearing](wire_bearing.md).
+1. Click a servo, a stick, pedals, or a flap with a [wire bearing](wire_bearing.md).
 2. Click [hooks](wire_hook.md) on the way, if you want any.
 3. Click the other end.
 
@@ -33,28 +33,29 @@ A wire has two strands, a red one and a blue one. **Lay a wire again between the
 | flap to flap, plain | both go the same way | both go the same way |
 | flap to flap, crossed | they go opposite ways | they go opposite ways |
 
+A wire from a stick or pedals is plain when the craft does what you steer, wherever the flap is. Crossed, it does the opposite.
+
 ![A plain and a crossed wire](crossed.png)
 
 *Plain on the left, crossed on the right.*
 
-## More than one servo
+## More than one pull
 
-A flap can hang on several servos. Their pulls are added, and the sum stops at 15. So one flap can do two jobs:
+A flap can hang on several servos, and on the stick and the pedals too. Their pulls are added, and the sum stops at 15. So one flap can do two jobs:
 
-- **Elevons**: the flaps of a wing without a tail, for both roll and pitch. Wire the pitch servo plain to both, and the roll servo plain to one and crossed to the other.
-- **Flaperons**: ailerons that also go down together for slow flight. Wire the roll servo plain to one and crossed to the other, and a second servo plain to both. Its blue side lowers them.
+- **Elevons**: the flaps of a wing without a tail, for both roll and pitch. Lay two wires from the stick to each of them, one for roll and one for pitch.
+- **Flaperons**: ailerons that also go down together for slow flight. Wire them to the stick for roll, and a servo plain to both. Its blue side lowers them.
+- **Trim**: a servo on the elevators that [holds](servo.md) its place. It sets the speed the craft flies by itself, and the stick works from there.
 
-- **Trim**: a second servo on the elevators that [holds](servo.md) its place. It sets the speed the craft flies by itself, and the levers work from there.
-
-What one servo holds, the other no longer has: with flaperons all the way down, only half of the roll is left.
+What one of them holds, the other no longer has: with flaperons all the way down, only half of the roll is left.
 
 One servo can also move a whole row of flaps. Wire it to the first, and lay wires on from flap to flap.
 
 ## Seeing them
 
-Hold a wrench or any wire part and all wires show through walls. A wire from a servo has a red and a blue strand. A wire from flap to flap is light gray.
+Hold a wrench or any wire part and all wires show through walls. A wire from a servo, a stick or pedals has a red and a blue strand. A wire from flap to flap is light gray.
 
-An **orange** wire pulls nothing, and without another servo its flap goes to neutral. Point at it with a wrench in your main hand to read why:
+An **orange** wire pulls nothing, and without another one its flap goes to neutral. Point at it with a wrench in your main hand to read why:
 
 - **It is cut**: a part on its way is gone. Lay the wire again between the same ends to mend it. You need a wire in your hand, but it isn't used up.
 - **An end is on no flap, or on one that isn't whole**: put the missing panels back and draw that flap again on the diagram. Laying the wire again doesn't help.

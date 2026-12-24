@@ -30,5 +30,7 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 - A flap is drawn a tenth of a second late.
 - A button that is pressed at the moment a craft is assembled or taken apart stays pressed. Break it and put it back.
 - Wires stay on one craft. They can't go from one craft to another.
-- You can't put a servo or hook on the floor you stand on.
+- You can't put a servo, a hook, a stick or pedals on the floor you stand on.
+- A wire from the stick settles which way its flap goes when you lay it. Build on in front or behind afterward, and a flap near the middle may want its wire crossed. On the ground only what stands within 16 blocks of the stick counts, another craft too. Wire a longer craft once it is assembled.
+- On a server you have the controls a moment after the click, when the message and the small display appear. Until then Left Shift still gets you off the seat.
 - On a server, hitting a part from a seat may do nothing. Land and get up first, then hit it again.

@@ -76,20 +76,24 @@ What the diagram and the wires say, and what to do about it.
 
 | It says | Do this |
 |---|---|
-| Start at a servo or a flap's wire bearing | a wire can't begin at a hook |
+| Start at a servo, a stick, pedals or a flap's wire bearing | a wire can't begin at a hook |
+| Roll, Pitch or Yaw: now over hooks, or straight to the flap | go on to the flap that is to do this |
+| Wired for roll, pitch or yaw: the flap goes the way you steer | nothing. Lay another wire over the same two ends only if you want the opposite |
 | Too far: 32 blocks at most from one to the next | put a hook on the way |
 | This wire bearing keeps 8 wires already | go on from another flap's bearing |
 | No wire bearing on this flap | put one on it |
 | This panel is in no flap | draw the flap on the diagram first |
 | This flap isn't whole | a panel of it is missing. Mend the wing, remove the flap on the Flaps tab and draw it again |
 | The wire begun can't come to this craft | start again at an end on this craft |
-| One servo to a block's face | use another face |
-| No room for it there | aim at a free spot of the face. A servo needs two places side by side |
-| The other end goes to a flap's wire bearing | a wire can't join two servos. End it on a flap |
+| One of these to a block's face | use another face |
+| It goes on a floor | a stick and pedals stand on top of a block |
+| No room for it there | aim at a free spot of the face. A servo needs two places side by side, a stick two by two, pedals a whole edge of the block |
+| The other end goes to a flap's wire bearing | a wire can't join two servos or a servo and a stick. End it on a flap |
 | Holding | a signal moves the servo slowly, and it stays there |
 | Centering | the servo goes back to the middle without a signal. If it says where it stood, that place is gone |
-| Both ends are on the same flap | end the wire on a servo or on another flap |
+| Someone else has these controls | wait until they let go |
+| Both ends are on the same flap | end the wire on a servo, a stick, pedals or another flap |
 | This flap has a wire bearing | one is enough. Lay the wire to that one |
 | 16 hooks at most | use fewer hooks. They can be up to 32 blocks apart |
-| A wire takes hold of servos, hooks and wire bearings | click one of these |
+| A wire takes hold of servos, sticks, pedals, hooks and wire bearings | click one of these |
 | You can't change this here | this place is protected |

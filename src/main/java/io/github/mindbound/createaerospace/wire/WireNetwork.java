@@ -5,6 +5,8 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
+import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
+import io.github.mindbound.createaerospace.wire.client.PilotSeat;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -15,18 +17,22 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.Tags;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
 
-/** What a player does to the wire or bearing lit under the crosshair, which may be inside a wing where no block click reaches it. The client isn't trusted. */
+/**
+ * What a player does to the wire or bearing lit under the crosshair, which may be inside a wing where no block click reaches it, and with a stick and pedals in
+ * hand. The client isn't trusted.
+ */
 public final class WireNetwork {
 
     private WireNetwork() {}
 
-    public static final String VERSION = "1";
+    public static final String VERSION = "2";
     /** Beyond the player's own reach, in blocks: what is lit lies beside the line of sight, and a craft moves on meanwhile. */
     static final double SLOP = 3;
 
@@ -42,8 +48,53 @@ public final class WireNetwork {
         }
     }
 
+    /** How far a pilot moves a stick (else pedals), -1 to 1 ({@link FittingsBlockEntity#steer}); {@code on} false: lets go of it. */
+    public record Steer(BlockPos at, boolean stick, boolean on, float x, float y) implements CustomPacketPayload {
+        public static final Type<Steer> TYPE = new Type<>(CreateAerospace.id("steer"));
+        public static final StreamCodec<ByteBuf, Steer> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Steer::at, ByteBufCodecs.BOOL, Steer::stick,
+                ByteBufCodecs.BOOL, Steer::on, ByteBufCodecs.FLOAT, Steer::x, ByteBufCodecs.FLOAT, Steer::y, Steer::new);
+
+        @Override
+        public Type<Steer> type() {
+            return TYPE;
+        }
+    }
+
+    /** Tells a player that a stick (else pedals) is in their hands now, or no more. */
+    public record Hold(BlockPos at, boolean stick, boolean yours) implements CustomPacketPayload {
+        public static final Type<Hold> TYPE = new Type<>(CreateAerospace.id("hold"));
+        public static final StreamCodec<ByteBuf, Hold> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Hold::at, ByteBufCodecs.BOOL, Hold::stick,
+                ByteBufCodecs.BOOL, Hold::yours, Hold::new);
+
+        @Override
+        public Type<Hold> type() {
+            return TYPE;
+        }
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar(VERSION).playToServer(Edit.TYPE, Edit.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
+        event.registrar(VERSION).playToServer(Edit.TYPE, Edit.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload))
+                .playToServer(Steer.TYPE, Steer.STREAM_CODEC, (payload, context) -> steer((ServerPlayer) context.player(), payload))
+                // a lambda: a method reference would load the client class on a dedicated server
+                .playToClient(Hold.TYPE, Hold.STREAM_CODEC, (payload, context) -> PilotSeat.hold(payload));
+    }
+
+    /** False: it isn't this player's. */
+    public static boolean steer(ServerPlayer player, Steer steer) {
+        ServerLevel level = player.serverLevel();
+        Device d = steer.stick ? Device.STICK : Device.PEDALS;
+        if (!level.isLoaded(steer.at) || !(level.getBlockEntity(steer.at) instanceof FittingsBlockEntity f) || !player.getUUID().equals(f.pilot(d))) {
+            if (steer.on) { // or a client that thinks so would go on
+                PacketDistributor.sendToPlayer(player, new Hold(steer.at, steer.stick, false));
+            }
+            return false;
+        }
+        if (steer.on) {
+            f.steer(d, player, steer.x, steer.y);
+        } else {
+            f.letGo(d);
+        }
+        return true;
     }
 
     /** Null, or why nothing was done. */

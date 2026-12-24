@@ -167,6 +167,20 @@ public final class WingPanels {
                 Map.copyOf(cells), Set.copyOf(out), Map.copyOf(held));
     }
 
+    /** Every panel of the craft holding {@code at}, or on the ground those in the chunks within some 64 blocks of it. */
+    public static List<AeroPanelBlockEntity> near(Level level, BlockPos at) {
+        SubLevel craft = Sable.HELPER.getContaining(level, at);
+        List<AeroPanelBlockEntity> found = craft != null ? entities(craft) : new ArrayList<>();
+        for (int cx = (at.getX() >> 4) - 4; craft == null && cx <= (at.getX() >> 4) + 4; cx++) {
+            for (int cz = (at.getZ() >> 4) - 4; cz <= (at.getZ() >> 4) + 4; cz++) {
+                if (level.hasChunk(cx, cz)) {
+                    collect(level.getChunk(cx, cz), found);
+                }
+            }
+        }
+        return found;
+    }
+
     static List<AeroPanelBlockEntity> entities(SubLevel craft) {
         List<AeroPanelBlockEntity> found = new ArrayList<>();
         for (PlotChunkHolder holder : craft.getPlot().getLoadedChunks()) {

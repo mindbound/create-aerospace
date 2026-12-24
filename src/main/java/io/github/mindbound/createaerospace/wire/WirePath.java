@@ -5,6 +5,7 @@ import io.github.mindbound.createaerospace.wing.WingHinges;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,12 +13,12 @@ import java.util.List;
 /**
  * Where a wire runs, for who draws it, picks it and asks whether it is in reach: its places from the bearing that keeps it, and at each how far its
  * red strand lies beside its middle, the blue one as far on the other side. On a servo's wire the red strand is the one that a signal into the red side
- * pulls: it goes onto each part on the side that turns it the way the pull does. Between two flaps it only shows which way they go together.
+ * pulls, on a stick's the one that leaning to the red side or pulling back does, on the pedals' the foot on the red side: it goes onto each part on the side that turns it the way the pull does. Between two flaps it only shows which way they go together.
  */
 public record WirePath(List<Vec3> places, List<Vec3> red, boolean isCut) {
 
-    /** How far from the middle the strands take hold: at a servo's hub, at a hook, and at a bearing as a part of half the wing's thickness (inside its skin). */
-    private static final double HUB = 1.5 / 16, HOOK = 1 / 32.0, SKIN = 0.6;
+    /** How far from the middle the strands take hold: at a hub, on the pedals' bar, at a hook, and at a bearing as a part of half the wing's thickness (inside its skin). */
+    private static final double HUB = 1.5 / 16, BAR = 4 / 16.0, HOOK = 1 / 32.0, SKIN = 0.6;
 
     public static WirePath of(Level level, AeroPanelBlockEntity panel, Wires.Wire wire) {
         List<Wires.Spot> spots = Wires.spots(panel, wire);
@@ -26,7 +27,7 @@ public record WirePath(List<Vec3> places, List<Vec3> red, boolean isCut) {
         int last = at.size() - 1;
         for (int k = 0; k <= last; k++) {
             Vec3 in = k == 0 ? Vec3.ZERO : at.get(k).subtract(at.get(k - 1)).normalize(), out = k == last ? in : at.get(k + 1).subtract(at.get(k)).normalize();
-            red.add(k == 0 ? end(level, spots.get(k), out, between || wire.away()) : k == last ? end(level, spots.get(k), in, wire.away()) : over(in, out, red.get(k - 1)));
+            red.add(k == 0 ? end(level, spots.get(k), out, between || wire.away(), null) : k == last ? end(level, spots.get(k), in, wire.away(), k == 1 ? null : red.get(k - 1)) : over(in, out, red.get(k - 1)));
         }
         return new WirePath(at, red, Wires.isCut(level, panel, wire));
     }
@@ -35,16 +36,16 @@ public record WirePath(List<Vec3> places, List<Vec3> red, boolean isCut) {
         return Vec3.atLowerCornerOf(d.getNormal());
     }
 
-    // The pulled strand moves along d; w is the axis the part turns about with it, and w x (d x w) = d.
-    private static Vec3 end(Level level, Wires.Spot s, Vec3 d, boolean away) {
+    // The pulled strand moves along d; w is the axis the part turns about with it, and w x (d x w) = d. before: on which side it comes from a hook
+    private static Vec3 end(Level level, Wires.Spot s, Vec3 d, boolean away, @Nullable Vec3 before) {
         Vec3 w, other;
         double r;
         if (Wires.place(level, s) == null) {
             return Vec3.ZERO;
         } else if (level.getBlockEntity(s.pos()) instanceof FittingsBlockEntity f) {
-            other = vector(FittingsBlockEntity.direction(f.axes(), f.servoTurn()));
-            w = other.cross(vector(f.red())); // its pointer swings to the red side
-            r = HUB;
+            other = vector(f.pointer(s.part()));
+            w = other.cross(vector(f.swing(s.part())));
+            r = s.part() == Wires.YAW ? BAR : HUB;
         } else {
             AeroPanelBlockEntity panel = (AeroPanelBlockEntity) level.getBlockEntity(s.pos());
             WingHinges.Collar collar = panel.collar();
@@ -53,7 +54,10 @@ public record WirePath(List<Vec3> places, List<Vec3> red, boolean isCut) {
             r = SKIN * collar.half();
         }
         Vec3 side = d.cross(w);
-        return (side.length() < 0.1 ? other.cross(w) : side).normalize().scale(r); // a leg along the axis: as one from ahead
+        if (side.length() < 0.1) { // a leg along the axis: as it comes, or as one from ahead
+            side = before == null ? other.cross(w) : before.subtract(d.scale(before.dot(d)));
+        }
+        return side.normalize().scale(r);
     }
 
     // Round a hook the strands lie side by side across the bend, each on the side it came on.

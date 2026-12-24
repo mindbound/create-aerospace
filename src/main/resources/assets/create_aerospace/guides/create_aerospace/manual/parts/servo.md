@@ -14,7 +14,7 @@ Turns redstone into a pull on the [control wires](control_wire.md) that run to i
 
 ## Placing
 
-It goes on any solid face: floor, wall or ceiling. One servo fits on a face, beside [hooks](wire_hook.md). On a floor its arm points the way you look. On a wall it points up. A click with a wrench turns it by 90 degrees.
+It goes on any solid face: floor, wall or ceiling. One servo fits on a face, beside [hooks](wire_hook.md). To steer by hand you don't need one: take the [control stick](control_stick.md). On a floor its arm points the way you look. On a wall it points up. A click with a wrench turns it by 90 degrees.
 
 ![The servo from above](servo.png)
 
@@ -49,7 +49,7 @@ A servo works in one of two ways. **Click it with both hands empty** to change i
 |---|---|---|
 | A signal | pulls at once, as hard as it is strong | moves the pull slowly, for as long as it lasts |
 | Without one | the pull goes back to 0 | the pull stays where it is |
-| Good for | the levers you steer with | trim, landing flaps |
+| Good for | levers and other controls you steer with | trim, landing flaps |
 
 A new servo centers.
 

@@ -29,6 +29,7 @@ navigation:
 
 - The craft isn't assembled. On the ground flaps are part of the wing.
 - The wire is orange. Point at it with a wrench to read why. If it is cut, lay it again. If the flap isn't whole, mend the wing and draw the flap again.
+- Nobody has the stick, or its wire goes to the other half of its foot. The front half is for pitch, the rear half for roll.
 - Nothing comes in at the servo's red or blue side. It reads only those two. Look at it with goggles.
 - A diagram or a painting hangs on the flap. Take it down.
 - Something else is wrong with the flap itself. Pick it on the Flaps tab: the diagram says what.
@@ -38,6 +39,12 @@ navigation:
 Its servo holds. You see a brass wheel under its arm. Click the servo with both hands empty, and it goes back to the middle whenever the signal ends.
 
 If it runs on by itself, a signal is still on. Look for a button that stays pressed, break it and put it back.
+
+## The stick does nothing
+
+- You have it only after a click on it, with no wrench and no part for the wires in either hand. The display beside the hotbar shows that you do.
+- Another player has it.
+- Another mod's desk or joystick has the mouse. Leave that one first.
 
 ## The craft forgot which way it flies
 

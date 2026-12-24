@@ -9,6 +9,7 @@ import com.simibubi.create.content.schematics.requirement.ItemRequirement;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
+import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -56,8 +57,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Small parts of a wire drive on a block's face, up to 16 to a face ({@link FittingsBlockEntity}): hooks that lead control wires round corners, and a
- * servo that pulls them. The state has the aero panel's own frame ({@link AeroPanelFrame}), so whatever turns or mirrors the block turns the
+ * Small parts of a wire drive on a block's face, up to 16 to a face ({@link FittingsBlockEntity}): hooks that lead control wires around corners, and what
+ * pulls them: a servo, a control stick, rudder pedals. The state has the aero panel's own frame ({@link AeroPanelFrame}), so whatever turns or mirrors the block turns the
  * parts and leaves its data alone.
  *
  * <p>It collides as a plate one pixel thick, which isn't drawn: a block that nothing can touch has no mass to Sable, which then drops a second copy
@@ -163,7 +164,7 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
     @Override
     public boolean canConnectRedstone(BlockState state, BlockGetter level, BlockPos pos, @Nullable Direction toward) {
         FittingsBlockEntity f = at(level, pos);
-        return f != null && f.servo() >= 0 && toward != null && toward.getAxis() == f.red().getAxis();
+        return f != null && f.has(Device.SERVO) && toward != null && toward.getAxis() == f.red().getAxis();
     }
 
     // ---- clicks ----------------------------------------------------------------------------------------------------
@@ -191,12 +192,9 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
                 tile = FittingsBlockEntity.step(tile, beside);
             }
             if (!level.isClientSide) {
-                if (tile >= 0 && item.put(f, tile, new UseOnContext(player, hand, hit))) {
+                if (item.put(f, tile, new UseOnContext(player, hand, hit))) {
                     level.playSound(null, pos, soundType.getPlaceSound(), SoundSource.BLOCKS, 1, 1);
                     stack.consume(1, player);
-                } else {
-                    player.displayClientMessage(Component.translatable(f.servo() >= 0 && item == AerospaceRegistry.SERVO.get()
-                            ? "create_aerospace.fittings.one_servo" : "create_aerospace.fittings.no_room"), true);
                 }
             }
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
@@ -210,14 +208,24 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
     /** Whether the player's click there changes how the servo works. With a wire part or a wrench in the other hand the click is that one's. */
     public static boolean isSwitched(Level level, Player player, BlockHitResult hit) {
         FittingsBlockEntity f = at(level, hit.getBlockPos());
-        ItemStack other = player.getOffhandItem();
         return f != null && f.partAt(tileAt(f.getBlockState(), hit)) == Wires.SERVO && player.mayBuild() && player.getMainHandItem().isEmpty()
-                && !(other.getItem() instanceof FittingItem || other.getItem() instanceof ControlWireItem || other.is(Tags.Items.TOOLS_WRENCH));
+                && !isForWires(player.getOffhandItem());
     }
 
-    /** An empty hand's click on the servo, as on a comparator: whether it holds. */
+    private static boolean isForWires(ItemStack stack) {
+        return stack.getItem() instanceof FittingItem || stack.getItem() instanceof ControlWireItem || stack.is(AerospaceRegistry.WIRE_BEARING) || stack.is(Tags.Items.TOOLS_WRENCH);
+    }
+
+    /** A click on the stick or the pedals takes the controls, whatever else is in hand; an empty hand's on the servo, as on a comparator, sets whether it holds. */
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (at(level, pos) instanceof FittingsBlockEntity f && Device.of(f.partAt(tileAt(state, hit))) instanceof Device d && d != Device.SERVO
+                && !isForWires(player.getMainHandItem()) && !isForWires(player.getOffhandItem()) && !player.isSecondaryUseActive() && !player.isFakePlayer()) {
+            if (!level.isClientSide && f.takeControls(d, player) instanceof String why) {
+                player.displayClientMessage(Component.translatable("create_aerospace." + why), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
         if (!isSwitched(level, player, hit)) {
             return InteractionResult.PASS;
         }
@@ -231,15 +239,15 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
-    /** A wrench turns the servo. */
+    /** A wrench turns a device. */
     @Override
     public InteractionResult onWrenched(BlockState state, UseOnContext context) {
         Level level = context.getLevel();
         FittingsBlockEntity f = at(level, context.getClickedPos());
-        if (f == null || f.partAt(tileAt(state, hit(context))) != Wires.SERVO) {
+        if (f == null || !(Device.of(f.partAt(tileAt(state, hit(context)))) instanceof Device d)) {
             return InteractionResult.PASS;
         }
-        if (!level.isClientSide && f.turnServo()) {
+        if (!level.isClientSide && Wires.placed(level, context.getClickedPos(), d, () -> f.turnOn(d))) {
             IWrenchable.playRotateSound(level, context.getClickedPos());
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
@@ -305,8 +313,7 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
     @Override
     public ItemStack getCloneItemStack(BlockState state, HitResult target, LevelReader level, BlockPos pos, Player player) {
         FittingsBlockEntity f = at(level, pos);
-        boolean servo = f != null && target instanceof BlockHitResult hit && f.partAt(tileAt(state, hit)) == Wires.SERVO;
-        return new ItemStack(servo ? AerospaceRegistry.SERVO.get() : AerospaceRegistry.WIRE_HOOK.get());
+        return f != null && target instanceof BlockHitResult hit && Device.of(f.partAt(tileAt(state, hit))) instanceof Device d ? d.item() : new ItemStack(AerospaceRegistry.WIRE_HOOK.get());
     }
 
     @Override

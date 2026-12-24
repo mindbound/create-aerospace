@@ -20,7 +20,7 @@ Three kinds of flaps steer an aircraft, each about one axis.
 
 *Which way the craft goes when a flap moves.*
 
-It is easiest to do all this while the glider stands on the ground, before it is a craft. If it is one already, put a Physics Assembler on it and pull the lever to take it apart.
+It is easiest to do all this while the glider stands on the ground, before it is a craft. If it is one already, put a Physics Assembler on it and pull the lever to take it apart. Then break the assembler.
 
 ## Set the flaps
 
@@ -36,59 +36,72 @@ A dark bar now marks each aileron's hinge. The tail and the fin turn as a whole 
 ## Wire them
 
 1. Put a [wire bearing](../parts/wire_bearing.md) on every flap. One is enough for a flap.
-2. Put three [servos](../parts/servo.md) on top of the fuselage, one block each, as in the picture below. Look toward the nose while you place them, so that their arms point ahead. The **red side** is then on the right.
-3. Put a plank on each side of the fuselage beside every servo, and a lever on each plank. One lever then stands at the servo's red side and one at its blue side.
-4. Put a Create seat on top of the 10th block from the nose. From there you reach all six levers in flight.
-5. Join the planks and the seat to the craft with Honey Glue, or they stay behind when you assemble it.
-6. Lay the [control wire](../parts/control_wire.md). Click the servo, click a [hook](../parts/wire_hook.md) if you need a corner, click the flap.
+2. Put a Create seat on top of the 10th block from the nose, and join it to the craft with Honey Glue, or it stays behind when you assemble the craft.
+3. Stand behind the seat and look toward the nose. Put the [rudder pedals](../parts/control_stick.md) on top of the 9th block, at its far edge. Then put the control stick on the same block, behind the pedals.
+4. Lay the [control wires](../parts/control_wire.md), each of them once. Click the stick or the pedals, click a [hook](../parts/wire_hook.md) if you need a corner, click the flap.
 
-| Wire | Lay it | Red lever does |
-|---|---|---|
-| Roll servo to the right aileron | once: plain | right aileron up |
-| Roll servo to the left aileron | twice: crossed | left aileron down: the craft rolls right |
-| Pitch servo to one elevator | once: plain | nose up |
-| That elevator to the other one | once: plain | both go together |
-| Yaw servo to the fin | once: plain | nose left |
+| From | To |
+|---|---|
+| the rear half of the stick's foot: roll | the right aileron |
+| the rear half of the stick's foot: roll | the left aileron |
+| the front half of the stick's foot: pitch | one elevator |
+| that elevator | the other one, so that both go together |
+| the pedals: yaw | the fin |
 
 ![The wiring from above](wiring.png)
 
-*The five wires from above, nose at the top.*
+*The wires from above, nose at the top. The one for trim comes later.*
 
-Flaps move only on an assembled craft. Assemble it, pull each lever and watch. If a flap goes the wrong way, lay its wire once more between the same two ends: that crosses it.
+A message says whether you have clicked roll, pitch or yaw. Each wire finds out by itself which way its flap must go.
+
+Flaps move only on an assembled craft. Put the Physics Assembler on the 7th block this time, as the 9th is taken. Assemble the glider, sit down, click the stick and move the mouse. Look back over your shoulder with Left Shift held: with the stick to the right the right aileron is up, with the stick back the elevators are up. If a flap goes the wrong way, lay its wire once more between the same two ends: that crosses it.
 
 ## Fly it
 
-The new parts weigh a few kpg, so look at "Hands off" on the diagram once more. Then sit down on the seat and launch the craft as before. It was assembled anew, so its nose may point another way than last time. Look toward the nose, press F3 and change the numbers of the push to match.
+The new parts weigh a few kpg, so look at "Hands off" on the diagram once more. Then sit down on the seat and launch the craft as before. It was assembled anew, so its nose may point another way than last time. Look toward the nose, press F3 and change the numbers of the push to match. Then click the stick.
 
-Short pulls are enough. Half a second of ailerons banks this glider 12 degrees. One second of elevators lifts the nose by 11 degrees. A second and a half of rudder turns it by 13.
+| Do this | And |
+|---|---|
+| move the mouse to a side | roll |
+| pull the mouse toward you, or push it away | nose up, or down |
+| A and D | left and right pedal |
+| click the left mouse button | the stick goes to the middle |
+| hold Left Shift | look around |
+| click the right mouse button | let go |
 
-A lever gives full pull at once. An analog lever or a comparator gives any of the 15 steps between.
+The stick stays where the mouse leaves it, so bring it back to the middle when the craft is where you want it. The left mouse button does that at once.
+
+Small movements are enough. The stick half to the right for half a second banks this glider by about 6 degrees. Half back for a second lifts the nose by about 6. The right pedal for a second and a half turns the nose to the right by about 8.
 
 To turn, bank with the ailerons and hold the turn with a little up elevator. A turning wing carries more than the craft's weight, so it [stalls](../physics/stall.md) at a higher speed than in straight flight.
 
+You can also steer with levers and [servos](../parts/servo.md), or with [controls from other mods](other_controls.md).
+
 ## Trim it
 
-With every lever off, the glider settles at the one speed its tail is set for. With one more servo you choose that speed in flight, and keep your hands free.
+With the stick in the middle, the glider settles at the one speed its tail is set for. With a [servo](../parts/servo.md) you choose that speed in flight, and keep your hands free.
 
-1. Put a fourth servo on the free block between the pitch and the yaw servo, its arm toward the nose like the others.
+1. Put a servo on top of the 8th block, in front of the pedals. Look toward the nose while you do, so that its arm points ahead. Its **red side** is then on the right.
 2. Put a plank on each side beside it, and a **stone button** on each plank. Glue the planks to the craft.
-3. Lay a wire from this servo to the elevator that the pitch servo pulls, once: plain. The two pulls add up, so the levers work as before.
+3. Lay a wire from this servo to one of the elevators, once: plain. The pulls of servo and stick add up, so the stick works as before.
 4. Click the servo with **both hands empty**. A brass wheel appears under its arm. Now it [holds](../parts/servo.md): the elevators stay where a button leaves them.
 
-The red button is nose up and slower, the blue one is nose down and faster. A press turns the elevators by half a degree:
+The red button is nose up and slower, the blue one is nose down and faster. In flight hold Left Shift, look at the button and click it. A press turns the elevators by half a degree:
 
 | Presses | Hands off | Sinks |
 |---|---|---|
-| 4 red | 11.3 m/s | 1.9 m/s |
-| 3 red | 11.8 m/s | 2.0 m/s |
-| 2 red | 12.4 m/s | 2.1 m/s |
-| 1 red | 13.0 m/s | 2.2 m/s |
-| none | 13.8 m/s | 2.4 m/s |
-| 1 blue | 14.8 m/s | 2.6 m/s |
-| 2 blue | 16.1 m/s | 2.9 m/s |
-| 3 blue | 17.8 m/s | 3.4 m/s |
+| 6 red | 11.9 m/s | 2.0 m/s |
+| 5 red | 12.4 m/s | 2.1 m/s |
+| 4 red | 12.9 m/s | 2.2 m/s |
+| 3 red | 13.4 m/s | 2.3 m/s |
+| 2 red | 14.1 m/s | 2.4 m/s |
+| 1 red | 14.9 m/s | 2.6 m/s |
+| none | 15.8 m/s | 2.8 m/s |
+| 1 blue | 17.0 m/s | 3.2 m/s |
+| 2 blue | 18.5 m/s | 3.7 m/s |
+| 3 blue | 20.5 m/s | 4.4 m/s |
 
-This is the glider with all its servos, levers and planks, near sea level. With them it is a little slower than the bare one, as more of its weight lies behind.
+This is the glider with all these parts on it, near sea level.
 
 The speed doesn't change at once. The glider swings toward it for a while, as after the launch.
 

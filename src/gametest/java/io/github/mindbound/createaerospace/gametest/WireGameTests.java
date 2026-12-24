@@ -40,9 +40,16 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -111,14 +118,24 @@ public final class WireGameTests {
     }
 
     /** A player whose clicks go through the game's own code, and who remembers what was said. */
-    private static final class Clicker extends FakePlayer {
+    static final class Clicker extends FakePlayer {
         String told = "";
         Object[] with = {};
+        /** Which controls the server says are this player's, or no more. */
+        final List<WireNetwork.Hold> heard = new ArrayList<>();
 
         Clicker(ServerLevel level, BlockPos at) {
             super(level, new GameProfile(UUID.randomUUID(), "aerospace_test"));
             setGameMode(GameType.SURVIVAL);
             moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 90, 0); // looks west
+            connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), this, CommonListenerCookie.createInitial(getGameProfile(), false)) {
+                @Override
+                public void send(Packet<?> packet, @Nullable PacketSendListener listener) {
+                    if (packet instanceof ClientboundCustomPayloadPacket p && p.payload() instanceof WireNetwork.Hold hold) {
+                        heard.add(hold);
+                    }
+                }
+            };
         }
 
         @Override
@@ -177,34 +194,34 @@ public final class WireGameTests {
         }
     }
 
-    private static FittingsBlockEntity fittings(ServerLevel level, BlockPos pos) {
+    static FittingsBlockEntity fittings(ServerLevel level, BlockPos pos) {
         return fittings(level, pos, Direction.UP);
     }
 
-    private static FittingsBlockEntity fittings(ServerLevel level, BlockPos pos, Direction face) {
+    static FittingsBlockEntity fittings(ServerLevel level, BlockPos pos, Direction face) {
         if (!level.getBlockState(pos).is(AerospaceRegistry.FITTINGS)) {
             level.setBlock(pos, AerospaceRegistry.FITTINGS.get().defaultBlockState().setValue(AeroPanelBlock.FACING, face), 3);
         }
         return (FittingsBlockEntity) level.getBlockEntity(pos);
     }
 
-    private static Spot servo(ServerLevel level, BlockPos pos) {
+    static Spot servo(ServerLevel level, BlockPos pos) {
         FittingsBlockEntity f = fittings(level, pos);
-        f.addServo(5, FittingsBlockEntity.turnOf(f.axes(), Direction.WEST));
+        f.add(FittingsBlockEntity.Device.SERVO, 5, FittingsBlockEntity.turnOf(f.axes(), Direction.WEST));
         return new Spot(pos, Wires.SERVO);
     }
 
-    private static Spot hook(ServerLevel level, BlockPos pos, int tile) {
+    static Spot hook(ServerLevel level, BlockPos pos, int tile) {
         fittings(level, pos).addHook(tile);
         return new Spot(pos, tile);
     }
 
-    private static AeroPanelBlockEntity panel(ServerLevel level, BlockPos pos) {
+    static AeroPanelBlockEntity panel(ServerLevel level, BlockPos pos) {
         return (AeroPanelBlockEntity) level.getBlockEntity(pos);
     }
 
     /** A plain wing two blocks deep, its nose to -x, with these flaps in it. */
-    private static List<AeroPanelBlockEntity> wing(GameTestHelper helper, BlockPos base, int span, Box... flaps) {
+    static List<AeroPanelBlockEntity> wing(GameTestHelper helper, BlockPos base, int span, Box... flaps) {
         List<AeroPanelBlockEntity> panels = new ArrayList<>();
         for (int z = 0; z < span; z++) {
             for (int x = 0; x < 2; x++) {
@@ -236,7 +253,7 @@ public final class WireGameTests {
         return state.getShape(level, pos).toAabbs().stream().anyMatch(b -> b.contains(box.getCenter()));
     }
 
-    private static int dropped(ServerLevel level, BlockPos around, Item item) {
+    static int dropped(ServerLevel level, BlockPos around, Item item) {
         return level.getEntitiesOfClass(ItemEntity.class, new AABB(around).inflate(4)).stream().map(ItemEntity::getItem).filter(i -> i.is(item)).mapToInt(ItemStack::getCount).sum();
     }
 
@@ -278,9 +295,9 @@ public final class WireGameTests {
             assertTrue(helper, player.left() == 17 && player.told.endsWith("no_room"), face + ": off the face");
 
             player.holds(servo, 5).click(on, face, at.apply(new double[] {2.5, 2.5}).add(low), false);
-            Direction points = FittingsBlockEntity.direction(f.axes(), f.servoTurn());
+            Direction points = FittingsBlockEntity.direction(f.axes(), f.turn(FittingsBlockEntity.Device.SERVO));
             assertTrue(helper, player.left() == 4 && points == (face.getAxis() == Direction.Axis.Y ? Direction.WEST : Direction.UP), face + ": the servo points " + points);
-            assertTrue(helper, player.click(on, face, at.apply(new double[] {3, 0}).add(low), false).endsWith("one_servo") && player.left() == 4, face + ": " + player.told);
+            assertTrue(helper, player.click(on, face, at.apply(new double[] {3, 0}).add(low), false).endsWith("fittings.one") && player.left() == 4, face + ": " + player.told);
             player.setGameMode(GameType.ADVENTURE);
             player.holds(hook, 5).click(on, face, at.apply(new double[] {3, 0}).add(low), false);
             assertTrue(helper, player.left() == 5 && f.parts().stream().mapToInt(ItemStack::getCount).sum() == 4, face + ": put on in adventure mode");
@@ -298,17 +315,17 @@ public final class WireGameTests {
             player.setItemInHand(InteractionHand.MAIN_HAND, AllItems.WRENCH.asStack());
             Spot pull = new Spot(on, Wires.SERVO);
             player.click(pull);
-            Direction turned = FittingsBlockEntity.direction(f.axes(), f.servoTurn());
-            assertTrue(helper, turned != points && f.servo() >= 0, face + ": the wrench doesn't turn it");
+            Direction turned = FittingsBlockEntity.direction(f.axes(), f.turn(FittingsBlockEntity.Device.SERVO));
+            assertTrue(helper, turned != points && f.first(FittingsBlockEntity.Device.SERVO) >= 0, face + ": the wrench doesn't turn it");
             player.click(new Spot(on, two)); // a wrench on a hook does nothing
-            assertTrue(helper, FittingsBlockEntity.direction(f.axes(), f.servoTurn()) == turned && f.isHook(two), face + ": a wrench on a hook turned the servo");
+            assertTrue(helper, FittingsBlockEntity.direction(f.axes(), f.turn(FittingsBlockEntity.Device.SERVO)) == turned && f.isHook(two), face + ": a wrench on a hook turned the servo");
             Consumer<BlockEvent.BreakEvent> no = e -> e.setCanceled(e.isCanceled() || e.getPlayer() == player);
             NeoForge.EVENT_BUS.addListener(BlockEvent.BreakEvent.class, no);
             player.click(on, face, f.box(Wires.SERVO).move(on).getCenter().add(low), true);
             NeoForge.EVENT_BUS.unregister(no);
-            assertTrue(helper, f.servo() >= 0 && player.has(servo) == 0, face + ": taken off where another mod forbids it");
+            assertTrue(helper, f.first(FittingsBlockEntity.Device.SERVO) >= 0 && player.has(servo) == 0, face + ": taken off where another mod forbids it");
             player.click(on, face, f.box(Wires.SERVO).move(on).getCenter().add(low), true);
-            assertTrue(helper, f.servo() < 0 && player.has(servo) == 1 && f.isHook(one), face + ": the servo is still on");
+            assertTrue(helper, f.first(FittingsBlockEntity.Device.SERVO) < 0 && player.has(servo) == 1 && f.isHook(one), face + ": the servo is still on");
             player.click(on, face, at.apply(new double[] {2.5, 2.5}).add(low), true);
             assertTrue(helper, player.has(servo) == 1 && player.has(hook) == 0 && f.isHook(one) && f.isHook(two), face + ": something came off where there is nothing");
             Vec3 stands = first.relative(face, 1.5);
@@ -322,9 +339,9 @@ public final class WireGameTests {
             player.lookAt(EntityAnchorArgument.Anchor.EYES, stands.relative(face, 5)); // the server's view of it can be another than the player's
             player.gameMode.destroyBlock(on);
             assertTrue(helper, level.getBlockEntity(on) == f && f.isHook(two) && f.isHook(beside) && dropped(level, on, hook) == 1, face + ": a blow that missed took something");
-            f.addServo(two < 8 ? 15 : 3, 0);
+            f.add(FittingsBlockEntity.Device.SERVO, two < 8 ? 15 : 3, 0);
             level.removeBlock(stone, false);
-            assertTrue(helper, level.getBlockState(on).isAir() && dropped(level, on, hook) == 3 && dropped(level, on, servo) == (f.servo() < 0 ? 0 : 1), face + ": without its wall " + level.getBlockState(on) + ", hooks " + dropped(level, on, hook));
+            assertTrue(helper, level.getBlockState(on).isAir() && dropped(level, on, hook) == 3 && dropped(level, on, servo) == (f.first(FittingsBlockEntity.Device.SERVO) < 0 ? 0 : 1), face + ": without its wall " + level.getBlockState(on) + ", hooks " + dropped(level, on, hook));
 
             // the last part goes with the block; a creative player keeps what they have
             level.setBlockAndUpdate(stone, Blocks.STONE.defaultBlockState());
@@ -379,7 +396,7 @@ public final class WireGameTests {
                     FittingsBlockEntity was = new FittingsBlockEntity(BlockPos.ZERO, state);
                     was.addHook(1);
                     was.addHook(14);
-                    assertTrue(helper, was.addServo(8, 3) && !was.addServo(2, 0) && !was.addHook(8), "what fits");
+                    assertTrue(helper, was.add(FittingsBlockEntity.Device.SERVO, 8, 3) && !was.add(FittingsBlockEntity.Device.SERVO, 2, 0) && !was.addHook(8), "what fits");
                     for (Rotation rotation : Rotation.values()) {
                         for (Mirror mirror : Mirror.values()) {
                             BlockState turned = state.mirror(mirror).rotate(helper.getLevel(), BlockPos.ZERO, rotation);
@@ -403,18 +420,18 @@ public final class WireGameTests {
     @GameTest(template = "empty")
     public static void aServoTurnsWhereItFits(GameTestHelper helper) {
         FittingsBlockEntity f = new FittingsBlockEntity(BlockPos.ZERO, AerospaceRegistry.FITTINGS.get().defaultBlockState());
-        f.addServo(5, 0);
+        f.add(FittingsBlockEntity.Device.SERVO, 5, 0);
         f.addHook(FittingsBlockEntity.step(5, 1));
-        assertTrue(helper, f.turnServo() && f.servo() == 5 && f.servoTurn() == 2, "it turned to " + f.servoTurn() + ", over a hook");
+        assertTrue(helper, f.turnOn(FittingsBlockEntity.Device.SERVO) && f.first(FittingsBlockEntity.Device.SERVO) == 5 && f.turn(FittingsBlockEntity.Device.SERVO) == 2, "it turned to " + f.turn(FittingsBlockEntity.Device.SERVO) + ", over a hook");
         f.addHook(FittingsBlockEntity.step(5, 3));
         f.addHook(FittingsBlockEntity.step(5, 0));
-        assertTrue(helper, !f.turnServo() && f.servoTurn() == 2, "it turned where there is no room, to " + f.servoTurn());
+        assertTrue(helper, !f.turnOn(FittingsBlockEntity.Device.SERVO) && f.turn(FittingsBlockEntity.Device.SERVO) == 2, "it turned where there is no room, to " + f.turn(FittingsBlockEntity.Device.SERVO));
         CompoundTag tag = f.saveWithoutMetadata(helper.getLevel().registryAccess());
         for (int servo : new int[] {5 | 1 << 4, 3, 5 | 4 << 4, -7, 1 << 20}) { // over a hook, off the face, turned five times, nonsense
             tag.putInt("Servo", servo);
             FittingsBlockEntity read = new FittingsBlockEntity(BlockPos.ZERO, f.getBlockState());
             read.loadWithComponents(tag, helper.getLevel().registryAccess());
-            assertTrue(helper, read.servo() < 0 && read.parts().size() == 1, "read as a servo: " + servo);
+            assertTrue(helper, read.first(FittingsBlockEntity.Device.SERVO) < 0 && read.parts().size() == 1, "read as a servo: " + servo);
         }
         helper.succeed();
     }
@@ -438,7 +455,7 @@ public final class WireGameTests {
             level.setBlockAndUpdate(stone.relative(face.getOpposite()), Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, face == Direction.UP ? AttachFace.CEILING : AttachFace.WALL)
                     .setValue(LeverBlock.FACING, Direction.SOUTH).setValue(LeverBlock.POWERED, true));
             assertTrue(helper, level.getSignal(stone, face.getOpposite()) == 15, face + ": the wall has no signal");
-            f.addServo(5, FittingsBlockEntity.turnOf(f.axes(), face == Direction.UP ? Direction.WEST : Direction.UP));
+            f.add(FittingsBlockEntity.Device.SERVO, 5, FittingsBlockEntity.turnOf(f.axes(), face == Direction.UP ? Direction.WEST : Direction.UP));
             assertTrue(helper, f.red() == (face == Direction.UP ? Direction.NORTH : Direction.WEST), face + ": seen from above and along its arm red is on the right, not " + f.red());
             assertTrue(helper, face != Direction.UP || level.getBlockState(dust).getValue(RedStoneWireBlock.SOUTH) == RedstoneSide.SIDE, "dust doesn't run to the servo");
             for (int[] c : new int[][] {{0, 0, 0}, {15, 0, 15}, {0, 15, -15}, {15, 15, 0}, {9, 3, 6}, {2, 14, -12}}) {
@@ -519,9 +536,9 @@ public final class WireGameTests {
         FittingsBlockEntity bare = new FittingsBlockEntity(at, f.getBlockState());
         bare.loadWithComponents(tag, level.registryAccess());
         assertTrue(helper, !bare.isHolding(), "no servo holds");
-        assertTrue(helper, f.turnServo() && f.held() == -14, "turned by a wrench it stands at " + f.held());
-        f.take(f.servo());
-        assertTrue(helper, f.addServo(5, 0) && !f.isHolding() && f.held() == 0, "another servo holds what the last one did");
+        assertTrue(helper, f.turnOn(FittingsBlockEntity.Device.SERVO) && f.held() == -14, "turned by a wrench it stands at " + f.held());
+        f.take(f.first(FittingsBlockEntity.Device.SERVO));
+        assertTrue(helper, f.add(FittingsBlockEntity.Device.SERVO, 5, 0) && !f.isHolding() && f.held() == 0, "another servo holds what the last one did");
         // left to the world's own ticks
         WingFlapGameTests.power(level, at, 0, 0);
         f.setHolding(true);
@@ -632,7 +649,7 @@ public final class WireGameTests {
         assertTrue(helper, player.click(new Spot(on.offset(0, 0, 1), Wires.NONE)).endsWith("bearing.no_flap"), "beside the flap: " + player.told);
         assertTrue(helper, player.click(a.pos(), Direction.UP, Vec3.atCenterOf(a.pos()).add(0.4, -0.43, 0.4), false).endsWith("nothing_there"), "on the bare plate: " + player.told);
         assertTrue(helper, player.click(servo).endsWith("wire.started") && player.click(a).endsWith("over_hook") && player.click(b).endsWith("over_hook"), "over hooks: " + player.told);
-        assertTrue(helper, player.click(b).isEmpty() && player.click(servo).isEmpty() && player.click(other).endsWith("two_servos"), "the same again, a second servo: " + player.told);
+        assertTrue(helper, player.click(b).isEmpty() && player.click(servo).isEmpty() && player.click(other).endsWith("two_sources"), "the same again, a second servo: " + player.told);
         assertTrue(helper, List.of(servo, a, b).equals(laid.apply(player.getMainHandItem())), "in hand: " + laid.apply(player.getMainHandItem()));
         assertTrue(helper, player.click(a.pos(), Direction.UP, Vec3.atCenterOf(a.pos()), true).endsWith("taken_back") && List.of(servo, a).equals(laid.apply(player.getMainHandItem())), "taken back: " + player.told);
         assertTrue(helper, player.click(c).endsWith("over_hook"), player.told);
@@ -717,7 +734,7 @@ public final class WireGameTests {
 
             // the ways the servo pulls the flap that begins at z
             List<Integer> ways(int z) {
-                return Wires.net(level, panels).getOrDefault(on.offset(1, 0, z), List.of()).stream().filter(q -> q.servo().equals(servo.pos())).map(Wires.Pull::way).toList();
+                return Wires.net(level, panels).getOrDefault(on.offset(1, 0, z), List.of()).stream().filter(q -> q.source().pos().equals(servo.pos())).map(Wires.Pull::way).toList();
             }
 
             void sets(Box flap, @Nullable Angles angles) {
@@ -866,7 +883,7 @@ public final class WireGameTests {
         List.of(a, b, c).forEach(AeroPanelBlockEntity::setBearing);
         class Net {
             Set<String> of(BlockPos flap) {
-                return Wires.net(level, panels).getOrDefault(flap, List.of()).stream().map(q -> (q.servo().equals(s.pos()) ? "s" : "t") + q.way()).collect(Collectors.toSet());
+                return Wires.net(level, panels).getOrDefault(flap, List.of()).stream().map(q -> (q.source().pos().equals(s.pos()) ? "s" : "t") + q.way()).collect(Collectors.toSet());
             }
 
             void is(String when, Set<String> first, Set<String> second, Set<String> third) {
@@ -943,7 +960,7 @@ public final class WireGameTests {
                     double tail = turns.cross(new Vec3(1, 0, 0)).y; // how the trailing edge goes
                     assertTrue(helper, away ? tail < -0.1 : tail > 0.1, how + "the trailing edge goes " + tail);
                     FittingsBlockEntity f = fittings(level, servo.pos());
-                    Vec3 swing = path.red().getLast().cross(in).normalize().cross(Vec3.atLowerCornerOf(FittingsBlockEntity.direction(f.axes(), f.servoTurn()).getNormal()));
+                    Vec3 swing = path.red().getLast().cross(in).normalize().cross(Vec3.atLowerCornerOf(FittingsBlockEntity.direction(f.axes(), f.turn(FittingsBlockEntity.Device.SERVO)).getNormal()));
                     assertTrue(helper, swing.dot(Vec3.atLowerCornerOf(f.red().getNormal())) > 0.1, how + "the pointer swings to " + swing);
                     assertTrue(helper, !path.isCut() && path.red().size() == path.places().size(), how + "cut");
                     assertTrue(helper, last == 1 || path.red().get(1).dot(path.red().getFirst()) > 0 && Math.abs(path.red().get(1).length() - 1 / 32.0) < 1e-9, how + "the strands change sides at the hook");
@@ -958,6 +975,27 @@ public final class WireGameTests {
                 assertTrue(helper, tails[0] * tails[1] > 0 == away, at + ": flap to flap they go " + tails[0] + " and " + tails[1]);
             }
             fittings(level, servo.pos()).take(5);
+        }
+        // a stick and pedals: the stick leans to the red side or back, the bar's end on the red side goes ahead
+        for (BlockPos at : List.of(p(-6, 0, 1), p(-5, 2, 8), p(-7, 1, -2))) {
+            FittingsBlockEntity f = fittings(level, on.offset(at));
+            f.add(FittingsBlockEntity.Device.PEDALS, 1, FittingsBlockEntity.turnOf(f.axes(), Direction.WEST));
+            f.add(FittingsBlockEntity.Device.STICK, 6, FittingsBlockEntity.turnOf(f.axes(), Direction.WEST));
+            Spot hook = hook(level, on.offset(at).offset(3, 0, 1), 6), along = hook(level, on.offset(at).offset(3, 0, 0), 6);
+            for (int part = Wires.ROLL; part <= Wires.YAW; part++) {
+                Vec3 pointer = Vec3.atLowerCornerOf((part == Wires.YAW ? Direction.NORTH : Direction.UP).getNormal());
+                Vec3 swings = Vec3.atLowerCornerOf((part == Wires.ROLL ? Direction.NORTH : part == Wires.PITCH ? Direction.EAST : Direction.WEST).getNormal());
+                for (List<Spot> hooks : List.of(List.<Spot>of(), List.of(hook), List.of(along))) {
+                    WirePath path = WirePath.of(level, a, new Wire(a.toHere(new Spot(on.offset(at), part)), hooks.stream().map(a::toHere).toList(), false, false));
+                    int last = path.places().size() - 1;
+                    Vec3 in = path.places().get(last).subtract(path.places().get(last - 1)).normalize(), red = path.red().getLast();
+                    double swing = red.cross(in).normalize().cross(pointer).dot(swings);
+                    String how = at + ", part " + part + " over " + hooks + ": ";
+                    assertTrue(helper, Math.abs(red.dot(in)) < 1e-6 && Math.abs(red.length() - (part == Wires.YAW ? 4 : 1.5) / 16) < 1e-6, how + "a strand at " + red);
+                    boolean aside = Math.abs(in.dot(pointer.cross(swings))) > 0.995; // it comes along the axis: nothing is pulled aside there
+                    assertTrue(helper, aside ? hooks.isEmpty() || red.dot(path.red().get(last - 1)) > 0 : swing > 0, how + "it swings by " + swing);
+                }
+            }
         }
         Wire w = new Wire(a.toHere(servo(level, on.offset(-5, 0, 1))), List.of(), false, false);
         WirePath path = WirePath.of(level, a, w);
@@ -1346,7 +1384,7 @@ public final class WireGameTests {
             Direction way = Direction.getNearest(look.x, look.y, look.z);
             sky.check(player.left() == 0 && level.getBlockEntity(r.at(-6, 0, 6)) instanceof FittingsBlockEntity, "no servo on the deck");
             FittingsBlockEntity f = fittings(level, r.at(-6, 0, 6));
-            sky.check(way.getAxis() == Direction.Axis.Z && FittingsBlockEntity.direction(f.axes(), f.servoTurn()) == way, "looking %s on the craft it points %s", way, FittingsBlockEntity.direction(f.axes(), f.servoTurn()));
+            sky.check(way.getAxis() == Direction.Axis.Z && FittingsBlockEntity.direction(f.axes(), f.turn(FittingsBlockEntity.Device.SERVO)) == way, "looking %s on the craft it points %s", way, FittingsBlockEntity.direction(f.axes(), f.turn(FittingsBlockEntity.Device.SERVO)));
             level.removeBlock(r.at(-6, 0, 6), false);
 
             BlockPos left = p(1, 0, 11);

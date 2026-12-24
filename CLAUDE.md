@@ -4,10 +4,13 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-23 (19:30): trim (Arets agreed on the order: after the manual): servos that hold their flap, and all texts a player reads in
+Last updated: 2026-12-24 (14:52): a control stick and rudder pedals of our own (Arets, 2026-12-24: "Sounds good to me!", after a survey of the pack's controls: ours as the base, a manual
+page for flying with Aeroworks' desk and Gadgets & Gizmos' joystick); built in `claude-tmp\claude\aerospace-build-15`, a plan critique (38 points, all worked in) and two reviews,
+236 game tests (with and without Atmospherics), 126 unit tests; copied into this clone uncommitted on top of 0c07326; commit draft
+`claude-tmp\claude\aerospace-stick\COMMIT_MSG.txt`. Next in the agreed order: SU wires, then wires between crafts. Before that, 2026-12-23 (19:30): trim (Arets agreed on the order: after the manual): servos that hold their flap, and all texts a player reads in
 American spelling (Arets, 2026-12-23); built in `claude-tmp\claude\aerospace-build-13`, a plan critique (17 of 22 points real) and two reviews, 231 game tests
-(with and without Atmospherics), 124 unit tests; copied into this clone uncommitted on top of 44ff31b; commit draft `claude-tmp\claude\aerospace-trim\COMMIT_MSG.txt`.
-Next: stick and pedals. Before that, 17:45: a creative tab and an in-game manual (Arets, 2026-12-23: "let's create a new creative tab for the mod's blocks and
+(with and without Atmospherics), 124 unit tests; committed and pushed by Arets as 0c07326.
+Before that, 17:45: a creative tab and an in-game manual (Arets, 2026-12-23: "let's create a new creative tab for the mod's blocks and
 items, and let's create an in-game manual for the mod. The manual should describe the physics and engineering concepts relevant to the mod, as well as
 the usage of its blocks and items."): 33 pages shown by GuideME, a new hard dependency (Arets: not bundled, "we can just add it as a dependency"); built in
 `claude-tmp\claude\aerospace-build-12`; committed and pushed by Arets as 44ff31b, and Aerospace is in the pack's `mods` since 17:38 that day. Before that, 15:32: control wires (Arets, 2026-12-23: "Yes, let's go with the wires next."): servos, wire hooks, wire bearings and
@@ -132,9 +135,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   quarter block deep that grows by quarters along the chord, so a 1-block fin can carry a flap), not top priority. Then wires:
   control wires that carry an angle first, wires that carry SU later; servos and spools work weakly on plain redstone; our own
   wire items (Claude's recommendation, not objected to). Hinges in the diagram come before strip panels and wires (Arets, 2026-12-23).
-  Then the wires, before strip panels (Arets, 2026-12-23). Built so far: control wire, servo (centering or holding: trim), hooks, wire bearing. Not built: the spool, FE and strength for
-  servos, stick and pedals, SU wires, wires between crafts. Written down for later, not urgent (Arets, 2026-12-23): wires from bearing to bearing inside
+  Then the wires, before strip panels (Arets, 2026-12-23). Built so far: control wire, servo (centering or holding: trim), hooks, wire bearing, stick and pedals. Not built: the spool, FE and strength for
+  servos, SU wires, wires between crafts. Written down for later, not urgent (Arets, 2026-12-23): wires from bearing to bearing inside
   the wing, and a toggle that shows a wing as glass with what is built in it. The rest of the design: the design doc, "Control surfaces and wires".
+- Stick and pedals are our own and pull the wires directly, without redstone and in finer steps than its 15; the pack's other controls (Aeroworks' desk, Gadgets & Gizmos'
+  joystick, over Redstone Links or Drive-By-Sable's cables) work beside them through servos and have a manual page (Arets, 2026-12-24). The survey: https://claude.ai/artifact/Kxj6iMqDXkHPGCbx76cyaX.
 - Everything a player reads (messages, manual, pictures) and new code comments are in American spelling, as most mods are (Arets, 2026-12-23).
 - The hinge is a design element of the wing, not an editing aid, in a colour of its own whatever the wing is made of (Arets, 2026-12-23).
   Styles for it, or for wings and their parts: not now; Arets may bring ideas later.
@@ -225,7 +230,12 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
-- Trim, in the scratch copy `claude-tmp\claude\aerospace-build-13` (the newest), in `aerospace-trim\`: `PLAN.md` (section 8 wins), `critique.md`,
+- Stick and pedals, in the scratch copy `claude-tmp\claude\aerospace-build-15` (the newest; `-opt` is its twin with Atmospherics), in `aerospace-stick\`: `PLAN.md` (section 10 wins),
+  `critique.md`, `review\result.md` and `result-2.md`, `one.sh`, `gt.sh`, `client.sh <tag>` (`m4...` the manual's steering walkthrough with a cockpit, then a flight by hand from the seat;
+  `m4t...` measures the page's table of speeds too), `pack_flight.sh <tag>` (that with Sodium, Atmospherics and packfixes), `art\make_stick.py` (models and textures), `pictures.py`,
+  `blockbench\to_bb.py` (our block models as Blockbench projects), `copy_stick.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate15.py` run by `mutate_par15.py` (P* are
+  the stick's and pedals'). The flights with other mods' controls: `aerospace-build-14`, `aerospace-controls\client.sh` (`m4...` Aeroworks' desk, `m5...` the joystick, `m6...` the desk on cables).
+- Trim, in the scratch copy `claude-tmp\claude\aerospace-build-13`, in `aerospace-trim\`: `PLAN.md` (section 8 wins), `critique.md`,
   `review\result.md` and `result-2.md`, `one.sh`, `gt.sh`, `client.sh <tag>` (`m3...` the manual's steering walkthrough with a trim servo, then a flight trimmed from the seat;
   `m3t...` measures the page's table of speeds too), `pack_flight.sh <tag>` (that with Sodium, Atmospherics and packfixes), `american.py` (the spelling), `servo_modes.py` (the servo page's
   picture), `copy_trim.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate13.py` run by `mutate_par13.py` (T* are trim's); `flake13.py`: the tests on eight copies at once.
@@ -341,8 +351,9 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   own height, angle and section, the refusal of a torn wing).
 - `src/main/java/.../wire/`: control wires. `Wires` (`Spot`: a part on a block, a hook 0 to 15, `SERVO` or `BEARING`; `Wire`: what a panel with a
   bearing keeps, as steps along its own axes; `net`: which servos pull which flap; laying, mending, crossing; `Change`: what the wrench does), `FittingsBlock`
-  and `FittingsBlockEntity` (one block for up to sixteen hooks and one servo on a face), `FittingItem` (servo, hook), `ControlWireItem`, `WirePath` (where the
-  two strands run), `WireNetwork` (the wrench's payload). `client/`: `WireRenderer`, `WirePicking` (the wire or bearing under the crosshair),
+  and `FittingsBlockEntity` (one block for up to sixteen hooks, a servo, a stick and pedals on a face; who holds the controls and how far they are moved), `FittingItem` (servo, hook, stick, pedals), `ControlWireItem`, `WirePath` (where the
+  two strands run), `WireNetwork` (the wrench's payload; `Steer`, what a pilot does; `Hold`, what the server says is in a player's hands), `PilotHands` (how far hand and feet have moved them; plain Java). `client/`:
+  `PilotSeat` (the player as a pilot: mouse, keys, clicks, the display), `WireRenderer`, `WirePicking` (the wire or bearing under the crosshair),
   `FittingsRenderer`, `WireClient`.
 - `src/main/java/.../compat/`: code for optional mods, loaded only with them. `AtmosphericsWind`: Create: Atmospherics' wind for
   Sable's hook (4-block cells, one reading a tick; still air under solid blocks and water).
@@ -377,6 +388,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   refusals, figures, Apply; `WingForcesGameTests`: crafts flown in Sable's physics;
   `WingFlapGameTests`: flaps out, turned, flown, broken, saved and taken apart;
   `WingHingeGameTests`: hinges found, set, saved, undone, through the payloads, their figures and levers;
+  `PilotGameTests`: who has the controls, what the craft does, flown;
   `WireGameTests`: the parts on every face, laying, turning and mirroring, the net, the wrench, schematics, crafts;
   `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
   through Create's print and schematicannon; `WingDiagramDropGameTests`: a bearing, the dropped item, a sheet moved along its
@@ -526,6 +538,9 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   and 124 unit tests pass; 264 deliberate breaks of trim's, the wires' and the flaps' rules each fail a test. In the dev client seven presses of the trim buttons take the manual's first glider from
   11.3 to 17.8 m/s hands off, and two in flight slow it from about 18 to 14, also with Sodium, Atmospherics with the pack's settings and packfixes. Not checked: the whole pack,
   two players on a server.
+- 2026-12-24, a control stick and rudder pedals, built in `aerospace-build-15` and copied into this clone uncommitted on top of 0c07326: 236 game tests (without and with Create: Atmospherics)
+  and 126 unit tests pass; 242 deliberate breaks of the stick's, the pedals' and the wires' rules each fail a test. In the dev client the manual's glider is steered from its seat by mouse and keys,
+  let go in a turn and taken again, also with Sodium, Atmospherics with the pack's settings and packfixes. Not checked: the whole pack, two players on a server, a game controller.
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -695,6 +710,30 @@ Known limits:
 
 - While a servo moves a flap of a craft that hovers at rest, touching nothing, the craft's box is looked over every tick (5 to 8 ms for an airship 100 blocks long): `shortcut:` in `WingForces`.
 - Trim is as coarse as its stops: at the usual 20 degrees one press is 1.3 degrees, too much for an elevator.
+
+## Stick and pedals: what was learned (2026-12-24)
+
+- The server alone says who has what (`Hold`); the client's session is what it was told. Every control in hand is told to the server at least twice a second on a clock of its own:
+  with one clock for both, a pedal held still while the mouse moved the stick was let go after two seconds.
+- A key mapping whose context is off isn't told that its key came up, but `KeyMapping.setAll` (when the mouse is grabbed, after a screen) sets it down whatever its context: ask the keyboard for the
+  key itself (`AeroPanelKeys.held`).
+- A canceled `InteractionKeyMappingTriggered` stops only that click: a gun asks `keyAttack.isDown()`, so the mapping is set up again too.
+- Seated on a craft a player's yaw and pitch are the craft's, for one who stands the world's: Sable's `EntitySubLevelRotationHelper` gives the turn between them, for swinging the view ahead.
+- `leftImpulse` has to be cleared with `left` and `right`, or the seat's craft (or a horse) still gets them; sneaking is swallowed while flying and until the key was up, or it throws the pilot off.
+- Which way a flap goes for the pilot is worked out when its wire is laid and kept as the wire's `away`: behind or ahead from the middle of the level panels, left or right from the stick. For a V-tail's half
+  the pedals go by the side its trailing edge moves to (from 11 degrees of tilt; a wing's dihedral isn't meant). A stick put on anew keeps its wires, plain.
+- A new `ServerGamePacketListenerImpl` with `send` overridden lets a fake player in a test record what the server tells it.
+- In tests `WingDesignSampler` can't tilt plain panels without a section, and a design is laid once: build the wing anew for each angle.
+- The look key is asked of the keyboard itself, so a script that sets only the mapping doesn't press it: `ScratchManual` binds it to F13 and sends that key to the game's own window (GLFW lets go of a
+  Shift that isn't really down).
+- Blockbench (its MCP): our block models need `java_block_version` 1.9.0, or the export writes the newest format. Its view showed a gap under the stick that no test looks for.
+
+Known limits:
+
+- With a Scorched Guns gun aimed, the view drifts a little while the stick is in hand.
+- Laying a wire on the ground, only level panels within 16 blocks of the stick count for behind and ahead: on a longer craft lay it once assembled, or cross the wrong one.
+- On a server the controls are the pilot's one round trip after the click; Left Shift pressed before that still gets them off the seat.
+- On other mods' controls the pack's redstone gives 15 steps each way; ours have no steps.
 
 ## The Sable hookup (step 5): what was learned (2026-12-23)
 

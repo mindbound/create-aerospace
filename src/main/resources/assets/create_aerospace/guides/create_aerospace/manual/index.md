@@ -7,7 +7,7 @@ navigation:
 
 Aerospace gives your craft wings that work the way real wings do. You build a wing from aero panels, shape it with a wing design diagram, and steer with flaps that control wires pull. The air decides the rest: how fast the craft must fly, how far it glides, and what happens when you pull too hard.
 
-Nothing here needs rotation or power. Servos run on plain redstone.
+Nothing here needs rotation or power. You fly with a stick and pedals, and servos run on plain redstone.
 
 **Where to begin**
 

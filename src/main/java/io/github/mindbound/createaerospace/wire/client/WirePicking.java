@@ -57,6 +57,7 @@ final class WirePicking {
     record Lit(AeroPanelBlockEntity panel, Wires.@Nullable Wire wire) {}
 
     private static @Nullable Lit lit;
+    private static int told; // the tick the hint was last shown in
     private static boolean held; // a click of ours: vanilla repeats it every 4 ticks while the key is down
     private static boolean down; // whether the key has been down since the last tick ended: the next click is such a repeat
 
@@ -97,7 +98,8 @@ final class WirePicking {
             poses.sable$popPoseSupplier();
         }
         LocalPlayer player = Minecraft.getInstance().player;
-        if (lit != null && player != null && (before == null || before.panel != lit.panel || !Objects.equals(before.wire, lit.wire) || player.tickCount % 40 == 0)) {
+        if (lit != null && player != null && (before == null || before.panel != lit.panel || !Objects.equals(before.wire, lit.wire) || player.tickCount % 40 == 0 && player.tickCount != told)) {
+            told = player.tickCount;
             player.displayClientMessage(name(level, lit), true);
         }
     }
@@ -167,7 +169,7 @@ final class WirePicking {
             return Component.translatable(key + (l.panel.collar().loose() ? "bearing.loose" : "bearing"));
         }
         String state = Wires.isCut(level, l.panel, l.wire) ? "cut" : isLoose(level, l.panel, l.wire) ? "loose" : Wires.isCrossed(level, l.panel, l.wire) ? "crossed" : "plain";
-        return Component.translatable(key + (l.wire.end().part() == Wires.SERVO ? "servo" : "bearings"), Component.translatable(key + state), Component.translatable(key + (l.wire.hidden() ? "show" : "hide")));
+        return Component.translatable(key + Wires.name(l.wire.end()), Component.translatable(key + state), Component.translatable(key + (l.wire.hidden() ? "show" : "hide")));
     }
 
     static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {

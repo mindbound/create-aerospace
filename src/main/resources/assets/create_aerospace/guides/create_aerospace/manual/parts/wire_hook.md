@@ -14,7 +14,7 @@ Leads a [control wire](control_wire.md) around a corner or along the fuselage.
 
 A wire runs straight from one part to the next, right through any block between them. So you need hooks only for looks, and when the next part is more than 32 blocks away.
 
-- A face of a block holds up to 16 hooks, or a servo and some hooks.
+- A face of a block holds up to 16 hooks, or fewer beside a servo, a stick or pedals.
 - A wire can go over 16 hooks at most.
 - A wire can't begin or end at a hook.
 
