@@ -3,7 +3,6 @@ package io.github.mindbound.createaerospace.wire;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.CreateAerospace;
-import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import io.github.mindbound.createaerospace.wire.client.PilotSeat;
@@ -36,10 +35,10 @@ public final class WireNetwork {
     /** Beyond the player's own reach, in blocks: what is lit lies beside the line of sight, and a craft moves on meanwhile. */
     static final double SLOP = 3;
 
-    /** @param end the far end of the wire that {@code panel} keeps, as it keeps it; none: the panel's bearing */
-    public record Edit(BlockPos panel, Optional<Wires.Spot> end, Wires.Change what) implements CustomPacketPayload {
+    /** @param end the far end of the wire that the panel or spool at {@code keeper} keeps, as it keeps it; none: the panel's bearing */
+    public record Edit(BlockPos keeper, Optional<Wires.Spot> end, Wires.Change what) implements CustomPacketPayload {
         public static final Type<Edit> TYPE = new Type<>(CreateAerospace.id("wire_edit"));
-        public static final StreamCodec<ByteBuf, Edit> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Edit::panel,
+        public static final StreamCodec<ByteBuf, Edit> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Edit::keeper,
                 ByteBufCodecs.optional(Wires.Spot.STREAM_CODEC), Edit::end, Wires.Change.STREAM_CODEC, Edit::what, Edit::new);
 
         @Override
@@ -106,19 +105,19 @@ public final class WireNetwork {
         if (!AeroPanelNetwork.chargeWork(player, 1)) {
             return "rate limit";
         }
-        if (!level.isLoaded(edit.panel) || !(level.getBlockEntity(edit.panel) instanceof AeroPanelBlockEntity panel) || !level.mayInteract(player, edit.panel)) {
-            return "no panel the player may change";
+        if (!level.isLoaded(edit.keeper) || !(level.getBlockEntity(edit.keeper) instanceof WireKeeper keeper) || !level.mayInteract(player, edit.keeper)) {
+            return "no panel or spool the player may change";
         }
-        Wires.Wire wire = edit.end.isEmpty() ? null : panel.wires().stream().filter(w -> w.end().equals(edit.end.get())).findFirst().orElse(null);
+        Wires.Wire wire = edit.end.isEmpty() ? null : keeper.wires().stream().filter(w -> w.end().equals(edit.end.get())).findFirst().orElse(null);
         if (edit.end.isPresent() && wire == null) {
             return "no such wire";
         }
-        SubLevel craft = Sable.HELPER.getContaining(level, edit.panel);
+        SubLevel craft = Sable.HELPER.getContaining(level, edit.keeper);
         Vec3 eye = craft == null ? player.getEyePosition() : craft.logicalPose().transformPositionInverse(player.getEyePosition());
-        if ((wire == null ? eye.distanceTo(panel.collar().at()) : WirePath.of(level, panel, wire).distance(eye)) > player.blockInteractionRange() + SLOP) {
+        if ((wire == null ? eye.distanceTo(Wires.placeOrCell(level, keeper.spot())) : WirePath.of(level, keeper, wire).distance(eye)) > player.blockInteractionRange() + SLOP) {
             return "out of reach";
         }
-        List<ItemStack> off = Wires.change(panel, edit.end.orElse(null), edit.what);
+        List<ItemStack> off = Wires.change(keeper, edit.end.orElse(null), edit.what);
         if (off == null) {
             return "nothing to do";
         }

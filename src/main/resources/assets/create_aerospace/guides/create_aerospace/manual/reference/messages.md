@@ -76,11 +76,13 @@ What the diagram and the wires say, and what to do about it.
 
 | It says | Do this |
 |---|---|
-| Start at a servo, a stick, pedals or a flap's wire bearing | a wire can't begin at a hook |
+| Start at a servo, a stick, pedals, a flap's wire bearing or a spool | a wire can't begin at a hook |
 | Roll, Pitch or Yaw: now over hooks, or straight to the flap | go on to the flap that is to do this |
 | Wired for roll, pitch or yaw: the flap goes the way you steer | nothing. Lay another wire over the same two ends only if you want the opposite |
 | Too far: 32 blocks at most from one to the next | put a hook on the way |
 | This wire bearing keeps 8 wires already | go on from another flap's bearing |
+| The spool you began at keeps 8 wires already | begin the wire at the other spool |
+| A wire from a spool goes to another spool | flaps are pulled by servos, sticks and pedals. A spool only turns another spool |
 | No wire bearing on this flap | put one on it |
 | This panel is in no flap | draw the flap on the diagram first |
 | This flap isn't whole | a panel of it is missing. Mend the wing, remove the flap on the Flaps tab and draw it again |
@@ -95,5 +97,5 @@ What the diagram and the wires say, and what to do about it.
 | Both ends are on the same flap | end the wire on a servo, a stick, pedals or another flap |
 | This flap has a wire bearing | one is enough. Lay the wire to that one |
 | 16 hooks at most | use fewer hooks. They can be up to 32 blocks apart |
-| A wire takes hold of servos, sticks, pedals, hooks and wire bearings | click one of these |
+| A wire takes hold of servos, sticks, pedals, hooks, wire bearings and spools | click one of these |
 | You can't change this here | this place is protected |

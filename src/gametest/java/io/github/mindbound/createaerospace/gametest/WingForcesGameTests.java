@@ -57,6 +57,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
@@ -132,6 +133,13 @@ public final class WingForcesGameTests {
                 throw e;
             } finally {
                 sky.clear();
+                // and what a test built there: the next one builds in the same place
+                for (BlockPos q : BlockPos.betweenClosed(HOME.offset(-25, -5, -25), HOME.offset(25, 5, 25))) {
+                    if (!sky.level.getBlockState(q).isAir()) {
+                        sky.level.setBlock(q.immutable(), Blocks.AIR.defaultBlockState(), 2 | Block.UPDATE_KNOWN_SHAPE);
+                    }
+                }
+                sky.level.getEntitiesOfClass(ItemEntity.class, new AABB(HOME).inflate(40)).forEach(Entity::discard);
             }
             helper.runAfterDelay(25, helper::succeed); // Sable drops a craft a few ticks after it went
         });

@@ -11,25 +11,29 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Where a wire runs, for who draws it, picks it and asks whether it is in reach: its places from the bearing that keeps it, and at each how far its
+ * Where a wire runs, for who draws it, picks it and asks whether it is in reach: its places from the bearing or spool that keeps it, and at each how far its
  * red strand lies beside its middle, the blue one as far on the other side. On a servo's wire the red strand is the one that a signal into the red side
  * pulls, on a stick's the one that leaning to the red side or pulling back does, on the pedals' the foot on the red side: it goes onto each part on the side that turns it the way the pull does. Between two flaps it only shows which way they go together.
+ * Between two spools it is the one that runs away from the keeper while that turns about its FACING, and at the other end it runs onto the drum on the side that turns it the way the wire does.
  */
 public record WirePath(List<Vec3> places, List<Vec3> red, boolean isCut) {
 
     /** How far from the middle the strands take hold: at a hub, on the pedals' bar, at a hook, and at a bearing as a part of half the wing's thickness (inside its skin). */
     private static final double HUB = 1.5 / 16, BAR = 4 / 16.0, HOOK = 1 / 32.0, SKIN = 0.6;
+    /** The same at a spool: on its drum. */
+    public static final double DRUM = 4.5 / 16;
 
-    public static WirePath of(Level level, AeroPanelBlockEntity panel, Wires.Wire wire) {
-        List<Wires.Spot> spots = Wires.spots(panel, wire);
+    public static WirePath of(Level level, WireKeeper keeper, Wires.Wire wire) {
+        List<Wires.Spot> spots = Wires.spots(keeper, wire);
         List<Vec3> at = spots.stream().map(s -> Wires.placeOrCell(level, s)).toList(), red = new ArrayList<>();
-        boolean between = wire.end().part() == Wires.BEARING;
         int last = at.size() - 1;
+        boolean between = !wire.end().isSource(), away = Wires.place(level, spots.get(last)) != null && level.getBlockEntity(spots.get(last).pos()) instanceof SpoolBlockEntity far
+                ? Wires.alike(keeper.axes().facing(), far.axes().facing(), wire.away()) : wire.away();
         for (int k = 0; k <= last; k++) {
             Vec3 in = k == 0 ? Vec3.ZERO : at.get(k).subtract(at.get(k - 1)).normalize(), out = k == last ? in : at.get(k + 1).subtract(at.get(k)).normalize();
-            red.add(k == 0 ? end(level, spots.get(k), out, between || wire.away(), null) : k == last ? end(level, spots.get(k), in, wire.away(), k == 1 ? null : red.get(k - 1)) : over(in, out, red.get(k - 1)));
+            red.add(k == 0 ? end(level, spots.get(k), out, between || away, null) : k == last ? end(level, spots.get(k), in, away, k == 1 ? null : red.get(k - 1)) : over(in, out, red.get(k - 1)));
         }
-        return new WirePath(at, red, Wires.isCut(level, panel, wire));
+        return new WirePath(at, red, Wires.isCut(level, keeper, wire));
     }
 
     private static Vec3 vector(Direction d) {
@@ -46,6 +50,10 @@ public record WirePath(List<Vec3> places, List<Vec3> red, boolean isCut) {
             other = vector(f.pointer(s.part()));
             w = other.cross(vector(f.swing(s.part())));
             r = s.part() == Wires.YAW ? BAR : HUB;
+        } else if (level.getBlockEntity(s.pos()) instanceof SpoolBlockEntity spool) {
+            other = vector(spool.axes().facing().getAxis() == Direction.Axis.Y ? Direction.EAST : Direction.UP); // on a leg along both shafts the two ends must agree
+            w = vector(away ? spool.axes().facing() : spool.axes().facing().getOpposite());
+            r = DRUM;
         } else {
             AeroPanelBlockEntity panel = (AeroPanelBlockEntity) level.getBlockEntity(s.pos());
             WingHinges.Collar collar = panel.collar();

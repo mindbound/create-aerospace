@@ -4,10 +4,12 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-24 (14:52): a control stick and rudder pedals of our own (Arets, 2026-12-24: "Sounds good to me!", after a survey of the pack's controls: ours as the base, a manual
+Last updated: 2026-12-24 (22:31): wires that carry SU (Arets, 2026-12-24: "We can start work on those, yes"): a new block, the spool, on a shaft; two of them joined by the control wire turn as if
+on one shaft; built in `claude-tmp\claude\aerospace-build-16`, a plan critique (28 of 29 points real) and six reviews (19 real problems in the code, 6 gaps in the tests, all fixed), 261 game tests
+(with and without Atmospherics), 126 unit tests; copied into this clone uncommitted on top of 9b87dcb; commit draft `claude-tmp\claude\aerospace-spool\COMMIT_MSG.txt`. Next in the agreed
+order: wires between crafts. Before that, the hook, servo arm, stick and pedals redrawn without mixels, committed and pushed by Arets as 9b87dcb. Before that, 14:52: a control stick and rudder pedals of our own (Arets, 2026-12-24: "Sounds good to me!", after a survey of the pack's controls: ours as the base, a manual
 page for flying with Aeroworks' desk and Gadgets & Gizmos' joystick); built in `claude-tmp\claude\aerospace-build-15`, a plan critique (38 points, all worked in) and two reviews,
-236 game tests (with and without Atmospherics), 126 unit tests; copied into this clone uncommitted on top of 0c07326; commit draft
-`claude-tmp\claude\aerospace-stick\COMMIT_MSG.txt`. Next in the agreed order: SU wires, then wires between crafts. Before that, 2026-12-23 (19:30): trim (Arets agreed on the order: after the manual): servos that hold their flap, and all texts a player reads in
+236 game tests (with and without Atmospherics), 126 unit tests; committed and pushed by Arets as 86830cb. Before that, 2026-12-23 (19:30): trim (Arets agreed on the order: after the manual): servos that hold their flap, and all texts a player reads in
 American spelling (Arets, 2026-12-23); built in `claude-tmp\claude\aerospace-build-13`, a plan critique (17 of 22 points real) and two reviews, 231 game tests
 (with and without Atmospherics), 124 unit tests; committed and pushed by Arets as 0c07326.
 Before that, 17:45: a creative tab and an in-game manual (Arets, 2026-12-23: "let's create a new creative tab for the mod's blocks and
@@ -135,8 +137,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   quarter block deep that grows by quarters along the chord, so a 1-block fin can carry a flap), not top priority. Then wires:
   control wires that carry an angle first, wires that carry SU later; servos and spools work weakly on plain redstone; our own
   wire items (Claude's recommendation, not objected to). Hinges in the diagram come before strip panels and wires (Arets, 2026-12-23).
-  Then the wires, before strip panels (Arets, 2026-12-23). Built so far: control wire, servo (centering or holding: trim), hooks, wire bearing, stick and pedals. Not built: the spool, FE and strength for
-  servos, SU wires, wires between crafts. Written down for later, not urgent (Arets, 2026-12-23): wires from bearing to bearing inside
+  Then the wires, before strip panels (Arets, 2026-12-23). Built so far: control wire, servo (centering or holding: trim), hooks, wire bearing, stick and pedals, and wires that carry SU
+  between spools (2026-12-24). Not built: wires between crafts (next), a spool that drives a control wire, bearings driven by SU, FE and strength for servos, ratios, an SU limit of a wire. Written down for later, not urgent (Arets, 2026-12-23): wires from bearing to bearing inside
   the wing, and a toggle that shows a wing as glass with what is built in it. The rest of the design: the design doc, "Control surfaces and wires".
 - Stick and pedals are our own and pull the wires directly, without redstone and in finer steps than its 15; the pack's other controls (Aeroworks' desk, Gadgets & Gizmos'
   joystick, over Redstone Links or Drive-By-Sable's cables) work beside them through servos and have a manual page (Arets, 2026-12-24). The survey: https://claude.ai/artifact/Kxj6iMqDXkHPGCbx76cyaX.
@@ -230,7 +232,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
-- Stick and pedals, in the scratch copy `claude-tmp\claude\aerospace-build-15` (the newest; `-opt` is its twin with Atmospherics), in `aerospace-stick\`: `PLAN.md` (section 10 wins),
+- Spools, in the scratch copy `claude-tmp\claude\aerospace-build-16` (the newest; `-opt` is its twin with Atmospherics), in `aerospace-spool\`: `PLAN.md` (section 12 wins), `critique.md`,
+  `review\result.md` to `result-6.md`, `one.sh`, `gt.sh`, `client.sh <tag>` (`ks...` laying, turning and taking off by real clicks, with and without Flywheel; `ksf...` a glider flown with one engine and a
+  propeller on each wing, `ksfr...` the engine the other way round, `ksf0...` off), `pack_flight.sh <tag>` (that with Sodium, Atmospherics and packfixes), `art\make_spool.py`, `copy_spool.py <target>`,
+  `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate16.py` run by `mutate_par16.py` (Q* are the spools'; a game that hangs is ended after 400 s).
+- Stick and pedals, in the scratch copy `claude-tmp\claude\aerospace-build-15` (`-opt` is its twin with Atmospherics), in `aerospace-stick\`: `PLAN.md` (section 10 wins),
   `critique.md`, `review\result.md` and `result-2.md`, `one.sh`, `gt.sh`, `client.sh <tag>` (`m4...` the manual's steering walkthrough with a cockpit, then a flight by hand from the seat;
   `m4t...` measures the page's table of speeds too), `pack_flight.sh <tag>` (that with Sodium, Atmospherics and packfixes), `art\make_stick.py` (models and textures), `pictures.py`,
   `blockbench\to_bb.py` (our block models as Blockbench projects), `copy_stick.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate15.py` run by `mutate_par15.py` (P* are
@@ -364,6 +370,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   cells to fill, refusals; `asBuilt`; `point`/`coords` map design and snapshot coordinates; part 3: the heights pass
   laying a section, `reachRefusal`; part 4: `Levels`, the steps and the one dihedral that fits them, each line at its
   own height, angle and section, the refusal of a torn wing).
+- `src/main/java/.../wire/`, spools: `SpoolBlock`, `SpoolBlockEntity` (a Create shaft that keeps wires; when it takes part), `SpoolNet` (one a level: which spools are joined, looked at once a tick),
+  `WireKeeper` (what a panel with a bearing and a spool have in common: the wires they keep, their axes), `client/SpoolRenderer`.
 - `src/main/java/.../wire/`: control wires. `Wires` (`Spot`: a part on a block, a hook 0 to 15, `SERVO` or `BEARING`; `Wire`: what a panel with a
   bearing keeps, as steps along its own axes; `net`: which servos pull which flap; laying, mending, crossing; `Change`: what the wrench does), `FittingsBlock`
   and `FittingsBlockEntity` (one block for up to sixteen hooks, a servo, a stick and pedals on a face; who holds the controls and how far they are moved), `FittingItem` (servo, hook, stick, pedals), `ControlWireItem`, `WirePath` (where the
@@ -404,6 +412,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `WingFlapGameTests`: flaps out, turned, flown, broken, saved and taken apart;
   `WingHingeGameTests`: hinges found, set, saved, undone, through the payloads, their figures and levers;
   `PilotGameTests`: who has the controls, what the craft does, flown;
+  `SpoolGameTests`: spools joined every way, cut, driven from both ends, loaded, out of range, copied, on a bearing, on a craft;
   `WireGameTests`: the parts on every face, laying, turning and mirroring, the net, the wrench, schematics, crafts;
   `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
   through Create's print and schematicannon; `WingDiagramDropGameTests`: a bearing, the dropped item, a sheet moved along its
@@ -549,13 +558,16 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   tests (without and with Create: Atmospherics) and 124 unit tests pass. The manual's 33 pages were read against the code and published sources twice (82 and 12
   real mistakes, all corrected) and its two walkthroughs done in the dev client as written: the glider builds, launches and flies some 490 blocks, and
   is steered from its seat. All pages seen in the dev client, with and without Sodium. Not checked: the whole pack, a small window or a large GUI scale.
-- 2026-12-23, trim, built in `aerospace-build-13` and copied into this clone uncommitted on top of 44ff31b: 231 game tests (without and with Create: Atmospherics)
+- 2026-12-23, trim, built in `aerospace-build-13`, committed and pushed by Arets as 0c07326: 231 game tests (without and with Create: Atmospherics)
   and 124 unit tests pass; 264 deliberate breaks of trim's, the wires' and the flaps' rules each fail a test. In the dev client seven presses of the trim buttons take the manual's first glider from
   11.3 to 17.8 m/s hands off, and two in flight slow it from about 18 to 14, also with Sodium, Atmospherics with the pack's settings and packfixes. Not checked: the whole pack,
   two players on a server.
-- 2026-12-24, a control stick and rudder pedals, built in `aerospace-build-15` and copied into this clone uncommitted on top of 0c07326: 236 game tests (without and with Create: Atmospherics)
+- 2026-12-24, a control stick and rudder pedals, built in `aerospace-build-15`, committed and pushed by Arets as 86830cb: 236 game tests (without and with Create: Atmospherics)
   and 126 unit tests pass; 242 deliberate breaks of the stick's, the pedals' and the wires' rules each fail a test. In the dev client the manual's glider is steered from its seat by mouse and keys,
   let go in a turn and taken again, also with Sodium, Atmospherics with the pack's settings and packfixes. Not checked: the whole pack, two players on a server, a game controller.
+- 2026-12-24, wires that carry SU, built in `aerospace-build-16` and copied into this clone uncommitted on top of 9b87dcb: 261 game tests (without and with Create: Atmospherics) and 126 unit
+  tests pass; 75 of 75 deliberate breaks of the spools' rules and all 113 of the older wires' fail a test. In the dev client one creative motor on the fuselage turns a wooden propeller on each wing,
+  also with Sodium, Atmospherics with the pack's settings and packfixes. Not checked: the whole pack, two players on a server.
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -749,6 +761,43 @@ Known limits:
 - Laying a wire on the ground, only level panels within 16 blocks of the stick count for behind and ahead: on a longer craft lay it once assembled, or cross the wrong one.
 - On a server the controls are the pilot's one round trip after the click; Left Shift pressed before that still gets them off the seat.
 - On other mods' controls the pack's redstone gives 15 steps each way; ours have no steps.
+
+## Spools (wires that carry SU): what was learned (2026-12-24)
+
+- A far spool is a neighbor to Create (`addPropagationLocations`, `propagateRotationTo`). Both ends must hear of a change at once, so neither answers from its own wires: `SpoolNet` holds the links of
+  a level and changes them in one go. With a wire gone or crossed, what turned over it lets go first and the new links count a tick later, as Create's gearshift does; or an engine at the other end is
+  turned backward and a block breaks.
+- The factor is Create's, about the positive axes: `Wires.alike(facings, plain)` times both facings' steps. It survives turning and mirroring, since `away` does.
+- Create believes what a block was saved with. A spool takes part only from its second tick in a row (`isSettled`), with all that came along: a member that leaves its network before it has ticked leaves
+  its stress there for good.
+- The wires are looked at once a tick, before the first spool's own word: with each spool looking for itself, one of two on the same far shaft was joined with its old speed before the other let go.
+- "Loaded" isn't "ticking". A chunk that leaves the range stays in memory for some 11 chunks more, not loaded to `isLoaded`, then come some that are loaded and don't tick (many, with a
+  simulation distance below the view distance). What stands still there misses what its engine does: a spool that missed a tick counts as new.
+- In the first tick after its chunk left the range a spool still seems to go on, but Create reaches none of its neighbors: let go just then it stopped, its shaft didn't, and back in range the two
+  turned each other without an engine. Found by a test that failed in 6 of 24 runs on a busy machine and looked like a bad test: read what it saw before blaming it.
+- Create's own check (a block's first tick, then every 61) stops a block whose source stands still and tells nobody: what it turned goes on until its own check, long enough to become the "source" of what
+  turned it, and then both turn for good without an engine. So a spool sits out Create's tick until the wires have been looked at with it (all that came with it has ticked by then), and whenever Create's
+  tick takes its speed away it lets go what it turned. It joins its network (`initialize()`) before that, though: a network's saved totals are read by the first block that joins it, and only if nothing
+  that is new to it came first. Shafts of Create's own have this fault where a line crosses a chunk border.
+- To stop a block and all behind it (`SpoolBlockEntity.letGo`) let Create's own walk do it, as if the block were broken: at rest, answering air for its state, and with a second, unplaced block entity that has
+  the old speed as the one who tells. A loop of our own over the neighbors missed the second part inside Simulated's transmission and torsion spring (`ExtraKinetics`), and a generator in a ring took the speed
+  of a spool that was still there.
+- Equal speeds don't mean the same engine: compare the networks too before believing a spool that was away.
+- Two spools can touch without sharing a shaft: one lies across the other's end. Ask both which way they point.
+- `Wires.changed()` counts for all levels and tests: one that is to show that something looks at the wires by itself needs a batch of its own, or the others' wires do it for it.
+- Create asks nothing more about the places `addPropagationLocations` gives: one in line with this one whose spool is a shaft now would be taken for a shaft joined to it.
+- `level.isClientSide` is false in a schematic's own level, which isn't a `ServerLevel` either: ask for the client, never for "not a server level", before touching a client's list.
+- In game tests: to hold a chunk in memory out of range, force it and one 3 away, then let go of the first. That it ticks again only the chunk itself says (`getFullStatus`, and
+  `areEntitiesLoaded`). Any `getBlockEntity` there keeps it loaded for a tick more, so such a test needs a batch of its own. So does one that counts ticks after a loading: another test's spool letting go puts every
+  link of the level off by a tick. `flake16.py 8 3` runs all tests on eight copies, three rounds.
+
+Known limits:
+
+- A far side joined to its engine by two wires, whose two spools lie in different chunks: if the engine was changed while both were away and the chunks come back at different times, a spool can break.
+- A hook that breaks while the end that keeps the wire is unloaded (150 blocks away or more) stops the far side only once that end is loaded.
+- With an engine that turns freely inside a ring (a water wheel between two spools, their shafts joined again by wires), one wire of the ring taken off can stop all of it until something beside it is placed
+  or changed. Rings of Create's own shafts do the same (both read in the code, not tried).
+- Spools can't be waterlogged or encased. On Create's contraptions their wires aren't drawn while it moves.
 
 ## The Sable hookup (step 5): what was learned (2026-12-23)
 

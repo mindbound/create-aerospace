@@ -1278,11 +1278,6 @@ public final class WireGameTests {
             sky.check(held.size() == 2 && held.values().stream().allMatch(h -> Math.abs(h) == 15), "what its servo holds: %s", held);
             List<String> lie = level.getEntitiesOfClass(ItemEntity.class, new AABB(HOME).inflate(40)).stream().map(e -> e.getItem() + " at " + e.position() + ", " + e.tickCount + " ticks old").toList();
             sky.check(lie.isEmpty() && hooks == 0, "something dropped: %s", lie);
-            for (BlockPos q : BlockPos.betweenClosed(HOME.offset(-25, -5, -25), HOME.offset(25, 5, 25))) {
-                if (!level.getBlockState(q).isAir()) {
-                    level.setBlock(q.immutable(), Blocks.AIR.defaultBlockState(), 2 | Block.UPDATE_KNOWN_SHAPE);
-                }
-            }
         });
     }
 

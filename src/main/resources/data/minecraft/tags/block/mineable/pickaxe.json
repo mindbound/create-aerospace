@@ -1,6 +1,7 @@
 {
   "values": [
     "create_aerospace:aero_panel",
-    "create_aerospace:fittings"
+    "create_aerospace:fittings",
+    "create_aerospace:spool"
   ]
 }

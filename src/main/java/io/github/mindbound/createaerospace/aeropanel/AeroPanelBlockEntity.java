@@ -6,9 +6,9 @@ import com.simibubi.create.content.schematics.requirement.ItemRequirement;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.client.SubLevelRemesh;
 import io.github.mindbound.createaerospace.wing.WingHinges;
+import io.github.mindbound.createaerospace.wire.WireKeeper;
 import io.github.mindbound.createaerospace.wire.Wires;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -32,7 +32,7 @@ import java.util.Objects;
  * axes, which the block state turns, so rotating a panel never touches them (Copycats+ still turns the material).
  * Edits that keep neighbouring panels' shared points together go through {@link AeroPanelEdits}.
  */
-public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
+public class AeroPanelBlockEntity extends CCCopycatBlockEntity implements WireKeeper {
 
     /** The panel's shape, in its model data. */
     public static final ModelProperty<AeroPanelShape> SHAPE_PROPERTY = new ModelProperty<>();
@@ -116,6 +116,7 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
         notifyUpdate();
     }
 
+    @Override
     public AeroPanelFrame.Axes axes() {
         return AeroPanelFrame.axes(getBlockState());
     }
@@ -131,39 +132,31 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
         wiresChanged();
     }
 
+    @Override
+    public Wires.Spot spot() {
+        return new Wires.Spot(worldPosition, Wires.BEARING);
+    }
+
+    @Override
+    public boolean keeps() {
+        return bearing;
+    }
+
     /** The wires its bearing keeps; their places are steps from here. */
+    @Override
     public List<Wires.Wire> wires() {
         return wires;
     }
 
+    @Override
     public void setWires(List<Wires.Wire> wires) {
         this.wires = List.copyOf(wires);
         wiresChanged();
     }
 
-    /** @param now null: it is taken off */
-    public void replaceWire(Wires.Wire wire, @Nullable Wires.Wire now) {
-        List<Wires.Wire> all = new ArrayList<>(wires);
-        int k = all.indexOf(wire);
-        if (now == null) {
-            all.remove(k);
-        } else {
-            all.set(k, now);
-        }
-        setWires(all);
-    }
-
     private void wiresChanged() {
         notifyUpdate();
         tellWires();
-    }
-
-    private void tellWires() {
-        if (level != null && !level.isClientSide) {
-            Wires.changed();
-        } else if (level != null && bearing) {
-            Wires.show(this);
-        }
     }
 
     /** The bearing and the wires it keeps, as items. */
@@ -191,23 +184,6 @@ public class AeroPanelBlockEntity extends CCCopycatBlockEntity {
             collarShapes = now;
         }
         return collar;
-    }
-
-    /** A part's place from steps along this panel's axes, and back. */
-    public Wires.Spot fromHere(Wires.Spot steps) {
-        AeroPanelFrame.Axes axes = axes();
-        BlockPos by = steps.pos();
-        return new Wires.Spot(worldPosition.relative(axes.u(), by.getX()).relative(axes.v(), by.getY()).relative(axes.facing(), by.getZ()), steps.part());
-    }
-
-    public Wires.Spot toHere(Wires.Spot spot) {
-        AeroPanelFrame.Axes axes = axes();
-        BlockPos by = spot.pos().subtract(worldPosition);
-        return new Wires.Spot(new BlockPos(along(by, axes.u()), along(by, axes.v()), along(by, axes.facing())), spot.part());
-    }
-
-    private static int along(BlockPos by, Direction way) {
-        return by.getX() * way.getStepX() + by.getY() * way.getStepY() + by.getZ() * way.getStepZ();
     }
 
     private void writeWires(CompoundTag tag) {

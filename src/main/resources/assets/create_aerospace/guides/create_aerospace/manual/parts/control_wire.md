@@ -10,11 +10,11 @@ item_ids:
 
 # Control Wire
 
-Carries the pull of a [control stick, pedals](control_stick.md) or a [servo](servo.md) to a flap, or from one flap to the next.
+Carries the pull of a [control stick, pedals](control_stick.md) or a [servo](servo.md) to a flap, or from one flap to the next. Between two [spools](spool.md) it carries rotation.
 
 ## Laying one
 
-1. Click a servo, a stick, pedals, or a flap with a [wire bearing](wire_bearing.md).
+1. Click a servo, a stick, pedals, a flap with a [wire bearing](wire_bearing.md), or a spool.
 2. Click [hooks](wire_hook.md) on the way, if you want any.
 3. Click the other end.
 
@@ -53,9 +53,9 @@ One servo can also move a whole row of flaps. Wire it to the first, and lay wire
 
 ## Seeing them
 
-Hold a wrench or any wire part and all wires show through walls. A wire from a servo, a stick or pedals has a red and a blue strand. A wire from flap to flap is light gray.
+Hold a wrench or any wire part and all wires show through walls. A wire from a servo, a stick or pedals has a red and a blue strand. A wire from flap to flap or from spool to spool is light gray.
 
-An **orange** wire pulls nothing, and without another one its flap goes to neutral. Point at it with a wrench in your main hand to read why:
+An **orange** wire pulls and turns nothing, and without another one its flap goes to neutral. Point at it with a wrench in your main hand to read why:
 
 - **It is cut**: a part on its way is gone. Lay the wire again between the same ends to mend it. You need a wire in your hand, but it isn't used up.
 - **An end is on no flap, or on one that isn't whole**: put the missing panels back and draw that flap again on the diagram. Laying the wire again doesn't help.

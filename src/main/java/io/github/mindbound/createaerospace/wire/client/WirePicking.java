@@ -11,6 +11,8 @@ import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelShapingMode
 import io.github.mindbound.createaerospace.wire.FittingItem;
 import io.github.mindbound.createaerospace.wire.FittingsBlock;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
+import io.github.mindbound.createaerospace.wire.SpoolBlockEntity;
+import io.github.mindbound.createaerospace.wire.WireKeeper;
 import io.github.mindbound.createaerospace.wire.WireNetwork;
 import io.github.mindbound.createaerospace.wire.WirePath;
 import io.github.mindbound.createaerospace.wire.Wires;
@@ -54,7 +56,7 @@ final class WirePicking {
     private static final double INSIDE = 1.5;
 
     /** @param wire null: the panel's bearing */
-    record Lit(AeroPanelBlockEntity panel, Wires.@Nullable Wire wire) {}
+    record Lit(WireKeeper keeper, Wires.@Nullable Wire wire) {}
 
     private static @Nullable Lit lit;
     private static int told; // the tick the hint was last shown in
@@ -77,7 +79,7 @@ final class WirePicking {
 
     /** Whether the player holds something that wires are laid or changed with: then all of them show. */
     static boolean looks(@Nullable LocalPlayer player) {
-        return player != null && (hasWrench(player) || player.getMainHandItem().getItem() instanceof FittingItem
+        return player != null && (hasWrench(player) || player.getMainHandItem().is(AerospaceRegistry.SPOOL_ITEM) || player.getMainHandItem().getItem() instanceof FittingItem
                 || player.getMainHandItem().is(AerospaceRegistry.WIRE_BEARING) || !wireInHand(player).isEmpty());
     }
 
@@ -98,7 +100,7 @@ final class WirePicking {
             poses.sable$popPoseSupplier();
         }
         LocalPlayer player = Minecraft.getInstance().player;
-        if (lit != null && player != null && (before == null || before.panel != lit.panel || !Objects.equals(before.wire, lit.wire) || player.tickCount % 40 == 0 && player.tickCount != told)) {
+        if (lit != null && player != null && (before == null || before.keeper != lit.keeper || !Objects.equals(before.wire, lit.wire) || player.tickCount % 40 == 0 && player.tickCount != told)) {
             told = player.tickCount;
             player.displayClientMessage(name(level, lit), true);
         }
@@ -117,6 +119,8 @@ final class WirePicking {
             BlockEntity at = level.getBlockEntity(hit.getBlockPos());
             if (at instanceof FittingsBlockEntity f && f.partAt(FittingsBlock.tileAt(f.getBlockState(), hit)) != Wires.NONE) {
                 return null; // the click is that part's
+            } else if (at instanceof SpoolBlockEntity) {
+                return null; // or the strands on its drum would keep the wrench off it
             }
             front = Math.sqrt(Sable.HELPER.distanceSquaredWithSubLevels(level, hit.getLocation(), eye));
             through = at instanceof FittingsBlockEntity || at instanceof AeroPanelBlockEntity;
@@ -125,11 +129,11 @@ final class WirePicking {
         }
         double reach = player.blockInteractionRange() + 1, best = Double.MAX_VALUE;
         Lit found = null;
-        for (AeroPanelBlockEntity panel : Wires.shown(level)) {
-            ClientSubLevel craft = Sable.HELPER.getContainingClient(panel.getBlockPos());
+        for (WireKeeper keeper : Wires.shown(level)) {
+            ClientSubLevel craft = Sable.HELPER.getContainingClient(keeper.getBlockPos());
             Pose3dc pose = craft == null ? null : craft.renderPose();
             Vec3 from = pose == null ? eye : pose.transformPositionInverse(eye), way = pose == null ? look : pose.transformNormalInverse(look);
-            if (player.isShiftKeyDown()) {
+            if (player.isShiftKeyDown() && keeper instanceof AeroPanelBlockEntity panel) {
                 Vec3 at = panel.collar().at();
                 double score = score(WirePath.pass(from, way, at, at), NEAR_BEARING, reach, front, through);
                 if (score < best) { // before the wires that end there
@@ -137,13 +141,16 @@ final class WirePicking {
                     found = new Lit(panel, null);
                 }
             }
-            for (Wires.Wire wire : panel.wires()) {
-                List<Vec3> places = WirePath.of(level, panel, wire).places();
-                for (int k = 0; k + 1 < places.size(); k++) {
-                    double score = 1 + score(WirePath.pass(from, way, places.get(k), places.get(k + 1)), NEAR, reach, front, through);
+            for (Wires.Wire wire : keeper.wires()) {
+                WirePath path = WirePath.of(level, keeper, wire);
+                for (int k = 0; k + 1 < path.places().size(); k++) {
+                    Vec3 a = path.places().get(k), b = path.places().get(k + 1), ra = path.red().get(k), rb = path.red().get(k + 1);
+                    // by its strands: at a drum they are half a block apart
+                    double score = 1 + Math.min(score(WirePath.pass(from, way, a.add(ra), b.add(rb)), NEAR, reach, front, through),
+                            score(WirePath.pass(from, way, a.subtract(ra), b.subtract(rb)), NEAR, reach, front, through));
                     if (score < best) {
                         best = score;
-                        found = new Lit(panel, wire);
+                        found = new Lit(keeper, wire);
                     }
                 }
             }
@@ -158,17 +165,17 @@ final class WirePicking {
     }
 
     /** Whether the bearing at one of its ends is on no flap: it turns nothing there. */
-    static boolean isLoose(ClientLevel level, AeroPanelBlockEntity panel, Wires.Wire wire) {
-        return panel.collar().loose() || wire.end().part() == Wires.BEARING && level.getBlockEntity(panel.fromHere(wire.end()).pos()) instanceof AeroPanelBlockEntity far
-                && far.hasBearing() && far.collar().loose();
+    static boolean isLoose(ClientLevel level, WireKeeper keeper, Wires.Wire wire) {
+        return keeper instanceof AeroPanelBlockEntity panel && (panel.collar().loose() || wire.end().part() == Wires.BEARING && level.getBlockEntity(panel.fromHere(wire.end()).pos()) instanceof AeroPanelBlockEntity far
+                && far.hasBearing() && far.collar().loose());
     }
 
     private static Component name(ClientLevel level, Lit l) {
         String key = "create_aerospace.wire.lit.";
         if (l.wire == null) {
-            return Component.translatable(key + (l.panel.collar().loose() ? "bearing.loose" : "bearing"));
+            return Component.translatable(key + (l.keeper instanceof AeroPanelBlockEntity panel && panel.collar().loose() ? "bearing.loose" : "bearing"));
         }
-        String state = Wires.isCut(level, l.panel, l.wire) ? "cut" : isLoose(level, l.panel, l.wire) ? "loose" : Wires.isCrossed(level, l.panel, l.wire) ? "crossed" : "plain";
+        String state = Wires.isCut(level, l.keeper, l.wire) ? "cut" : isLoose(level, l.keeper, l.wire) ? "loose" : Wires.isCrossed(level, l.keeper, l.wire) ? "crossed" : "plain";
         return Component.translatable(key + Wires.name(l.wire.end()), Component.translatable(key + state), Component.translatable(key + (l.wire.hidden() ? "show" : "hide")));
     }
 
@@ -186,11 +193,11 @@ final class WirePicking {
         // only where the wire's click does something, or a miss would stop what the main hand does while the key is down
         boolean lays = stack.is(AerospaceRegistry.CONTROL_WIRE) && (player.isShiftKeyDown() ? stack.has(AerospaceRegistry.LAYING)
                 : blockHit() instanceof BlockHitResult hit && (player.level().getBlockEntity(hit.getBlockPos()) instanceof FittingsBlockEntity
-                || player.level().getBlockEntity(hit.getBlockPos()) instanceof AeroPanelBlockEntity));
+                || player.level().getBlockEntity(hit.getBlockPos()) instanceof WireKeeper));
         if (lit != null || held && event.getHand() == InteractionHand.MAIN_HAND) { // held, the off hand is asked only within the click that set it
             if (!held && event.getHand() == InteractionHand.MAIN_HAND) {
                 boolean take = player.isShiftKeyDown();
-                PacketDistributor.sendToServer(new WireNetwork.Edit(lit.panel.getBlockPos(), Optional.ofNullable(lit.wire).map(Wires.Wire::end), take ? Wires.Change.TAKE : Wires.Change.HIDE));
+                PacketDistributor.sendToServer(new WireNetwork.Edit(lit.keeper.getBlockPos(), Optional.ofNullable(lit.wire).map(Wires.Wire::end), take ? Wires.Change.TAKE : Wires.Change.HIDE));
                 player.swing(InteractionHand.MAIN_HAND);
                 held = true;
             }

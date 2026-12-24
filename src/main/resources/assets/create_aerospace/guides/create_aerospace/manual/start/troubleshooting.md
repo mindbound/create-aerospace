@@ -46,6 +46,11 @@ If it runs on by itself, a signal is still on. Look for a button that stays pres
 - Another player has it.
 - Another mod's desk or joystick has the mouse. Leave that one first.
 
+## A spool doesn't turn
+
+- Its wire is orange. Point at it with a wrench to read why, and lay it again.
+- The machines on both ends together need more SU than the engine has. The whole network stands still then.
+
 ## The craft forgot which way it flies
 
 A craft that is taken apart and assembled again without a diagram on it forgets its flight direction, and the mod guesses it anew. Leave one diagram hanging on the fuselage, and it will always know.

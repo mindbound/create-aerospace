@@ -9,6 +9,8 @@ import io.github.mindbound.createaerospace.wire.ControlWireItem;
 import io.github.mindbound.createaerospace.wire.FittingItem;
 import io.github.mindbound.createaerospace.wire.FittingsBlock;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
+import io.github.mindbound.createaerospace.wire.SpoolBlock;
+import io.github.mindbound.createaerospace.wire.SpoolBlockEntity;
 import io.github.mindbound.createaerospace.wire.Wires;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
@@ -57,6 +59,10 @@ public final class AerospaceRegistry {
             ITEMS.register("control_stick", () -> new FittingItem(FITTINGS.get(), FittingsBlockEntity.Device.STICK, new Item.Properties()));
     public static final DeferredItem<FittingItem> RUDDER_PEDALS =
             ITEMS.register("rudder_pedals", () -> new FittingItem(FITTINGS.get(), FittingsBlockEntity.Device.PEDALS, new Item.Properties()));
+    public static final DeferredBlock<SpoolBlock> SPOOL = BLOCKS.register("spool", () -> new SpoolBlock(SpoolBlock.defaultProperties()));
+    public static final DeferredItem<BlockItem> SPOOL_ITEM = ITEMS.registerSimpleBlockItem(SPOOL);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SpoolBlockEntity>> SPOOL_ENTITY =
+            BLOCK_ENTITIES.register("spool", () -> BlockEntityType.Builder.of(SpoolBlockEntity::new, SPOOL.get()).build(null));
     public static final DeferredItem<Item> WIRE_BEARING = ITEMS.registerSimpleItem("wire_bearing");
     public static final DeferredItem<ControlWireItem> CONTROL_WIRE = ITEMS.register("control_wire", () -> new ControlWireItem(new Item.Properties()));
     /** On a control wire in hand; not saved. */

@@ -11,8 +11,11 @@ import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelHingeBar;
 import io.github.mindbound.createaerospace.wing.WingHinges;
+import io.github.mindbound.createaerospace.wire.SpoolBlockEntity;
+import io.github.mindbound.createaerospace.wire.WireKeeper;
 import io.github.mindbound.createaerospace.wire.WirePath;
 import io.github.mindbound.createaerospace.wire.Wires;
+import net.createmod.catnip.animation.AnimationTickHolder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -35,13 +38,16 @@ import java.util.List;
 /**
  * Draws the wires and the collars of their bearings, from a list of its own: a wire is far longer than the block that keeps it, and a wing's own
  * mesh knows nothing of them. With a wrench or a part of a wire drive in hand all of them show, hidden ones too, also through what is in front of
- * them: one from a servo with its pulled strand red and the other blue, one between two flaps in light steel, as either may be the one that pulls.
+ * them: one from a servo with its pulled strand red and the other blue, one between two flaps or two spools in light steel, as either may be the one that pulls.
+ * The strands between spools run with them.
  */
 final class WireRenderer {
 
     private WireRenderer() {}
 
     private static final double FAR = 128, PIECE = 2, HALF = 1 / 64.0;
+    /** The same for a wire between spools; how long a light and a dark stretch of it are together, half of what a drum winds on in a turn; and how near they are drawn. */
+    private static final double HALF_BELT = 1 / 40.0, STRETCH = Math.PI * WirePath.DRUM, STRETCHES = 32;
     private static final int STEEL = 0xFF767C85, STEEL_DARK = 0xFF5F656E, STEEL_LIGHT = 0xFFB4BCC6, RED = 0xFFD0483C, BLUE = 0xFF4C7CD0, CUT = 0xFFF09020, LIT = 0xFFFFE860, FAINT = 0x80FFFFFF;
 
     private abstract static class Types extends RenderStateShard {
@@ -79,60 +85,74 @@ final class WireRenderer {
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         Vec3 camera = event.getCamera().getPosition();
         double pixel = 2 / (event.getProjectionMatrix().m11() * minecraft.getWindow().getHeight());
-        List<AeroPanelBlockEntity> panels = Wires.shown(level);
+        List<WireKeeper> keepers = Wires.shown(level);
         boolean all = WirePicking.looks(minecraft.player);
         if (all) { // what is behind something first, or a strand behind another one would show through that
-            wires(minecraft, level, panels, camera, pixel, true, true, buffers.getBuffer(Types.BEHIND));
+            wires(minecraft, level, keepers, camera, pixel, true, true, buffers.getBuffer(Types.BEHIND));
             buffers.endBatch(Types.BEHIND);
         }
         VertexConsumer solid = buffers.getBuffer(Sheets.solidBlockSheet());
         TextureAtlasSprite sprite = minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(CreateAerospace.id("block/wire_bearing"));
-        for (AeroPanelBlockEntity panel : panels) {
-            View view = new View(level, Sable.HELPER.getContainingClient(panel.getBlockPos()), camera, pixel, false, solid);
-            if (view.seen(panel.collar().at()).length() < FAR) {
+        for (WireKeeper keeper : keepers) {
+            View view = view(level, keeper, camera, pixel, false, solid);
+            if (keeper instanceof AeroPanelBlockEntity panel && view.seen(panel.collar().at()).length() < FAR) {
                 collar(view, panel, sprite, isLit(panel));
             }
         }
         buffers.endBatch(Sheets.solidBlockSheet());
-        wires(minecraft, level, panels, camera, pixel, false, all, buffers.getBuffer(Types.WIRE));
+        wires(minecraft, level, keepers, camera, pixel, false, all, buffers.getBuffer(Types.WIRE));
         buffers.endBatch(Types.WIRE);
     }
 
-    private static void wires(Minecraft minecraft, ClientLevel level, List<AeroPanelBlockEntity> panels, Vec3 camera, double pixel, boolean behind, boolean all, VertexConsumer to) {
+    private static void wires(Minecraft minecraft, ClientLevel level, List<WireKeeper> keepers, Vec3 camera, double pixel, boolean behind, boolean all, VertexConsumer to) {
         WirePicking.Lit lit = WirePicking.lit();
-        for (AeroPanelBlockEntity panel : panels) {
-            View view = view(level, panel, camera, pixel, behind, to);
+        for (WireKeeper keeper : keepers) {
+            View view = view(level, keeper, camera, pixel, behind, to);
             if (behind) {
-                node(view, panel.collar().at(), 0.07, isLit(panel) ? LIT : panel.collar().loose() ? CUT : STEEL);
+                node(view, Wires.placeOrCell(level, keeper.spot()), 0.07, isLit(keeper) ? LIT : keeper instanceof AeroPanelBlockEntity panel && panel.collar().loose() ? CUT : STEEL);
             }
-            for (Wires.Wire wire : panel.wires()) {
-                if ((all || !wire.hidden()) && !(lit != null && lit.panel() == panel && wire.equals(lit.wire()))) {
-                    int color = Wires.isCut(level, panel, wire) || WirePicking.isLoose(level, panel, wire) ? CUT
-                            : wire.end().part() == Wires.BEARING ? STEEL_LIGHT : 0;
-                    wire(view, WirePath.of(level, panel, wire), all, color);
+            for (Wires.Wire wire : keeper.wires()) {
+                if ((all || !wire.hidden()) && !(lit != null && lit.keeper() == keeper && wire.equals(lit.wire()))) {
+                    int color = Wires.isCut(level, keeper, wire) || WirePicking.isLoose(level, keeper, wire) ? CUT : wire.end().isSource() ? 0 : STEEL_LIGHT;
+                    wire(view, WirePath.of(level, keeper, wire), all, color, run(keeper));
                 }
             }
         }
         if (lit != null && lit.wire() != null) { // last, or another wire over the same hooks would cover it
-            wire(view(level, lit.panel(), camera, pixel, behind, to), WirePath.of(level, lit.panel(), lit.wire()), all, LIT);
+            wire(view(level, lit.keeper(), camera, pixel, behind, to), WirePath.of(level, lit.keeper(), lit.wire()), all, LIT, run(lit.keeper()));
         }
         laying(minecraft, new View(level, null, camera, pixel, behind, to));
     }
 
-    private static View view(ClientLevel level, AeroPanelBlockEntity panel, Vec3 camera, double pixel, boolean behind, VertexConsumer to) {
-        return new View(level, Sable.HELPER.getContainingClient(panel.getBlockPos()), camera, pixel, behind, to);
+    private static View view(ClientLevel level, WireKeeper keeper, Vec3 camera, double pixel, boolean behind, VertexConsumer to) {
+        return new View(level, Sable.HELPER.getContainingClient(keeper.getBlockPos()), camera, pixel, behind, to);
     }
 
-    private static boolean isLit(AeroPanelBlockEntity bearing) {
+    private static boolean isLit(WireKeeper bearing) {
         WirePicking.Lit lit = WirePicking.lit();
-        return lit != null && lit.panel() == bearing && lit.wire() == null;
+        return lit != null && lit.keeper() == bearing && lit.wire() == null;
     }
 
-    /** @param both the colour of both strands where they show; 0: red and blue */
-    private static void wire(View view, WirePath path, boolean shows, int both) {
-        for (int k = 0; k + 1 < path.places().size(); k++) {
+    /** How far a spool's red strands have run, of a light and a dark stretch; null: not a spool. By Create's clock, 0.3 degrees a tick for each turn a minute, as the drum. */
+    private static @Nullable Double run(WireKeeper keeper) {
+        if (!(keeper instanceof SpoolBlockEntity spool)) {
+            return null;
+        }
+        double turned = (AnimationTickHolder.getTicks(spool.getLevel()) + (double) AnimationTickHolder.getPartialTicks(spool.getLevel())) * spool.getSpeed() * 0.3 / 180;
+        return turned % 1 * spool.axes().facing().getAxisDirection().getStep();
+    }
+
+    /**
+     * @param both the color of both strands where they show; 0: red and blue
+     * @param run  between spools {@link #run}, else null
+     */
+    private static void wire(View view, WirePath path, boolean shows, int both, @Nullable Double run) {
+        double before = 0; // the length of the legs before this one
+        double half = run == null ? HALF : HALF_BELT;
+        for (int k = 0; k + 1 < path.places().size(); before += path.places().get(k).distanceTo(path.places().get(++k))) {
             Vec3 a = path.places().get(k), b = path.places().get(k + 1), ra = path.red().get(k), rb = path.red().get(k + 1);
-            int pieces = Math.max(1, (int) Math.ceil(a.distanceTo(b) / PIECE));
+            double length = a.distanceTo(b);
+            int pieces = Math.max(1, (int) Math.ceil(length / PIECE));
             for (int n = 0; n < pieces; n++) {
                 double s = n / (double) pieces, t = (n + 1) / (double) pieces;
                 Vec3 p = a.lerp(b, s), q = a.lerp(b, t), rp = ra.lerp(rb, s), rq = ra.lerp(rb, t);
@@ -141,18 +161,39 @@ final class WireRenderer {
                     continue;
                 }
                 int light = view.behind ? 0 : brighter(view.light(p), view.light(q)); // or it comes out of a hull dark
-                int plain = n % 2 == 0 ? STEEL : STEEL_DARK;
-                if (2 * rp.lerp(rq, 0.5).length() < 2.5 * view.pixel * far) { // the two would run together
-                    ribbon(view, view.seen(p), view.seen(q), !shows || both == 0 ? plain : both, light);
+                int plain = run == null && n % 2 != 0 ? STEEL_DARK : STEEL;
+                if (run != null && !path.isCut() && far < STRETCHES) {
+                    int color = shows ? both : plain;
+                    stretches(view, p.add(rp), q.add(rq), before + s * length, before + t * length, run, color, light);
+                    stretches(view, p.subtract(rp), q.subtract(rq), before + s * length, before + t * length, -run, color, light);
                     continue;
                 }
-                ribbon(view, view.seen(p.add(rp)), view.seen(q.add(rq)), !shows ? plain : both == 0 ? RED : both, light);
-                ribbon(view, view.seen(p.subtract(rp)), view.seen(q.subtract(rq)), !shows ? plain : both == 0 ? BLUE : both, light);
+                if (2 * Math.max(rp.length(), rq.length()) < 2.5 * view.pixel * far) { // the two would run together
+                    ribbon(view, view.seen(p), view.seen(q), half, !shows || both == 0 ? plain : both, light);
+                    continue;
+                }
+                ribbon(view, view.seen(p.add(rp)), view.seen(q.add(rq)), half, !shows ? plain : both == 0 ? RED : both, light);
+                ribbon(view, view.seen(p.subtract(rp)), view.seen(q.subtract(rq)), half, !shows ? plain : both == 0 ? BLUE : both, light);
             }
         }
         if (view.behind) {
             path.places().subList(1, path.places().size()).forEach(at -> node(view, at, 0.04, both == 0 ? STEEL : both));
         }
+    }
+
+    // A piece of a strand between two places along the wire, light and dark by turns.
+    private static void stretches(View view, Vec3 p, Vec3 q, double from, double to, double run, int color, int light) {
+        Vec3 a = view.seen(p), way = view.seen(q).subtract(a).scale(1 / (to - from));
+        long k = (long) Math.floor((from / STRETCH - run) * 2);
+        for (double at = from; at < to; k++) {
+            double end = Math.min(to, ((k + 1) / 2.0 + run) * STRETCH);
+            ribbon(view, a.add(way.scale(at - from)), a.add(way.scale(end - from)), HALF_BELT, k % 2 == 0 ? color : darker(color), light);
+            at = end;
+        }
+    }
+
+    private static int darker(int argb) {
+        return argb & 0xFF000000 | (argb >> 1 & 0x7F7F7F) + (argb >> 3 & 0x1F1F1F);
     }
 
     // The way of the wire in hand so far, and on to where the player looks.
@@ -170,12 +211,12 @@ final class WireRenderer {
             }
             at = seen(view, spot.pos(), at);
             if (before != null) {
-                ribbon(view, before, at, STEEL | 0xFFFFFF, LightTexture.FULL_BRIGHT);
+                ribbon(view, before, at, HALF, STEEL | 0xFFFFFF, LightTexture.FULL_BRIGHT);
             }
             before = at;
         }
         Vec3 to = hit == null ? minecraft.player.getLookAngle().scale(minecraft.player.blockInteractionRange()) : seen(view, hit.getBlockPos(), hit.getLocation());
-        ribbon(view, before, to, before.distanceTo(to) > Wires.LEG ? CUT : 0xFFFFFFFF, LightTexture.FULL_BRIGHT);
+        ribbon(view, before, to, HALF, before.distanceTo(to) > Wires.LEG ? CUT : 0xFFFFFFFF, LightTexture.FULL_BRIGHT);
     }
 
     private static Vec3 seen(View view, BlockPos on, Vec3 at) {
@@ -189,8 +230,8 @@ final class WireRenderer {
     }
 
     // Turned to the camera, never thinner than a pixel.
-    private static void ribbon(View view, Vec3 p, Vec3 q, int color, int light) {
-        Vec3 middle = p.lerp(q, 0.5), side = q.subtract(p).cross(middle).normalize().scale(Math.max(HALF, 0.6 * view.pixel * middle.length()));
+    private static void ribbon(View view, Vec3 p, Vec3 q, double half, int color, int light) {
+        Vec3 middle = p.lerp(q, 0.5), side = q.subtract(p).cross(middle).normalize().scale(Math.max(half, 0.6 * view.pixel * middle.length()));
         int argb = view.behind ? color & FAINT : color;
         vertex(view, p.add(side), argb, light);
         vertex(view, p.subtract(side), argb, light);

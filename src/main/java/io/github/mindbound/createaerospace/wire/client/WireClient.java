@@ -18,6 +18,8 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
+import java.util.List;
+
 /** The wire drive's client side: its models, the wires themselves, and what the wrench does to them. */
 public final class WireClient {
 
@@ -25,9 +27,10 @@ public final class WireClient {
 
     public static void init(IEventBus modBus) {
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerBlockEntityRenderer(AerospaceRegistry.FITTINGS_ENTITY.get(), context -> new FittingsRenderer()));
+        SpoolRenderer.init(modBus);
         modBus.addListener((ModelEvent.RegisterAdditional event) -> FittingsRenderer.MODELS.forEach(event::register));
-        // Create's wheel turns a block by its state, and the parts with it off their face
-        modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> RadialWrenchMenu.registerBlacklistedBlock(CreateAerospace.id("fittings"))));
+        // Create's wheel turns a block by its state, and the parts with it off their face, a spool's wires off their ends
+        modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> List.of("fittings", "spool").forEach(b -> RadialWrenchMenu.registerBlacklistedBlock(CreateAerospace.id(b)))));
         NeoForge.EVENT_BUS.addListener(WireRenderer::onRenderLevel);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, WirePicking::onInteraction); // before the shaping mode's and Create's
         NeoForge.EVENT_BUS.addListener(WirePicking::onClientTick);
