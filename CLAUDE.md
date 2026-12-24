@@ -281,6 +281,21 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   run (sets `create_aerospace.scene`, `--width 1600 --height 900`). Screenshots of 2026-12-20 and 21 (`turn-*`:
   rolled and mirrored panels) in `aerospace-spike\screenshots\`.
 
+## Models and textures
+
+- The art guide (how to work in Blockbench, order of work, avoiding mixels): https://claude.ai/artifact/XEyJjnnysm42C3LVs4PgdD (Arets, 2026-12-24: part of
+  the project). Detail beyond Create's own models is fine where a model calls for it.
+- No mixels (pixels of mixed size): one texture pixel is one unit on every face, never stretched. Whole sizes before painting; almost whole ones (1.9) carry whole
+  pixels; thin parts in one flat color; never scale, inflate or squeeze a part, slide or turn it; one resolution.
+- Check every new or changed model: `python -I ..\tools\claude-analysis\mixels.py --assets src\main\resources\assets` (or a `.bbmodel`), then look at it in the game
+  beside a vanilla block.
+- The hook, the servo's arm, the stick and the pedals come from `claude-tmp\claude\aerospace-mixels\art\make_fittings.py` since 2026-12-24 (whole pixels; the older
+  `make_stick.py` and `make_models.py` would bring the mixels back), `scene.py` beside it puts them on blocks in Blockbench. In the dev client: `client.sh kq...` in
+  `aerospace-build-15` (every part and item beside vanilla blocks).
+- Their sizes hang together with the code: `WirePath` (`HUB`, `BAR`, `HOOK`), `FittingsBlockEntity.place` and `box`, `FittingsRenderer.PIVOT`. The hook's neck stays 1.75
+  high in one color, or the strands would run into its cap. The pedals' bar stays 1 wide: turned, a wider one reaches further into the block in front.
+- Not measured: what is drawn in code (wires, the hinge's bar, shaped panels).
+
 ## Orekit rules
 
 - Use only what needs no orekit-data: `Frame.getRoot()` and frames of our own (`TransformProvider`),
