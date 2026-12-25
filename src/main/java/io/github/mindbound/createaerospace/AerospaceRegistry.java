@@ -5,6 +5,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.airframe.AirframeBlock;
 import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
+import io.github.mindbound.createaerospace.airframe.AirframeCoverItem;
 import io.github.mindbound.createaerospace.airframe.AirframeItem;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramItem;
@@ -79,6 +80,8 @@ public final class AerospaceRegistry {
     public static final DeferredItem<AirframeItem> AIRFRAME_ITEM = ITEMS.register("airframe", () -> new AirframeItem(AIRFRAME.get(), new Item.Properties()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AirframeBlockEntity>> AIRFRAME_ENTITY =
             BLOCK_ENTITIES.register("airframe", () -> BlockEntityType.Builder.of(AirframeBlockEntity::new, AIRFRAME.get()).build(null));
+
+    public static final DeferredItem<AirframeCoverItem> AIRFRAME_COVER = ITEMS.register("airframe_cover", () -> new AirframeCoverItem(new Item.Properties()));
 
     public static final DeferredItem<WingDiagramItem> WING_DIAGRAM =
             ITEMS.register("wing_diagram", () -> new WingDiagramItem(new Item.Properties()));

@@ -9,9 +9,13 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
@@ -29,7 +33,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * An airframe's frame: one block of the row that holds a body together, which draws a hoop round the body ({@link AirframeBlockEntity}). The state has the aero panel's
@@ -43,13 +52,13 @@ public class AirframeBlock extends BaseEntityBlock implements IWrenchable, Trans
     public static final IntegerProperty WEIGHT = IntegerProperty.create("weight", 0, 15);
     /** The first step's weight in kpg, and how much more the next one is; as in data/create_aerospace/physics_block_properties/airframe.json. */
     public static final double LIGHTEST = 0.2, STEP = 1.28;
-    /** What a block of hoop weighs. */
-    private static final double PER_BLOCK = 0.02;
+    /** What a block of hoop weighs, and a square block of skin, whatever it is made of. */
+    private static final double PER_BLOCK = 0.02, PER_SQUARE = 0.02;
 
     @SuppressWarnings("this-escape") // the usual default-state call; nothing reads a half-built block
     public AirframeBlock(Properties properties) {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(AeroPanelBlock.FACING, Direction.UP).setValue(AeroPanelBlock.ROLL, 0).setValue(AeroPanelBlock.MIRRORED, false).setValue(WEIGHT, weight(AirframeData.DEFAULT, false, false)));
+        registerDefaultState(defaultBlockState().setValue(AeroPanelBlock.FACING, Direction.UP).setValue(AeroPanelBlock.ROLL, 0).setValue(AeroPanelBlock.MIRRORED, false).setValue(WEIGHT, weight(AirframeData.DEFAULT, 0, null, 0, null)));
     }
 
     public static Properties defaultProperties() {
@@ -61,10 +70,17 @@ public class AirframeBlock extends BaseEntityBlock implements IWrenchable, Trans
         return defaultProperties().noOcclusion().isSuffocating((s, l, p) -> false).isViewBlocking((s, l, p) -> false);
     }
 
-    /** The step nearest to what a frame with this data weighs; an end sleeps while there is a bay on its side. */
-    static int weight(AirframeData data, boolean bay, boolean otherBay) {
-        double girth = data.hoop().girth() + (!bay && data.end(true) instanceof AirframeData.End e ? e.outline().girth() : 0) + (!otherBay && data.end(false) instanceof AirframeData.End e ? e.outline().girth() : 0);
-        return Mth.clamp((int) Math.round(Math.log((LIGHTEST + PER_BLOCK * girth) / LIGHTEST) / Math.log(STEP)), 0, 15);
+    /** The step nearest to what a frame with this data weighs, its bays so long and to such hoops; null: no bay is there, and the body ends as the data says. */
+    static int weight(AirframeData data, int one, @Nullable Outline oneHoop, int other, @Nullable Outline otherHoop) {
+        double weight = LIGHTEST + PER_BLOCK * data.hoop().girth() + side(data, true, one, oneHoop) + side(data, false, other, otherHoop);
+        return Mth.clamp((int) Math.round(Math.log(weight / LIGHTEST) / Math.log(STEP)), 0, 15);
+    }
+
+    private static double side(AirframeData data, boolean one, int bay, @Nullable Outline next) {
+        AirframeData.End end = next == null ? data.end(one) : null;
+        Outline to = next != null ? next : end != null ? end.outline() : data.hoop();
+        double length = next != null ? bay / 2.0 : end != null ? end.length() / 16.0 : 0, cap = next != null ? 0 : to.width() * to.height() / 256.0;
+        return (end == null ? 0 : PER_BLOCK * to.girth()) + (data.cover() == null ? 0 : PER_SQUARE * ((data.hoop().girth() + to.girth()) / 2 * length + cap));
     }
 
     @Override
@@ -101,9 +117,8 @@ public class AirframeBlock extends BaseEntityBlock implements IWrenchable, Trans
 
     /** As the nearest frame in line stands; else along the row there, upright rows with their top side to who builds them. */
     BlockState inRow(Level level, BlockPos pos, Direction look) {
-        BlockState there = level.getBlockState(pos), like = AirframeRow.isFrame(there) ? there : AirframeRow.nearest(level, pos);
-        if (like != null) {
-            return like.setValue(WEIGHT, defaultBlockState().getValue(WEIGHT));
+        if (AirframeRow.at(level, pos) instanceof AirframeBlockEntity f) {
+            return f.getBlockState().setValue(WEIGHT, defaultBlockState().getValue(WEIGHT));
         }
         Direction.Axis axis = AirframeRow.axis(level, pos, look.getAxis());
         Direction up = axis.isVertical() ? look.getOpposite() : Direction.UP;
@@ -113,7 +128,7 @@ public class AirframeBlock extends BaseEntityBlock implements IWrenchable, Trans
 
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
-        if (placer != null && level.getBlockEntity(pos) instanceof AirframeBlockEntity f && !level.isClientSide) { // null: Create's printer, whose data is there already
+        if (level.getBlockEntity(pos) instanceof AirframeBlockEntity f && !level.isClientSide) {
             f.placed();
         }
     }
@@ -134,9 +149,35 @@ public class AirframeBlock extends BaseEntityBlock implements IWrenchable, Trans
         return transform(state, new StructureTransform(BlockPos.ZERO, null, Rotation.NONE, mirror));
     }
 
-    /** The wrench pulls hoops: the client takes that click. Sneaking picks the frame up, as with any of Create's blocks. */
+    /** The wrench pulls hoops: the client takes that click. */
     @Override
     public InteractionResult onWrenched(BlockState state, UseOnContext context) {
         return InteractionResult.SUCCESS;
+    }
+
+    /** Takes a frame's cover off; a bare one is picked up, as any of Create's blocks. */
+    @Override
+    public InteractionResult onSneakWrenched(BlockState state, UseOnContext context) {
+        Level level = context.getLevel();
+        if (!(level.getBlockEntity(context.getClickedPos()) instanceof AirframeBlockEntity f) || f.getData().cover() == null) {
+            return IWrenchable.super.onSneakWrenched(state, context);
+        }
+        if (level instanceof ServerLevel) {
+            f.setData(f.getData().withCover(null));
+            if (context.getPlayer() instanceof Player player && !player.hasInfiniteMaterials()) {
+                player.getInventory().placeItemBackInInventory(AerospaceRegistry.AIRFRAME_COVER.toStack());
+            }
+            level.playSound(null, f.getBlockPos(), SoundEvents.WOOL_BREAK, SoundSource.BLOCKS, 1, 1);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    @Override
+    protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+        List<ItemStack> drops = new ArrayList<>(super.getDrops(state, params));
+        if (!drops.isEmpty() && params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof AirframeBlockEntity f && f.isCovered()) { // empty: blown up
+            drops.add(AerospaceRegistry.AIRFRAME_COVER.toStack());
+        }
+        return drops;
     }
 }

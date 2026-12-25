@@ -26,7 +26,8 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 
 ## Airframes
 
-- Hoops and bars are only drawn. Nothing bumps into them, nothing can be put on them, and they have no drag. A body can't be covered yet.
+- Hoops, bars and the skin of [covers](../parts/airframe_cover.md) are only drawn. Nothing bumps into them, nothing can be put on them, and they have no drag. Rain and light go through a closed skin.
+- Undo gives back what a panel looked like, not a cover that you took off. A cover copies the panels next to it when you put it on. If you then undo an earlier painting, the bays that the new cover shares with painted airframes change back, but its other panels keep the copy.
 - Bodies are straight, and the same on the left and on the right.
 - On the ground a new hoop also goes round what isn't part of the craft but touches it, such as a wall along the row. What reaches 3 blocks out to a side, such as a hill, is left out. Pull the hoop to its size, or build the craft where nothing touches it.
 

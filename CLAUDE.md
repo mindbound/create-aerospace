@@ -4,7 +4,7 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-25 (16:33): **airframes, part 1, the skeleton, built** (spacers, airframes that draw hoops and bars, pulled into shape with the wrench, a line about nose weight on the sheet, a light plane in the manual; Create Controlling is a required mod now, and the fix for rings of spools is in): `claude-tmp\claude\aerospace-build-18`, a plan critique, four reviewers, 285 game tests; copied into this clone uncommitted on top of d10bcd2; commit draft `claude-tmp\claude\aerospace-skeleton\COMMIT_MSG.txt`; next: part 2, the cover. Before that, 14:35: **airframes, part 0 (a throwaway test scene) built and flown; Arets likes the cabin and part 1, the skeleton, is a go** (14:26: "everything looks and feels good so far", "I can definitely live with pass-through walls for now"); for the walls (part 5) Arets asked that rain and snow stay out of a closed cabin and that wire connectors can go on them; a suggestion for Create Controlling's author (`packfixes\reports\createcontrolling-pieces-on-several-faces.md`), filed by Arets as https://github.com/mccastle91/create-control-panels/issues/25. Part 0 (Arets, 13:16: "Alright, let's base our cockpits on this, add it as a dependency, and start with part 0."): a
+Last updated: 2026-12-25 (evening): **airframes, part 2, the cover, built** (a skin of flat panels on the hoops, plain canvas at first; each panel can look like a block, glass makes windows, open ones are cockpits and doors; painted with a wrench in the off hand): `claude-tmp\claude\aerospace-build-19`, a plan critique (41 points), four reviewers (30 points, each checked by a second reader, 26 real and 4 partly, all fixed), 302 game tests; copied into this clone uncommitted on top of cfd60e1; commit draft `claude-tmp\claude\aerospace-cover\COMMIT_MSG.txt`; next: part 3, body drag. Arets on part 5 (walls), 16:52: nothing really needs closed walls to be click-through, so they are to take clicks like any block. Before that, 16:33: **airframes, part 1, the skeleton, built** (spacers, airframes that draw hoops and bars, pulled into shape with the wrench, a line about nose weight on the sheet, a light plane in the manual; Create Controlling is a required mod now, and the fix for rings of spools is in): `claude-tmp\claude\aerospace-build-18`, a plan critique, four reviewers, 285 game tests; committed and pushed by Arets as cfd60e1; next: part 2, the cover. Before that, 14:35: **airframes, part 0 (a throwaway test scene) built and flown; Arets likes the cabin and part 1, the skeleton, is a go** (14:26: "everything looks and feels good so far", "I can definitely live with pass-through walls for now"); for the walls (part 5) Arets asked that rain and snow stay out of a closed cabin and that wire connectors can go on them; a suggestion for Create Controlling's author (`packfixes\reports\createcontrolling-pieces-on-several-faces.md`), filed by Arets as https://github.com/mccastle91/create-control-panels/issues/25. Part 0 (Arets, 13:16: "Alright, let's base our cockpits on this, add it as a dependency, and start with part 0."): a
 cargo plane, a small open plane and a round 7-block body as hoops and skin, with a cockpit console on Create Controlling, now decided and a required mod from the next changeset on. Scratch copy `claude-tmp\claude\aerospace-build-17` (`spike\`), runs and notes in
 `claude-tmp\claude\aerospace-cabin\` (`runs.sh`, `critics.md`), rules changed by it: section 7 of `claude-tmp\claude\aerospace-airframe\PLAN.md`. Try it: `gradlew runClient` there, world "Cabin test", `/cabin fly`.  Before that, 13:15: airframes planned, nothing built (Arets, 2026-12-25: "It's a big feature, so let's plan it first before starting on the actual implementation"): https://claude.ai/artifact/1F86b9kPCXsUWyjjFWxiEV, a 3D mock-up https://claude.ai/artifact/Mqout7xizEtoR62N26FRnD;
 working files in `claude-tmp\claude\aerospace-airframe\` (`PLAN.md` draft 3 wins, `understand\`, `critique\`, `second\`, `mockup\`); decided by Arets the same day: hoops on a row, and body drag on all blocks of a winged craft at full strength.
@@ -235,7 +235,10 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
-- Airframes (part 1), in the scratch copy `claude-tmp\claude\aerospace-build-18` (the newest; `-0` to `-4` its twins for client runs), in `aerospace-skeleton\`: `aerospace-airframe\PLAN-part1.md` (section 0 wins), `review\show.py`
+- Airframes (part 2, the cover), in the scratch copy `claude-tmp\claude\aerospace-build-19` (the newest; `-0` to `-4` its twins for client runs, `-opt` the one with Atmospherics), in `aerospace-cover\`: `aerospace-airframe\PLAN-part2.md` (section 9 says what came out differently), `critique.txt`, `review\found.txt` (findings and verdicts),
+  `one.sh`, `gt.sh`, `fly.sh "<tag> [ENV=..] [sodium] [atm]" ...`: `bc...` a covered body from all sides, its cost; `bk...` every click on the ground and in flight; `bt...` round bodies, windows over two bays, pods of one frame, flat ends; `br...` on a bearing, in a schematic, with a resource pack; `m7...` the covered light plane as its page says
+  (`PLANE_NAKED=1` without covers), `flights.py <run file>` its take-off and climb; `widths.py [n]` how wide the texts of the action bar are; `plane\light_plane.py` and `cover.py` the manual's pictures, `copy_cover.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate18.py` run by `mutate_par18.py` (B* are the cover's).
+- Airframes (part 1), in the scratch copy `claude-tmp\claude\aerospace-build-18` (`-0` to `-4` its twins for client runs), in `aerospace-skeleton\`: `aerospace-airframe\PLAN-part1.md` (section 0 wins), `review\show.py`
   (the reviewers' findings and verdicts), `one.sh`, `gt.sh`, `fly.sh "<tag> [ENV=..] [sodium] [atm]" ...` (several clients at once; `START=<n>` the first twin): `b...` a body from all sides, `bs...` low hoops, also on a craft, `br...` on a bearing, in a
   schematic's preview, with a resource pack, pulled at in flight; `m7...` the manual's light plane built and flown as its page says (`PLANE_TAIL`, `PLANE_WING`, `PLANE_RPM`, `PLANE_BARE=1` without its engine), `mg...` every page of the manual;
   `plane\picture.py`, `copy_skeleton.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate17.py` run by `mutate_par17.py` (A* are the airframe's).
@@ -379,7 +382,8 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   own height, angle and section, the refusal of a torn wing).
 - `src/main/java/.../airframe/`: bodies. `AirframeBlock` (in a row, with the panels' FACING, ROLL and MIRRORED; WEIGHT), `AirframeBlockEntity` (goes by what stands there until pulled; the client's prediction), `AirframeData` (hoop, whether set, two ends; its
   saved form), `Outline` (a rounded rectangle in pixels: limits, points, what a pull does), `AirframeRow` (the next frames, a whole body, the axis of a row, what a new hoop must hold), `AirframeItem` (frame and spacer change places), `AirframeNetwork` (a pull, checked), `Look` (all
-  that is drawn, looked up). `client/`: `AirframeModel` (the quads), `Sheet` (texture places), `AirframePulling` (the wrench's mode), `AirframeClient`.
+  that is drawn, looked up), `Cover` (what a cover makes of a frame: two skins of eleven panels, which strip belongs to which panel, its saved form), `AirframeCoverItem`, `Skins` (where a frame's skin lies: drawn from it, and met by the crosshair), `Sheet` (a flat piece of texture in space, cut into tiles).
+  `client/`: `AirframeModel` (the quads), `AirframePulling` (the wrench's mode), `AirframePainting` (the wrench in the off hand: the panel aimed at, what a click will change, the hints), `AirframeClient`.
 - `src/main/java/.../wire/`, spools: `SpoolBlock`, `SpoolBlockEntity` (a Create shaft that keeps wires; when it takes part), `SpoolNet` (one a level: which spools are joined, looked at once a tick),
   `WireKeeper` (what a panel with a bearing and a spool have in common: the wires they keep, their axes), `client/SpoolRenderer`.
 - `src/main/java/.../wire/`: control wires. `Wires` (`Spot`: a part on a block, a hook 0 to 15, `SERVO` or `BEARING`; `Wire`: what a panel with a
@@ -424,6 +428,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `PilotGameTests`: who has the controls, what the craft does, flown;
   `SpoolGameTests`: spools joined every way, cut, driven from both ends, loaded, out of range, copied, on a bearing, on a craft;
   `AirframeGameTests`: rows, outlines, pulls, weights, crafts, bearings, schematics, what is drawn;
+  `AirframeCoverGameTests`: which panel is where, the skin and its texture, covers put on and given back, painting, sills, weights;
   `WireGameTests`: the parts on every face, laying, turning and mirroring, the net, the wrench, schematics, crafts;
   `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
   through Create's print and schematicannon; `WingDiagramDropGameTests`: a bearing, the dropped item, a sheet moved along its
@@ -579,9 +584,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
 - 2026-12-24, wires that carry SU, built in `aerospace-build-16`, committed and pushed by Arets as d10bcd2: 261 game tests (without and with Create: Atmospherics) and 126 unit
   tests pass; 75 of 75 deliberate breaks of the spools' rules and all 113 of the older wires' fail a test. In the dev client one creative motor on the fuselage turns a wooden propeller on each wing,
   also with Sodium, Atmospherics with the pack's settings and packfixes. Not checked: the whole pack, two players on a server.
-- 2026-12-25, airframes, part 1 (the skeleton), built in `aerospace-build-18`, NOT YET COMMITTED: 285 game tests (without and with Create: Atmospherics) and the unit tests pass; 137 deliberate breaks of its rules and of the older ones in the files it touched each fail a test. Four reviewers found 27 points, each
+- 2026-12-25, airframes, part 1 (the skeleton), built in `aerospace-build-18`, committed and pushed by Arets as cfd60e1: 285 game tests (without and with Create: Atmospherics) and the unit tests pass; 137 deliberate breaks of its rules and of the older ones in the files it touched each fail a test. Four reviewers found 27 points, each
   checked by a second reader: 26 real or partly real, fixed or listed as known limits; a fifth, over the fixes, 3 small ones, fixed. In the dev client: a body from all sides, on a bearing, in a schematic's preview and print, with a resource pack, low hoops, pulled on the ground, on a craft and in flight,
   with and without Sodium; the manual's light plane (10.6 kpg) takes off by itself after about 40 blocks and climbs 1 to 2 m/s. Not checked: the whole pack, two players on a server, a game controller, connectors of other mods on spacers and airframes.
+- 2026-12-25, airframes, part 2 (the cover), built in `aerospace-build-19`, NOT YET COMMITTED: 302 game tests (without and with Create: Atmospherics) and the unit tests pass; 234 deliberate breaks of its rules and of the older ones of the airframe each fail a test. Four reviewers: 30 points, each checked by a second reader, 26 real and 4 partly, all fixed; three more readers over the undo of paint, changed afterwards at Arets's word (a bay could end up half painted): one real mistake and a gap in the tests, both fixed, four rare cases left as known limits. In the dev client: covered bodies from all sides, by day and
+  night, round ones, pods, on a bearing, in a schematic, with a resource pack, painted by real clicks on the ground and in flight, with and without Sodium, once with Atmospherics and packfixes; the manual's light plane, covered now (12.4 kpg, a propeller at 160 rpm), takes off by itself after about 30 blocks and climbs 2 to 3 m/s. Not checked: the whole pack, two players on a server.
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -751,6 +758,42 @@ Known limits:
 
 - While a servo moves a flap of a craft that hovers at rest, touching nothing, the craft's box is looked over every tick (5 to 8 ms for an airship 100 blocks long): `shortcut:` in `WingForces`.
 - Trim is as coarse as its stops: at the usual 20 degrees one press is 1.3 degrees, too much for an elevator.
+
+## Airframes, part 2 (the cover): what was learned (2026-12-25)
+
+- A cover is part of the frame's own data (`Cover`: two skins, one for each side of the frame, eleven panels each, a panel: a block and whether it is open). Each frame draws half of a bay; which strip of the
+  outline belongs to which panel is worked out from both hoops (`Cover.at`, the same from either side), and painting changes both halves. Nothing is kept of a body anywhere else, as with the hoops.
+- Materials are blocks, not states: their default state's quads for the east side are asked for, each taken for a whole sprite (`AirframeModel.layers`). A block with no such quads shows its particle sprite.
+- Faces in one plane flicker, and at 0.01 apart they don't at the distances a body is seen from: skin 0.01 outside the outline, hoop 0.01 inside, caps 0.01 beyond what they close.
+- Bars cut off square to their own line stuck out of a body's ends: they are cut square to the row now, inside the hoops.
+- Two frames that stand opposite ways each see left and right their own way: a texture starts from the world's side, not the frame's, or it jumps in the middle of a bay.
+- The game repeats a use click every 4 ticks while the key is down. A click that toggles something, or takes something off in two steps (cover, then frame), needs a guard until the key was up.
+- Create's wrench works from the off hand too when the main hand is empty: a click that misses the skin would take a cover off or a block out of the row, so it is swallowed there.
+- What a click will change is asked from the same method on both sides (`AirframeNetwork.painted`), so what is lit is what happens.
+- Undo keeps shape and cover apart: a pull can be undone whatever became of the cover, and paint whatever became of the hoop.
+- Undo of paint goes panel by panel: one that no longer looks as the click left it is someone's later work and stays. A frame that came into a bay since and copied the paint follows (`AirframeBlockEntity.passOn`); one that was there and didn't change
+  is in the step with before = after, or undo would take paint from it that was there before the click (a review found that, no test did: halves that differ come from a frame swapped for a spacer or from two bodies joined).
+- A covered body's row can't be seen: with a wrench in the main hand its frames and the block aimed at are drawn through the skin.
+- The covered light plane is 1.8 kpg heavier (12.4), its balance further aft (static margin 13 instead of 24 %): at 128 rpm it no longer leaves the ground.
+- In the dev client the player's feet must stay above the ground: an eye too low leaves the server's player where it was, and clicks are refused as out of reach.
+- A strip of the skin can have no width (the top of a fully round body): it still belongs to a panel, which can't be clicked. The bars ask for the next strip that has some, or a bar stays in the middle of an opening.
+- A skin that is nearly flat (an end pulled in to 1 or 2 pixels) or goes to a tiny tip has no room for a bar under it: it is left out there.
+- An item whose click does nothing must answer FAIL, not PASS, if the other hand may hold a wrench: after PASS Minecraft goes on to that hand, and Create's wrench turns the block or takes it out.
+- Carrots, potatoes and berries are block items: a mode that takes the clicks of blocks must let food pass.
+- The action bar draws one line and cuts nothing: at the game's own GUI scale some 430 pixels fit (`widths.py`).
+- A constructor with a default for a new number compiles wherever that number is forgotten: no test would have seen `Outline`'s five-number one lose the sill in five places, until one pulled every grip.
+- In tests an explosion of TNT drops everything (`tntExplosionDropDecay` is off); `ExplosionInteraction.BLOCK` lets some of it go. Its center must lie outside the blocks, or they swallow it.
+- A seated pilot's eye is 2.25 blocks over the row's bottom: with the skin right there it can't be clicked from the seat, and the head stands in it. Over a seat the skin wants some 2.8 blocks.
+- What is drawn over a craft's skin (a lit panel) must lie a hundredth of a block nearer to the eye at least: 0.3 % of the way was enough from outside, but from a seat right under the skin half the panel stayed dark.
+- An old hint stays in the action bar for 3 seconds: in a screenshot it says nothing about what the crosshair is on; the lit panel does.
+
+Known limits:
+
+- Undo of paint: a cover put on after painting keeps its copy on the panels that share no bay with a painted frame; a frame in a chunk that isn't loaded is skipped; undone and redone, paint goes over a panel that another player has set back to the old material meanwhile; a bay can
+  still end up half painted when a frame between two others is swapped for a spacer before the click and a cover is taken off and put on again after it.
+- Light goes through a closed skin until there are walls (part 5); so do rain, players and the air.
+- A panel shows the east side of a block's default state as whole tiles: a block whose side is drawn from several parts shows each part as a whole tile.
+- Under a closed skin the row can only be aimed at with a wrench in the main hand, which draws it through.
 
 ## Airframes, part 1 (the skeleton): what was learned (2026-12-25)
 

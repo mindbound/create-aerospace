@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.aeropanel.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.mindbound.createaerospace.airframe.client.AirframePainting;
 import io.github.mindbound.createaerospace.airframe.client.AirframePulling;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -33,6 +34,19 @@ public final class AeroPanelKeys {
         }
     };
 
+    /** Active also while a wrench in the off hand paints a body's skin. */
+    private static final IKeyConflictContext EDITING = new IKeyConflictContext() {
+        @Override
+        public boolean isActive() {
+            return SHAPING.isActive() || AirframePainting.isAtPanel();
+        }
+
+        @Override
+        public boolean conflicts(IKeyConflictContext other) {
+            return other == this || other == SHAPING;
+        }
+    };
+
     /** Active only while a body's hoops are pulled: its key is another one while panels are shaped. */
     private static final IKeyConflictContext PULLING = new IKeyConflictContext() {
         @Override
@@ -47,23 +61,23 @@ public final class AeroPanelKeys {
     };
 
     /** Held while dragging: only the surface you look at moves (the thickness lock off). */
-    public static final KeyMapping ONE_SURFACE = key("one_surface", KeyModifier.NONE, GLFW.GLFW_KEY_LEFT_ALT);
+    public static final KeyMapping ONE_SURFACE = key("one_surface", SHAPING, KeyModifier.NONE, GLFW.GLFW_KEY_LEFT_ALT);
     /** Held when a drag starts on an edge point: the point moves in the panel's plane, across its edge. */
-    public static final KeyMapping IN_PLANE = key("in_plane", KeyModifier.NONE, GLFW.GLFW_KEY_X);
+    public static final KeyMapping IN_PLANE = key("in_plane", SHAPING, KeyModifier.NONE, GLFW.GLFW_KEY_X);
     /** Held while dragging: whole pixels (1/16 block) instead of 1/128. */
-    public static final KeyMapping SNAP = key("snap", KeyModifier.NONE, GLFW.GLFW_KEY_C);
+    public static final KeyMapping SNAP = key("snap", SHAPING, KeyModifier.NONE, GLFW.GLFW_KEY_C);
     /** Held when a pull starts: every hoop of the body with the same size there goes along. */
-    public static final KeyMapping ALL_HOOPS = new KeyMapping("key.create_aerospace.all_hoops", PULLING, KeyModifier.NONE, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, CATEGORY);
-    public static final KeyMapping UNDO = key("undo", KeyModifier.CONTROL, GLFW.GLFW_KEY_Z);
-    public static final KeyMapping REDO = key("redo", KeyModifier.CONTROL, GLFW.GLFW_KEY_Y);
+    public static final KeyMapping ALL_HOOPS = key("all_hoops", PULLING, KeyModifier.NONE, GLFW.GLFW_KEY_X);
+    public static final KeyMapping UNDO = key("undo", EDITING, KeyModifier.CONTROL, GLFW.GLFW_KEY_Z);
+    public static final KeyMapping REDO = key("redo", EDITING, KeyModifier.CONTROL, GLFW.GLFW_KEY_Y);
 
     /** Whether the wrench shapes something now: panels, or a body's hoops. */
     public static boolean isShaping() {
         return AeroPanelShapingMode.isOn() || AirframePulling.isOn();
     }
 
-    private static KeyMapping key(String name, KeyModifier modifier, int key) {
-        return new KeyMapping("key.create_aerospace." + name, SHAPING, modifier, InputConstants.Type.KEYSYM, key, CATEGORY);
+    private static KeyMapping key(String name, IKeyConflictContext when, KeyModifier modifier, int key) {
+        return new KeyMapping("key.create_aerospace." + name, when, modifier, InputConstants.Type.KEYSYM, key, CATEGORY);
     }
 
     static void register(RegisterKeyMappingsEvent event) {

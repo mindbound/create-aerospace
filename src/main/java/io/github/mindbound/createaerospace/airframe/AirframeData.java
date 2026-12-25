@@ -15,12 +15,17 @@ import java.util.Objects;
  * @param set   a player has pulled it, or it has been part of a craft; until then its hoop goes by what stands around the row
  * @param one   where the body ends past this frame, on the side its v axis points to; null: never pulled
  * @param other the same on the other side. Both sleep while there is another frame on that side
+ * @param cover its skin; null: bare
  */
-public record AirframeData(Outline hoop, boolean set, @Nullable End one, @Nullable End other) {
+public record AirframeData(Outline hoop, boolean set, @Nullable End one, @Nullable End other, @Nullable Cover cover) {
 
     public static final AirframeData DEFAULT = new AirframeData(Outline.ROW, false, null, null);
     private static final String TAG = "Airframe";
-    private static final int VERSION = 1;
+    private static final int VERSION = 2; // the first had no covers and no sills
+
+    public AirframeData(Outline hoop, boolean set, @Nullable End one, @Nullable End other) {
+        this(hoop, set, one, other, null);
+    }
 
     /** The body's last piece: so many pixels past the hoop to an outline of its own. Length 0: there is none now, but its outline is kept. */
     public record End(int length, Outline outline) {
@@ -54,7 +59,7 @@ public record AirframeData(Outline hoop, boolean set, @Nullable End one, @Nullab
     /** With a number of a part pulled to a value, as far as it goes; {@code start}: the outline an end begins with. The same object: that part has no such number. */
     AirframeData pulled(Part part, Outline.Grip grip, int value, Outline start) {
         if (part == Part.HOOP) {
-            return grip == Outline.Grip.LENGTH ? this : new AirframeData(hoop.with(grip, value, true), true, one, other);
+            return grip == Outline.Grip.LENGTH ? this : new AirframeData(hoop.with(grip, value, true), set || grip != Outline.Grip.SILL, one, other, cover); // a sill says nothing about the size
         }
         End was = part == Part.ONE ? one : other, now;
         if (grip == Outline.Grip.LENGTH) {
@@ -64,16 +69,20 @@ public record AirframeData(Outline hoop, boolean set, @Nullable End one, @Nullab
         } else {
             now = new End(was.length, was.outline.with(grip, value, false));
         }
-        return new AirframeData(hoop, true, part == Part.ONE ? now : one, part == Part.OTHER ? now : other);
+        return new AirframeData(hoop, true, part == Part.ONE ? now : one, part == Part.OTHER ? now : other, cover);
     }
 
-    /** Whether nobody has pulled it since it was {@code then}; one that goes by what stands around may have changed by itself. */
+    /** Whether nobody has pulled it since it was {@code then}, whatever has become of its cover; a hoop that goes by what stands around may have changed by itself, but for its sill. */
     public boolean isAsLeft(AirframeData then) {
-        return Objects.equals(one, then.one) && Objects.equals(other, then.other) && (then.set ? set && hoop.equals(then.hoop) : !set || hoop.equals(then.hoop));
+        return Objects.equals(one, then.one) && Objects.equals(other, then.other) && hoop.sill() == then.hoop.sill() && (then.set ? set && hoop.equals(then.hoop) : !set || hoop.equals(then.hoop));
     }
 
     public AirframeData withHoop(Outline to, boolean set) {
-        return new AirframeData(to, set, one, other);
+        return new AirframeData(to, set, one, other, cover);
+    }
+
+    public AirframeData withCover(@Nullable Cover to) {
+        return new AirframeData(hoop, set, one, other, to);
     }
 
     // ---- saved -------------------------------------------------------------------------------------------------------
@@ -86,11 +95,13 @@ public record AirframeData(Outline hoop, boolean set, @Nullable End one, @Nullab
             return new Read(DEFAULT, null);
         }
         CompoundTag t = in.getCompound(TAG);
-        Outline hoop = t.getInt("Version") == VERSION ? Outline.load(t.getIntArray("Hoop"), true) : null;
-        if (hoop == null || isOdd(t, "One") || isOdd(t, "Other")) {
+        int version = t.getInt("Version");
+        Outline hoop = version >= 1 && version <= VERSION ? Outline.load(t.getIntArray("Hoop"), true) : null;
+        Cover cover = t.contains("Cover") ? Cover.load(t.getCompound("Cover")) : null;
+        if (hoop == null || isOdd(t, "One") || isOdd(t, "Other") || t.contains("Cover") && cover == null) {
             return new Read(DEFAULT, t.copy());
         }
-        return new Read(new AirframeData(hoop, t.getBoolean("Set"), end(t, "One"), end(t, "Other")), null);
+        return new Read(new AirframeData(hoop, t.getBoolean("Set"), end(t, "One"), end(t, "Other"), cover), null);
     }
 
     private static boolean isOdd(CompoundTag t, String side) {
@@ -115,6 +126,9 @@ public record AirframeData(Outline hoop, boolean set, @Nullable End one, @Nullab
         t.putBoolean("Set", set);
         put(t, "One", one);
         put(t, "Other", other);
+        if (cover != null) {
+            t.put("Cover", cover.save());
+        }
         return t;
     }
 

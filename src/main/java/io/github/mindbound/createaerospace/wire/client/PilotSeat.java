@@ -72,7 +72,7 @@ public final class PilotSeat {
     private static boolean useDown, attackDown; // whether a key has been down since the last tick ended: a click then is a repeat
     private static boolean useOver, sneakOver; // it let go, or was held for something else: nothing to anyone until it was up
 
-    static boolean isFlying() {
+    public static boolean isFlying() {
         return !HELD.isEmpty();
     }
 

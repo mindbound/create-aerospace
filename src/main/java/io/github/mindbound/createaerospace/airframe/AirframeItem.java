@@ -2,6 +2,7 @@ package io.github.mindbound.createaerospace.airframe;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.TickTask;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
@@ -12,6 +13,8 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.List;
 
 /**
  * A spacer or a frame. On the side of a row's spacer a frame changes places with it, and sneaking a spacer does so on the side of a frame: with air in the row, even for a
@@ -44,6 +47,7 @@ public final class AirframeItem extends BlockItem {
             return InteractionResult.FAIL;
         }
         if (!level.isClientSide) {
+            List<ItemStack> back = Block.getDrops(there, (ServerLevel) level, pos, level.getBlockEntity(pos));
             BlockState now = getBlock() instanceof AirframeBlock b ? b.inRow(level, pos, look) : getBlock().defaultBlockState();
             level.setBlock(pos, now, Block.UPDATE_ALL);
             updateCustomBlockEntityTag(level, player, pos, context.getItemInHand()); // picked with its data in creative
@@ -56,7 +60,7 @@ public final class AirframeItem extends BlockItem {
                 // once it stands: a claim's veto comes after this method, puts the block back and this item, but not that one
                 level.getServer().tell(new TickTask(0, () -> {
                     if (level.getBlockState(pos).is(getBlock())) {
-                        player.getInventory().placeItemBackInInventory(new ItemStack(there.getBlock()));
+                        back.forEach(player.getInventory()::placeItemBackInInventory);
                     }
                 }));
             }

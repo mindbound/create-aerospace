@@ -538,10 +538,9 @@ public final class AeroPanelShapingMode {
             String held = Math.abs(d.shown - d.value) > 1.5 / AeroPanelShape.SCALE ? " · held at a limit" : "";
             return Component.literal(String.format(Locale.ROOT, "%s: %+.4f blocks (%+.2f px)%s", what, d.shown, d.shown * 16, held));
         }
-        String keys = String.format(Locale.ROOT, "Hold right-click on a point to drag · %s: one surface · %s: in the plane · %s: snap · %s / %s: undo / redo",
+        String keys = String.format(Locale.ROOT, "Hold right-click on a point · %s: one surface · %s: in the plane · %s: snap · %s: undo",
                 AeroPanelKeys.ONE_SURFACE.getTranslatedKeyMessage().getString(), AeroPanelKeys.IN_PLANE.getTranslatedKeyMessage().getString(),
-                AeroPanelKeys.SNAP.getTranslatedKeyMessage().getString(), AeroPanelKeys.UNDO.getTranslatedKeyMessage().getString(),
-                AeroPanelKeys.REDO.getTranslatedKeyMessage().getString());
+                AeroPanelKeys.SNAP.getTranslatedKeyMessage().getString(), AeroPanelKeys.UNDO.getTranslatedKeyMessage().getString());
         return Component.literal(keys);
     }
 

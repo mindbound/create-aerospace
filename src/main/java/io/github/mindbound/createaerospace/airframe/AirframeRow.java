@@ -58,7 +58,7 @@ public final class AirframeRow {
         return state.is(AerospaceRegistry.AIRFRAME);
     }
 
-    static boolean isOfRow(BlockState state) {
+    public static boolean isOfRow(BlockState state) {
         return isFrame(state) || state.is(AerospaceRegistry.AIRFRAME_SPACER);
     }
 
@@ -102,6 +102,24 @@ public final class AirframeRow {
         return new Next(crossed ? Found.TURNED : Found.NONE, REACH + 1, null);
     }
 
+    /**
+     * The other half of a bay.
+     *
+     * @param one      which of its frame's sides that is
+     * @param mirrored that frame sees left and right the other way round
+     */
+    public record Across(AirframeBlockEntity frame, boolean one, boolean mirrored) {}
+
+    /** What lies across a frame's bay; null: no bay is on that side. */
+    public static @Nullable Across across(AirframeBlockEntity frame, boolean one) {
+        Next n = next(frame.getLevel(), frame.getBlockPos(), frame.getBlockState(), one);
+        if (!n.isBay()) {
+            return null;
+        }
+        AeroPanelFrame.Axes here = AeroPanelFrame.axes(frame.getBlockState()), there = AeroPanelFrame.axes(n.frame.getBlockState());
+        return new Across(n.frame, one != (here.v() == there.v()), here.u() != there.u());
+    }
+
     /** All frames of the body this one belongs to, in their order along the row. */
     public static List<AirframeBlockEntity> body(AirframeBlockEntity frame) {
         LinkedList<AirframeBlockEntity> body = new LinkedList<>(List.of(frame));
@@ -120,7 +138,7 @@ public final class AirframeRow {
     }
 
     /** The nearest frame whose own row runs through {@code pos}; null: there is none. */
-    static @Nullable BlockState nearest(Level level, BlockPos pos) {
+    private static @Nullable AirframeBlockEntity nearest(Level level, BlockPos pos) {
         Next best = null;
         for (Direction d : Direction.values()) {
             Next n = next(level, pos, d, null);
@@ -128,14 +146,18 @@ public final class AirframeRow {
                 best = n;
             }
         }
-        return best == null ? null : best.frame.getBlockState();
+        return best == null ? null : best.frame;
+    }
+
+    /** The frame at {@code pos}, or the nearest one whose row runs through it; null: there is none. */
+    public static @Nullable AirframeBlockEntity at(Level level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof AirframeBlockEntity f ? f : nearest(level, pos);
     }
 
     /** The axis of the row at {@code pos}: the nearest frame's in line, else that of the longest line of spacers and frames through it, {@code usual} among equals. */
     static Direction.Axis axis(Level level, BlockPos pos, Direction.Axis usual) {
-        BlockState frame = isFrame(level.getBlockState(pos)) ? level.getBlockState(pos) : nearest(level, pos);
-        if (frame != null) {
-            return along(frame, true).getAxis();
+        if (at(level, pos) instanceof AirframeBlockEntity f) {
+            return along(f.getBlockState(), true).getAxis();
         }
         Direction.Axis best = usual;
         int most = line(level, pos, usual);
@@ -162,14 +184,14 @@ public final class AirframeRow {
 
     // ---- a hoop's first size -----------------------------------------------------------------------------------------
 
-    /** What a player's hand gives a new frame: where the skin runs between the next frames that have been pulled, or that one's hoop if there is only one. Null: neither has been. */
-    static @Nullable Outline between(Next one, Next other) {
-        Outline a = chosen(one), b = chosen(other);
+    /** What a player's hand gives a new frame: where the skin runs between the next frames, or that one's hoop if there is only one; {@code pulled}: only of those that have been. Null: there is none. */
+    static @Nullable Outline between(Next one, Next other, boolean pulled) {
+        Outline a = chosen(one, pulled), b = chosen(other, pulled);
         return a != null && b != null ? a.toward(b, one.distance / (double) (one.distance + other.distance)) : a != null ? a : b;
     }
 
-    private static @Nullable Outline chosen(Next n) {
-        return n.isBay() && n.frame.getData().set() ? n.frame.getData().hoop() : null;
+    private static @Nullable Outline chosen(Next n, boolean pulled) {
+        return n.isBay() && (n.frame.getData().set() || !pulled) ? n.frame.getData().hoop() : null;
     }
 
     /** What stands in one block's length of a body, in blocks from the row's middle and bottom. */

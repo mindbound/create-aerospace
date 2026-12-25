@@ -30,6 +30,7 @@ import io.github.mindbound.createaerospace.airframe.AirframeRow.Found;
 import io.github.mindbound.createaerospace.airframe.Look;
 import io.github.mindbound.createaerospace.airframe.Outline;
 import io.github.mindbound.createaerospace.airframe.Outline.Grip;
+import io.github.mindbound.createaerospace.airframe.Skins;
 import io.github.mindbound.createaerospace.gametest.WireGameTests.Clicker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -85,28 +86,28 @@ public final class AirframeGameTests {
 
     private AirframeGameTests() {}
 
-    private static final String FIELD = "panel_field";
-    private static final BlockState SPACER = AerospaceRegistry.AIRFRAME_SPACER.get().defaultBlockState(), STONE = Blocks.STONE.defaultBlockState(), PLANKS = Blocks.OAK_PLANKS.defaultBlockState();
+    static final String FIELD = "panel_field";
+    static final BlockState SPACER = AerospaceRegistry.AIRFRAME_SPACER.get().defaultBlockState(), STONE = Blocks.STONE.defaultBlockState(), PLANKS = Blocks.OAK_PLANKS.defaultBlockState();
     private static final BlockState SEAT = AllBlocks.SEATS.get(DyeColor.RED).getDefaultState();
     private static final Item FRAMES = AerospaceRegistry.AIRFRAME_ITEM.get(), SPACERS = AerospaceRegistry.AIRFRAME_SPACER_ITEM.get();
     /** More than the ten ticks a frame looks round itself by. */
-    private static final int LOOKED = 12;
+    static final int LOOKED = 12;
 
     // ---- parts ---------------------------------------------------------------------------------------------------------
 
-    private static BlockState frame(Direction up, Direction along, boolean mirrored) {
+    static BlockState frame(Direction up, Direction along, boolean mirrored) {
         return IntStream.range(0, 4).mapToObj(roll -> AerospaceRegistry.AIRFRAME.get().defaultBlockState().setValue(AeroPanelBlock.FACING, up).setValue(AeroPanelBlock.ROLL, roll).setValue(AeroPanelBlock.MIRRORED, mirrored))
                 .filter(s -> AeroPanelFrame.axes(s).v() == along).findFirst().orElseThrow();
     }
 
-    private static final BlockState EAST = frame(Direction.UP, Direction.EAST, false), WEST = frame(Direction.UP, Direction.WEST, false);
+    static final BlockState EAST = frame(Direction.UP, Direction.EAST, false), WEST = frame(Direction.UP, Direction.WEST, false);
 
-    private static AirframeBlockEntity at(ServerLevel level, BlockPos pos) {
+    static AirframeBlockEntity at(ServerLevel level, BlockPos pos) {
         return level.getBlockEntity(pos) instanceof AirframeBlockEntity f ? f : null;
     }
 
     /** A row along x, frames where told, spacers between. */
-    private static List<AirframeBlockEntity> row(ServerLevel level, BlockPos first, int length, int... frames) {
+    static List<AirframeBlockEntity> row(ServerLevel level, BlockPos first, int length, int... frames) {
         for (int k = 0; k < length; k++) {
             int n = k;
             level.setBlock(first.east(k), IntStream.of(frames).anyMatch(f -> f == n) ? EAST : SPACER, 3);
@@ -114,11 +115,11 @@ public final class AirframeGameTests {
         return IntStream.of(frames).mapToObj(f -> at(level, first.east(f))).toList();
     }
 
-    private static Outline outline(int width, int top) {
+    static Outline outline(int width, int top) {
         return new Outline(width, top + 4, 6, 6, -4);
     }
 
-    private static AirframeData set(Outline hoop) {
+    static AirframeData set(Outline hoop) {
         return new AirframeData(hoop, true, null, null);
     }
 
@@ -150,16 +151,16 @@ public final class AirframeGameTests {
         return player;
     }
 
-    private static Pull pull(int stroke, Part part, Grip grip, int value, AirframeBlockEntity... frames) {
+    static Pull pull(int stroke, Part part, Grip grip, int value, AirframeBlockEntity... frames) {
         return new Pull(stroke, Stream.of(frames).map(AirframeBlockEntity::getBlockPos).toList(), AeroPanelNetwork.frameOf(frames[0].getBlockState()), (byte) part.ordinal(), (byte) grip.ordinal(), (short) value);
     }
 
     // ---- the outline ---------------------------------------------------------------------------------------------------
 
-    private static Outline any(Random r, boolean hoop) {
+    static Outline any(Random r, boolean hoop) {
         Outline o = Outline.ROW;
         for (int k = 0; k < 12; k++) {
-            o = o.with(Grip.values()[r.nextInt(5)], r.nextInt(400) - 200, hoop);
+            o = o.with(Grip.values()[r.nextInt(6)], r.nextInt(400) - 200, hoop);
         }
         return o;
     }
@@ -175,17 +176,17 @@ public final class AirframeGameTests {
             String what = o.toString();
             assertTrue(helper, o.width() >= Outline.LEAST && o.width() <= Outline.MOST && o.height() >= Outline.LEAST && o.height() <= Outline.MOST && o.bottom() >= Outline.LOWEST && o.top() <= Outline.HIGHEST, what + " is out of its limits");
             assertTrue(helper, !hoop || o.bottom() <= 12 && o.top() >= 4, what + " leaves its frame's cell");
-            for (double inset : new double[] {0, 0.125}) {
+            for (double inset : new double[] {0, 0.125, -Skins.OFF}) {
                 List<double[]> p = o.points(inset);
                 assertTrue(helper, p.size() == 14, what + " has " + p.size() + " corners");
                 for (int k = 0; k < 14; k++) {
                     double[] a = p.get(k), b = p.get((k + 1) % 14), c = like.get(k), d = like.get((k + 1) % 14);
                     double x = b[0] - a[0], y = b[1] - a[1], u = d[0] - c[0], v = d[1] - c[1];
                     assertTrue(helper, Math.abs(x * v - y * u) < 1e-9 && x * u + y * v >= -1e-9, what + ": edge " + k + " points another way");
-                    assertTrue(helper, Math.abs(p.get(k)[0]) <= o.width() / 32.0 + 1e-9 && p.get(k)[1] <= o.top() / 16.0 + 1e-9 && p.get(k)[1] >= o.bottom() / 16.0 - 1e-9, what + ": corner " + k + " lies outside");
+                    assertTrue(helper, Math.abs(p.get(k)[0]) <= o.width() / 32.0 + Skins.OFF + 1e-9 && p.get(k)[1] <= o.top() / 16.0 + Skins.OFF + 1e-9 && p.get(k)[1] >= o.bottom() / 16.0 - Skins.OFF - 1e-9, what + ": corner " + k + " lies outside");
                 }
             }
-            for (Grip g : List.of(Grip.WIDTH, Grip.TOP, Grip.BOTTOM, Grip.UPPER, Grip.LOWER)) {
+            for (Grip g : List.of(Grip.WIDTH, Grip.TOP, Grip.BOTTOM, Grip.UPPER, Grip.LOWER, Grip.SILL)) {
                 for (boolean right : new boolean[] {true, false}) {
                     Outline to = o.with(g, o.of(g) + 2, hoop);
                     double[] a = o.place(g, right), b = to.place(g, right), way = Outline.way(g, right);
@@ -205,11 +206,11 @@ public final class AirframeGameTests {
 
     // ---- saved ---------------------------------------------------------------------------------------------------------
 
-    private static CompoundTag data(AirframeBlockEntity f) {
+    static CompoundTag data(AirframeBlockEntity f) {
         return f.saveWithoutMetadata(f.getLevel().registryAccess()).getCompound("Airframe");
     }
 
-    private static AirframeBlockEntity load(ServerLevel level, AirframeBlockEntity f, CompoundTag airframe) {
+    static AirframeBlockEntity load(ServerLevel level, AirframeBlockEntity f, CompoundTag airframe) {
         CompoundTag tag = f.saveWithFullMetadata(level.registryAccess());
         tag.put("Airframe", airframe);
         f.loadWithComponents(tag, level.registryAccess());
@@ -233,15 +234,16 @@ public final class AirframeGameTests {
         f.setData(new AirframeData(outline(40, 30), true, new End(20, outline(20, 20)), null));
         CompoundTag good = data(f);
         List<CompoundTag> odd = new ArrayList<>();
-        for (int k = 0; k < 7; k++) {
+        for (int k = 0; k < 8; k++) {
             CompoundTag t = good.copy();
             switch (k) {
-                case 0 -> t.putInt("Version", 2);
+                case 0 -> t.putInt("Version", 3);
                 case 1 -> t.putIntArray("Hoop", new int[] {500, 24, 6, 6, -4});
                 case 2 -> t.putIntArray("Hoop", new int[] {24, 24, 6, 6});
                 case 3 -> t.putIntArray("Hoop", new int[] {24, 24, 6, 6, 40});
                 case 4 -> t.getCompound("One").putInt("Length", 49);
-                case 5 -> t.putIntArray("Hoop", new int[] {24, 24, 6, 6, -4, 0});
+                case 5 -> t.putIntArray("Hoop", new int[] {24, 24, 6, 6, -4, 500});
+                case 6 -> t.putIntArray("Hoop", new int[] {24, 24, 6, 6, -4, 17, 0});
                 default -> t.getCompound("One").putIntArray("Outline", new int[] {24, 24, -1, 6, 0});
             }
             t.putString("More", "kept");
@@ -441,7 +443,7 @@ public final class AirframeGameTests {
     // ---- put down by hand ----------------------------------------------------------------------------------------------
 
     /** What a player has once the tick with the click in it is over. */
-    private static int has(Clicker player, Item item) {
+    static int has(Clicker player, Item item) {
         boolean[] over = {false};
         player.server.tell(new TickTask(0, () -> over[0] = true));
         player.server.managedBlock(() -> over[0]);
@@ -619,7 +621,7 @@ public final class AirframeGameTests {
         AirframeData was = first.getData();
         List<Pull> bad = List.of(new Pull(1, List.of(), good.turn(), good.part(), good.grip(), (short) 60), new Pull(1, good.frames(), (byte) (good.turn() ^ 1), good.part(), good.grip(), (short) 60),
                 new Pull(1, good.frames(), good.turn(), (byte) 3, good.grip(), (short) 60), new Pull(1, good.frames(), good.turn(), (byte) -1, good.grip(), (short) 60),
-                new Pull(1, good.frames(), good.turn(), good.part(), (byte) 6, (short) 60), new Pull(1, good.frames(), good.turn(), good.part(), (byte) -1, (short) 60),
+                new Pull(1, good.frames(), good.turn(), good.part(), (byte) 7, (short) 60), new Pull(1, good.frames(), good.turn(), good.part(), (byte) -1, (short) 60),
                 new Pull(1, List.of(on.east()), good.turn(), good.part(), good.grip(), (short) 60), new Pull(1, List.of(on.offset(1000000, 0, 0)), good.turn(), good.part(), good.grip(), (short) 60));
         for (Pull p : bad) {
             assertTrue(helper, AirframeNetwork.handle(player, p) == -1, "believed: " + p);
@@ -707,7 +709,7 @@ public final class AirframeGameTests {
             assertTrue(helper, history.redo(player.server, level.dimension(), p -> false).skipped() == 1 && history.nextSize(false) == 1, "a step of one frame has " + history.nextSize(false));
             AeroPanelHistory.Outcome one = go.apply(false), two = go.apply(false);
             assertTrue(helper, one.restored() == 1 && two.restored() == 3 && f.stream().map(AirframeBlockEntity::getData).toList().equals(before), "undone: " + f.stream().map(AirframeBlockEntity::getData).toList());
-            assertTrue(helper, one.describe(false).equals("Undid a pull (1 frame)") && two.describe(false).equals("Undid a pull (3 frames)"), two.describe(false));
+            assertTrue(helper, one.describe(false).equals("Undid an airframe edit (1 frame)") && two.describe(false).equals("Undid an airframe edit (3 frames)"), two.describe(false));
             level.setBlock(on.east(2).above(2), STONE, 3); // they go by what stands there again
         }).thenIdle(LOOKED).thenExecute(() -> {
             assertTrue(helper, !a.getData().set() && a.getData().hoop().top() == 52, "undone it doesn't follow: " + a.getData());
@@ -715,7 +717,7 @@ public final class AirframeGameTests {
             b.setData(set(outline(70, 70))); // someone else
             AeroPanelHistory.Outcome partly = go.apply(false);
             assertTrue(helper, partly.restored() == 2 && partly.skipped() == 1 && !a.getData().set() && b.getData().equals(set(outline(70, 70))), "undone over another's pull: " + partly);
-            assertTrue(helper, partly.describe(false).equals("Undid a pull (2 frames); 1 frame was changed since and left as they are"), partly.describe(false));
+            assertTrue(helper, partly.describe(false).equals("Undid an airframe edit (2 frames); 1 frame was changed since and left as they are"), partly.describe(false));
             // someone else's pull in between parts a stroke; panels and hoops are undone in the order they were made
             AirframeNetwork.handle(player, pull(7, Part.HOOP, Grip.WIDTH, 30, c));
             c.setData(set(outline(90, 20)));
@@ -745,7 +747,7 @@ public final class AirframeGameTests {
             AirframeNetwork.handle(player, pull(12, Part.HOOP, Grip.WIDTH, 44, c));
             go.apply(false);
             CompoundTag newer = data(c);
-            newer.putInt("Version", 2);
+            newer.putInt("Version", 3);
             load(level, c, newer);
             assertTrue(helper, go.apply(true).skipped() == 1 && c.hasKeptData() && data(c).equals(newer), "redone over a newer Aerospace's data");
             load(level, c, data(a));

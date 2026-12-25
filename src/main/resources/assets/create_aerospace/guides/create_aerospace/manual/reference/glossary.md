@@ -37,6 +37,8 @@ navigation:
 | Section | the shape of a cut along the flight |
 | Sheet | a wing design diagram that hangs on a block |
 | Sideslip | air coming from one side |
+| Sill | the line on a body's side where the upper half begins, the lower edge of its windows |
+| Skin | what airframe covers close a body with |
 | Span | from tip to tip |
 | Stall | the air breaks away and lift falls |
 | Static margin | how far the neutral point lies behind the center of mass |

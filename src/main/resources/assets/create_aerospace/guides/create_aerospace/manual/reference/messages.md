@@ -81,6 +81,11 @@ What the diagram, the airframes and the wires say, and what to do about it.
 | The next frame in line is turned another way | take that airframe out and put it in again |
 | … no further | the hoop is as large, as small or as round there as it can be |
 | Step to the side to pull this one | you look along the way the point moves. Look at it from another side |
+| Use it on an airframe or a spacer of the body | [covers](../parts/airframe_cover.md) go on the row. Click one of its blocks |
+| No airframe in this row yet | put [airframes](../parts/airframe.md) in the row first |
+| … frames still need a cover | get that many more covers and click again |
+| To copy a block onto the skin, hold a wrench in your off hand | your block went in behind the skin. If you meant to paint, take it out and hold the wrench |
+| Only full blocks can cover a panel | use another block. Slabs, stairs, panes and chests won't do |
 
 ## About wires
 

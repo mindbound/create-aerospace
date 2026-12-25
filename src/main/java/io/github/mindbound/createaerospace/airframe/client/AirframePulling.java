@@ -66,6 +66,8 @@ public final class AirframePulling {
     /** A click this many times as far from a handle as one that takes it was meant for it, and doesn't end the mode. */
     private static final double NEAR_MISS = 5;
     private static final float SIZE = 0.05f;
+    /** So far beside the hoop a sill is pulled, or its point would often lie on the width's. */
+    private static final double BESIDE = 0.4;
 
     /** @param at where it is, {@code way}: along which line it is pulled, both in the level's own space (a craft's plot) */
     private record Handle(BlockPos pos, AirframeData.Part part, Outline.Grip grip, boolean right, Vec3 at, Vec3 way) {
@@ -167,10 +169,14 @@ public final class AirframePulling {
     }
 
     private static void add(List<Handle> to, AirframeBlockEntity f, Look look, AirframeData.Part part, Outline outline, double z) {
+        double aside = look.side(true).distance() > 0 || look.side(false).distance() == 0 ? BESIDE : -BESIDE;
         for (Outline.Grip grip : Outline.Grip.values()) {
+            if (grip == Outline.Grip.SILL && look.data().cover() == null) {
+                continue; // nothing shows it
+            }
             for (boolean right : grip == Outline.Grip.LENGTH ? new boolean[0] : grip == Outline.Grip.TOP || grip == Outline.Grip.BOTTOM ? new boolean[] {false} : new boolean[] {false, true}) {
                 double[] p = outline.place(grip, right), w = Outline.way(grip, right);
-                to.add(new Handle(f.getBlockPos(), part, grip, right, at(f.getBlockPos(), look.axes(), p[0], p[1], z), turn(look.axes(), w[0], w[1], 0)));
+                to.add(new Handle(f.getBlockPos(), part, grip, right, at(f.getBlockPos(), look.axes(), p[0], p[1], grip == Outline.Grip.SILL ? z + aside : z), turn(look.axes(), w[0], w[1], 0)));
             }
         }
     }
@@ -216,9 +222,11 @@ public final class AirframePulling {
             return;
         }
         BlockPos hit = minecraft.hitResult instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK ? h.getBlockPos() : null;
-        boolean onFrame = hit != null && AirframeRow.isFrame(level.getBlockState(hit));
+        // a spacer of a body too: under a cover one can't tell them apart
+        BlockPos frame = hit != null && AirframeRow.isOfRow(level.getBlockState(hit)) && AirframeRow.at(level, hit) instanceof AirframeBlockEntity f ? f.getBlockPos() : null;
+        boolean onFrame = frame != null;
         if (event.isAttack()) {
-            if (isOn() && hit != null && body.contains(hit)) { // no frame broken by a stray click
+            if (isOn() && onFrame && body.contains(frame)) { // no block of the row broken by a stray click
                 cancel(event);
             }
         } else if (event.isUseItem() && held && minecraft.options.keyUse.isDown()) {
@@ -228,7 +236,7 @@ public final class AirframePulling {
                 if (lit != null) {
                     start(player, lit);
                 } else if (onFrame && !player.isShiftKeyDown()) {
-                    enter(level, hit);
+                    enter(level, frame);
                 } else if (pick(player, ray(player, minecraft.getTimer().getGameTimeDeltaPartialTick(false)), NEAR_MISS) == null) {
                     leave();
                     if (hit != null && AeroPanelSharing.isPanel(level.getBlockState(hit))) {
@@ -239,7 +247,7 @@ public final class AirframePulling {
             held = true;
             cancel(event); // also a miss: it would turn the engine behind the hoop
         } else if (event.isUseItem() && event.getHand() == InteractionHand.MAIN_HAND && onFrame && hasWrench(player) && !player.isShiftKeyDown() && player.mayBuild()) {
-            enter(level, hit);
+            enter(level, frame);
             cancel(event);
         }
     }
@@ -364,14 +372,14 @@ public final class AirframePulling {
     private static Component hint() {
         Drag d = drag;
         if (d == null || !(frame(d.handle.pos) instanceof AirframeBlockEntity f)) {
-            return Component.translatable("create_aerospace.airframe.hint", AeroPanelKeys.ALL_HOOPS.getTranslatedKeyMessage(), AeroPanelKeys.SNAP.getTranslatedKeyMessage(), AeroPanelKeys.UNDO.getTranslatedKeyMessage(), AeroPanelKeys.REDO.getTranslatedKeyMessage());
+            return Component.translatable("create_aerospace.airframe.hint", AeroPanelKeys.ALL_HOOPS.getTranslatedKeyMessage(), AeroPanelKeys.SNAP.getTranslatedKeyMessage(), AeroPanelKeys.UNDO.getTranslatedKeyMessage());
         }
         if (isAlong(d.handle, ray(Objects.requireNonNull(Minecraft.getInstance().player), 1))) {
             return Component.translatable("create_aerospace.airframe.pull.along");
         }
         Outline.Grip grip = d.handle.grip;
         int now = f.shown().of(d.handle.part, grip);
-        double blocks = (grip == Outline.Grip.TOP ? now - 16 : grip == Outline.Grip.BOTTOM ? -now : now) / 16.0;
+        double blocks = (grip == Outline.Grip.TOP || grip == Outline.Grip.SILL ? now - 16 : grip == Outline.Grip.BOTTOM ? -now : now) / 16.0;
         Component text = Component.translatable("create_aerospace.airframe.pull." + grip.name().toLowerCase(Locale.ROOT), String.format(Locale.ROOT, "%.2f", blocks));
         if (d.frames.size() > 1) {
             text = Component.translatable("create_aerospace.airframe.pull.all", text, d.frames.size());
@@ -404,7 +412,7 @@ public final class AirframePulling {
                 Vec3 p = pose == null ? h.at : pose.transformPosition(h.at);
                 p = p.add(camera.subtract(p).normalize().scale(0.18)).subtract(camera); // clear of the hoop, also from inside it
                 boolean on = h.isSame(lit);
-                int color = on ? drag != null ? 0x40FF60 : 0xFFE040 : h.grip == Outline.Grip.LENGTH ? 0xFFA040 : h.grip == Outline.Grip.UPPER || h.grip == Outline.Grip.LOWER ? 0xFFFFFF : 0x60E0FF;
+                int color = on ? drag != null ? 0x40FF60 : 0xFFE040 : h.grip == Outline.Grip.LENGTH ? 0xFFA040 : h.grip == Outline.Grip.SILL ? 0xFF70D0 : h.grip == Outline.Grip.UPPER || h.grip == Outline.Grip.LOWER ? 0xFFFFFF : 0x60E0FF;
                 AeroPanelMarkers.quad(to, event.getPoseStack().last().pose(), (float) p.x, (float) p.y, (float) p.z, left, up, on ? 1.6f : 1, (behind ? 0x60 : 0xF0) << 24 | color);
             }
             buffers.endBatch(type);

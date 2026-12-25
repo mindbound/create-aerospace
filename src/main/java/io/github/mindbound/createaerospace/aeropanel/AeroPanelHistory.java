@@ -2,6 +2,7 @@ package io.github.mindbound.createaerospace.aeropanel;
 
 import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
 import io.github.mindbound.createaerospace.airframe.AirframeData;
+import io.github.mindbound.createaerospace.airframe.Cover;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -34,6 +35,7 @@ import javax.annotation.Nullable;
  * placed since, one left as it is), so the wing stays closed; a neighbour this would fold over, draw apart or that the
  * caller may not change is left alone. Redo works the same way round. A step is only undone in its own dimension.
  * A step of hoops holds frames in place of panels and goes by the same rules, but for shared points: they have none.
+ * Paint goes by the panel of a cover, not by the frame, and a frame that came into one of its bays since, copying the paint, follows, or that bay would be left half painted.
  */
 public final class AeroPanelHistory {
 
@@ -56,7 +58,7 @@ public final class AeroPanelHistory {
         }
     }
 
-    /** A frame's part of a step. */
+    /** A frame's part of a step; before and after are the same for one that a click on its bay left as it was. */
     public record Hoop(BlockState state, AirframeData before, AirframeData after) {}
 
     private record Step(ResourceKey<Level> dimension, int stroke, Map<BlockPos, Entry> panels, Map<BlockPos, Hoop> hoops) {
@@ -76,12 +78,12 @@ public final class AeroPanelHistory {
             if (!hadStep) {
                 return redo ? "Nothing to redo" : "Nothing to undo";
             }
-            String text = verb + (hoops ? " a pull (" : " an aero panel edit (") + restored + one + (restored == 1 ? ")" : "s)");
+            String text = verb + (hoops ? " an airframe edit (" : " an aero panel edit (") + restored + one + (restored == 1 ? ")" : "s)");
             if (skipped > 0) {
                 text += "; " + skipped + one + (skipped == 1 ? " was" : "s were") + " changed since and left as they are";
             }
             if (joined > 0) {
-                text += "; " + joined + (joined == 1 ? " neighbor follows" : " neighbors follow") + " at shared points";
+                text += "; " + joined + (joined == 1 ? " neighbor follows" : " neighbors follow") + (hoops ? " in shared bays" : " at shared points");
             }
             return text;
         }
@@ -138,7 +140,7 @@ public final class AeroPanelHistory {
             return;
         }
         Step last = undo.peekLast();
-        boolean goesOn = redo.isEmpty() && last != null && last.panels().isEmpty() && last.stroke() == stroke && last.dimension().equals(dimension) && changes.entrySet().stream().allMatch(
+        boolean goesOn = stroke != NO_STROKE && redo.isEmpty() && last != null && last.panels().isEmpty() && last.stroke() == stroke && last.dimension().equals(dimension) && changes.entrySet().stream().allMatch(
                 e -> !(last.hoops().get(e.getKey()) instanceof Hoop h) || h.after().equals(e.getValue().before()) && sameFrame(e.getValue().state(), h.state()));
         Step step = goesOn ? last : push(new Step(dimension, stroke));
         redo.clear();
@@ -238,18 +240,40 @@ public final class AeroPanelHistory {
                 skipped++;
             }
         }
+        Map<AirframeBlockEntity, Cover> repainted = new LinkedHashMap<>(); // with the covers they had
+        Set<BlockPos> left = new HashSet<>();
         for (Map.Entry<BlockPos, Hoop> e : step.hoops().entrySet()) {
             BlockPos pos = e.getKey();
             Hoop h = e.getValue();
+            AirframeData expected = forward ? h.before() : h.after(), target = forward ? h.after() : h.before();
+            if (expected.equals(target)) {
+                continue;
+            }
+            // a pull can be undone whatever has become of the cover, and paint whatever of the hoop
+            boolean painted = !Objects.equals(expected.cover(), target.cover()), pulled = !expected.withCover(null).equals(target.withCover(null)), done = false;
             if (level != null && level.isLoaded(pos) && level.getBlockEntity(pos) instanceof AirframeBlockEntity frame && sameFrame(frame.getBlockState(), h.state()) && !frame.hasKeptData()
-                    && frame.getData().isAsLeft(forward ? h.before() : h.after()) && allowed.test(pos)) {
-                frame.setData(forward ? h.after() : h.before());
+                    && (!pulled || frame.getData().isAsLeft(expected)) && allowed.test(pos)) {
+                Cover was = frame.getData().cover(), cover = painted && was != null ? was.repainted(expected.cover(), target.cover()) : was;
+                done = !painted || !Objects.equals(cover, was);
+                if (done) {
+                    frame.setData((pulled ? target : frame.getData()).withCover(cover));
+                }
+                if (done && painted) {
+                    repainted.put(frame, was);
+                }
+            }
+            if (done) {
                 restored++;
             } else {
-                skipped++;
+                left.add(pos);
             }
         }
-        int joined = level == null ? 0 : joinNeighbours(level, put, allowed);
+        Set<BlockPos> followed = new HashSet<>();
+        Predicate<BlockPos> isNew = pos -> !(step.hoops().get(pos) instanceof Hoop h && sameFrame(level.getBlockState(pos), h.state()));
+        repainted.forEach((frame, was) -> frame.passOn(was, isNew.and(allowed), followed));
+        left.removeAll(followed);
+        skipped += left.size();
+        int joined = level == null ? 0 : joinNeighbours(level, put, allowed) + followed.size();
         return new Outcome(true, restored, skipped, joined, !step.hoops().isEmpty());
     }
 

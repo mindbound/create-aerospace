@@ -31,6 +31,7 @@ Good values to start a design from. The diagram tells you how far you are from t
 
 | kpg | Full blocks of |
 |---|---|
+| 0.02 | airframe cover, for each square block of its skin |
 | 0.125 | aero panel |
 | 0.15 | airframe spacer |
 | 0.2 to 0.7 | airframe, by the size of its hoop; with an end up to 1.4 |
