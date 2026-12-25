@@ -1,6 +1,8 @@
 {
   "values": [
     "create_aerospace:aero_panel",
-    "create_aerospace:spool"
+    "create_aerospace:spool",
+    "create_aerospace:airframe",
+    "create_aerospace:airframe_spacer"
   ]
 }

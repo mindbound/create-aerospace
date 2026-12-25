@@ -11,6 +11,7 @@ jars here are git-ignored.
 - `create-aeronautics-bundled-1.21.1-<version>.jar`: Aeronautics, Simulated and Offroad, all three nested
 - `copycats-<version>+mc.1.21.1-neoforge.jar`: Create: Copycats+
 - `guideme-<version>.jar`: GuideME, which shows the manual
+- `create_controlling-neoforge-<version>-1.21.1.jar`: Create Controlling ("Control Panels"), for the cockpit console
 
 Their nested jars are unpacked into `build/libs-nested/` for the compiler (`extractNestedJars`). Where the pack's
 folder isn't there (a cloud build), put the same jars here by hand; the sync then leaves them alone.

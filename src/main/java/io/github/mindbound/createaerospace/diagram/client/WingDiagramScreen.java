@@ -790,6 +790,7 @@ public class WingDiagramScreen extends Screen {
         private WingAssembly.@Nullable Air through;
         private @Nullable WingAssembly.Flight flight;
         private @Nullable Vector3D centre;
+        private double ballast = Double.NaN; // what is missing at the nose for a steady glide
         // the last flap's effect, as notes are written every frame
         private @Nullable List<Object> of;
         private WingAssembly.@Nullable Effect effect;
@@ -813,6 +814,8 @@ public class WingDiagramScreen extends Screen {
                 com = new Vector3D(craft.comX() - o.getX(), craft.comY() - o.getY(), craft.comZ() - o.getZ());
             }
             flight = WingAssembly.fly(built.geometry(), mass, com, air);
+            SubLevel holder = Sable.HELPER.getContaining(diagram.level(), diagram.getPos());
+            ballast = com == null || holder == null ? Double.NaN : WingAssembly.noseBallast(built.geometry(), flight, mass, com, air, WingAssembly.ahead(holder.getPlot().getBoundingBox(), built.snapshot().origin(), built.geometry().wake(), com));
             centre = com;
             of = null;
         }
@@ -2091,6 +2094,9 @@ public class WingDiagramScreen extends Screen {
         Component tip = Component.translatable(KEY + "hands_off.tip");
         notes.add(new Row((p == null ? Component.translatable(KEY + "hands_off.none")
                 : Component.translatable(KEY + "hands_off", fmt("%.1f", p.speed()), fmt("%.1f", p.sinkRate()))).getString(), "", INK, tip, false));
+        if (Double.isFinite(flyer.ballast)) {
+            notes.add(new Row(Component.translatable(KEY + "ballast", fmt("%.1f", Math.ceil(flyer.ballast * 10) / 10)).getString(), "", INK, Component.translatable(KEY + "ballast.tip"), false));
+        }
         Vector3d flown = track.size() < 21 ? new Vector3d() : new Vector3d(track.getLast()).sub(track.getFirst());
         boolean parked = flown.length() < 0.1;
         flown.sub(WingForces.wind(diagram.level(), new Vector3d(diagram.getX(), diagram.getY(), diagram.getZ())));

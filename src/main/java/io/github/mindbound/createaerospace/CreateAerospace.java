@@ -6,6 +6,8 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelCommands;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
+import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
+import io.github.mindbound.createaerospace.airframe.client.AirframeClient;
 import io.github.mindbound.createaerospace.compat.AtmosphericsWind;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
@@ -38,7 +40,7 @@ public final class CreateAerospace {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     /** The mods Aerospace can't run without, as their mod IDs. */
-    public static final List<String> HARD_DEPENDENCIES = List.of("create", "sable", "aeronautics", "simulated", "copycats", "guideme");
+    public static final List<String> HARD_DEPENDENCIES = List.of("create", "sable", "aeronautics", "simulated", "copycats", "guideme", "create_controlling");
 
     private final ModContainer container;
 
@@ -49,6 +51,7 @@ public final class CreateAerospace {
         modBus.addListener(AeroPanelNetwork::register);
         modBus.addListener(WingDiagramNetwork::register);
         modBus.addListener(WireNetwork::register);
+        modBus.addListener(AirframeNetwork::register);
         NeoForge.EVENT_BUS.addListener(WingFlaps::onLevelTick);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, WingFlaps::onRightClick); // before Create's, for other mods' wrenches
         NeoForge.EVENT_BUS.addListener(WingFlaps::onPrePhysicsTick); // before the wings': they fly on the flaps as turned
@@ -62,6 +65,7 @@ public final class CreateAerospace {
             AeroPanelClient.init(modBus);
             WingDiagramClient.init(modBus);
             WireClient.init(modBus);
+            AirframeClient.init(modBus);
         }
     }
 

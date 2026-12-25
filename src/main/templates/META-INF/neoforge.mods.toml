@@ -71,3 +71,11 @@ type="required"
 versionRange="${guideme_version_range}"
 ordering="AFTER"
 side="BOTH"
+
+# Create Controlling (Control Panels): the cockpit's console.
+[[dependencies.${mod_id}]]
+modId="create_controlling"
+type="required"
+versionRange="${controlling_version_range}"
+ordering="AFTER"
+side="BOTH"

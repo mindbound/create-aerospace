@@ -187,8 +187,13 @@ public final class SpoolBlockEntity extends KineticBlockEntity implements WireKe
         isAway = true;
         gone.detachKinetics();
         isAway = false;
-        updateSpeed = true;
         sendData();
+    }
+
+    @Override
+    public void removeSource() {
+        super.removeSource();
+        updateSpeed = true; // Create's walk passes by an engine that turns freely beside what it stops: ask it again
     }
 
     @Override

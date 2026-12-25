@@ -208,8 +208,13 @@ public final class AeroPanelNetwork {
         return Limiter.takeOverdrawing(player, Math.max(COST_HISTORY, panels / 4));
     }
 
+    /** Charges a pull at an airframe's hoop; one comes every tick, so it must cost less than a tick refills. */
+    public static boolean chargePull(ServerPlayer player, int frames) {
+        return Limiter.takeOverdrawing(player, 1 + frames / 32);
+    }
+
     /** Null if the player may shape panels now, otherwise why not. */
-    static String mayEdit(ServerPlayer player) {
+    public static String mayEdit(ServerPlayer player) {
         if (player.isSpectator() || !player.mayBuild()) {
             return "the player can't build";
         }

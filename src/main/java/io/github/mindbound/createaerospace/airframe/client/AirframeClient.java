@@ -1,0 +1,37 @@
+package io.github.mindbound.createaerospace.airframe.client;
+
+import com.simibubi.create.content.contraptions.wrench.RadialWrenchMenu;
+import io.github.mindbound.createaerospace.AerospaceRegistry;
+import net.minecraft.client.renderer.block.BlockModelShaper;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.model.Material;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ModelEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+/** The airframe's client side. */
+public final class AirframeClient {
+
+    private AirframeClient() {}
+
+    public static void init(IEventBus modBus) {
+        modBus.addListener((ModelEvent.ModifyBakingResult event) -> {
+            TextureAtlasSprite wood = event.getTextureGetter().apply(new Material(InventoryMenu.BLOCK_ATLAS, ResourceLocation.withDefaultNamespace("block/stripped_spruce_log")));
+            for (BlockState state : AerospaceRegistry.AIRFRAME.get().getStateDefinition().getPossibleStates()) {
+                event.getModels().computeIfPresent(BlockModelShaper.stateToModelLocation(state), (location, model) -> new AirframeModel(model, wood));
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, AirframePulling::onInteraction);
+        NeoForge.EVENT_BUS.addListener(AirframePulling::onClientTick);
+        NeoForge.EVENT_BUS.addListener(AirframePulling::onRenderLevel);
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> AirframePulling.forget());
+        // Create's wheel would turn a frame out of its row
+        modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> RadialWrenchMenu.registerBlacklistedBlock(AerospaceRegistry.AIRFRAME.getId())));
+    }
+}

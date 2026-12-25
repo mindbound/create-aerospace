@@ -4,10 +4,13 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-24 (22:31): wires that carry SU (Arets, 2026-12-24: "We can start work on those, yes"): a new block, the spool, on a shaft; two of them joined by the control wire turn as if
+Last updated: 2026-12-25 (16:33): **airframes, part 1, the skeleton, built** (spacers, airframes that draw hoops and bars, pulled into shape with the wrench, a line about nose weight on the sheet, a light plane in the manual; Create Controlling is a required mod now, and the fix for rings of spools is in): `claude-tmp\claude\aerospace-build-18`, a plan critique, four reviewers, 285 game tests; copied into this clone uncommitted on top of d10bcd2; commit draft `claude-tmp\claude\aerospace-skeleton\COMMIT_MSG.txt`; next: part 2, the cover. Before that, 14:35: **airframes, part 0 (a throwaway test scene) built and flown; Arets likes the cabin and part 1, the skeleton, is a go** (14:26: "everything looks and feels good so far", "I can definitely live with pass-through walls for now"); for the walls (part 5) Arets asked that rain and snow stay out of a closed cabin and that wire connectors can go on them; a suggestion for Create Controlling's author (`packfixes\reports\createcontrolling-pieces-on-several-faces.md`), filed by Arets as https://github.com/mccastle91/create-control-panels/issues/25. Part 0 (Arets, 13:16: "Alright, let's base our cockpits on this, add it as a dependency, and start with part 0."): a
+cargo plane, a small open plane and a round 7-block body as hoops and skin, with a cockpit console on Create Controlling, now decided and a required mod from the next changeset on. Scratch copy `claude-tmp\claude\aerospace-build-17` (`spike\`), runs and notes in
+`claude-tmp\claude\aerospace-cabin\` (`runs.sh`, `critics.md`), rules changed by it: section 7 of `claude-tmp\claude\aerospace-airframe\PLAN.md`. Try it: `gradlew runClient` there, world "Cabin test", `/cabin fly`.  Before that, 13:15: airframes planned, nothing built (Arets, 2026-12-25: "It's a big feature, so let's plan it first before starting on the actual implementation"): https://claude.ai/artifact/1F86b9kPCXsUWyjjFWxiEV, a 3D mock-up https://claude.ai/artifact/Mqout7xizEtoR62N26FRnD;
+working files in `claude-tmp\claude\aerospace-airframe\` (`PLAN.md` draft 3 wins, `understand\`, `critique\`, `second\`, `mockup\`); decided by Arets the same day: hoops on a row, and body drag on all blocks of a winged craft at full strength.
+A cockpit console on Create Controlling (Arets's idea) tried in a scratch copy, the plan's part 4: `claude-tmp\claude\aerospace-cockpit\notes\NOTES.md`. Before that, 2026-12-24 (22:31): wires that carry SU (Arets, 2026-12-24: "We can start work on those, yes"): a new block, the spool, on a shaft; two of them joined by the control wire turn as if
 on one shaft; built in `claude-tmp\claude\aerospace-build-16`, a plan critique (28 of 29 points real) and six reviews (19 real problems in the code, 6 gaps in the tests, all fixed), 261 game tests
-(with and without Atmospherics), 126 unit tests; copied into this clone uncommitted on top of 9b87dcb; commit draft `claude-tmp\claude\aerospace-spool\COMMIT_MSG.txt`. Next in the agreed
-order: wires between crafts. Before that, the hook, servo arm, stick and pedals redrawn without mixels, committed and pushed by Arets as 9b87dcb. Before that, 14:52: a control stick and rudder pedals of our own (Arets, 2026-12-24: "Sounds good to me!", after a survey of the pack's controls: ours as the base, a manual
+(with and without Atmospherics), 126 unit tests; committed and pushed by Arets as d10bcd2. The roadmap after it, approved by Arets 2026-12-25: airframes, then strength for flaps (servos on FE, spools that drive flaps), strip panels, small things for the wires; recipes, wing damage and space later. Before that, the hook, servo arm, stick and pedals redrawn without mixels, committed and pushed by Arets as 9b87dcb. Before that, 14:52: a control stick and rudder pedals of our own (Arets, 2026-12-24: "Sounds good to me!", after a survey of the pack's controls: ours as the base, a manual
 page for flying with Aeroworks' desk and Gadgets & Gizmos' joystick); built in `claude-tmp\claude\aerospace-build-15`, a plan critique (38 points, all worked in) and two reviews,
 236 game tests (with and without Atmospherics), 126 unit tests; committed and pushed by Arets as 86830cb. Before that, 2026-12-23 (19:30): trim (Arets agreed on the order: after the manual): servos that hold their flap, and all texts a player reads in
 American spelling (Arets, 2026-12-23); built in `claude-tmp\claude\aerospace-build-13`, a plan critique (17 of 22 points real) and two reviews, 231 game tests
@@ -112,7 +115,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
 ## Decisions (the user, 2026-12-20)
 
 - Integration instead of inclusion: depend on the pack's addons (required or optional) instead of duplicating them.
-- Hard dependencies: Create, Sable, the Create Aeronautics bundle (`aeronautics`, `simulated`), GuideME (`guideme`, shows the manual; Arets, 2026-12-23), Create: Copycats+
+- Hard dependencies: Create, Sable, the Create Aeronautics bundle (`aeronautics`, `simulated`), GuideME (`guideme`, shows the manual; Arets, 2026-12-23), Create Controlling (`create_controlling`, "Control Panels", for the cockpit console; Arets, 2026-12-25), Create: Copycats+
   (`copycats`, the base for airframe and aerofoil parts). Everything else optional, in compat code that loads
   only when its mod is there.
 - Scale: 1 block = 1 m (Minecraft, Create, Aeronautics; not glasstone's 5 m). Space at 20 km for now (the value
@@ -138,7 +141,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   control wires that carry an angle first, wires that carry SU later; servos and spools work weakly on plain redstone; our own
   wire items (Claude's recommendation, not objected to). Hinges in the diagram come before strip panels and wires (Arets, 2026-12-23).
   Then the wires, before strip panels (Arets, 2026-12-23). Built so far: control wire, servo (centering or holding: trim), hooks, wire bearing, stick and pedals, and wires that carry SU
-  between spools (2026-12-24). Not built: wires between crafts (next), a spool that drives a control wire, bearings driven by SU, FE and strength for servos, ratios, an SU limit of a wire. Written down for later, not urgent (Arets, 2026-12-23): wires from bearing to bearing inside
+  between spools (2026-12-24). Not built: wires between crafts (Arets, 2026-12-25: worth building "at one point", as the old-fashioned style of flap control beside redstone; no priority), a spool that drives a control wire, bearings driven by SU, FE and strength for servos, ratios, an SU limit of a wire. Written down for later, not urgent (Arets, 2026-12-23): wires from bearing to bearing inside
   the wing, and a toggle that shows a wing as glass with what is built in it. The rest of the design: the design doc, "Control surfaces and wires".
 - Stick and pedals are our own and pull the wires directly, without redstone and in finer steps than its 15; the pack's other controls (Aeroworks' desk, Gadgets & Gizmos'
   joystick, over Redstone Links or Drive-By-Sable's cables) work beside them through servos and have a manual page (Arets, 2026-12-24). The survey: https://claude.ai/artifact/Kxj6iMqDXkHPGCbx76cyaX.
@@ -232,7 +235,11 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
-- Spools, in the scratch copy `claude-tmp\claude\aerospace-build-16` (the newest; `-opt` is its twin with Atmospherics), in `aerospace-spool\`: `PLAN.md` (section 12 wins), `critique.md`,
+- Airframes (part 1), in the scratch copy `claude-tmp\claude\aerospace-build-18` (the newest; `-0` to `-4` its twins for client runs), in `aerospace-skeleton\`: `aerospace-airframe\PLAN-part1.md` (section 0 wins), `review\show.py`
+  (the reviewers' findings and verdicts), `one.sh`, `gt.sh`, `fly.sh "<tag> [ENV=..] [sodium] [atm]" ...` (several clients at once; `START=<n>` the first twin): `b...` a body from all sides, `bs...` low hoops, also on a craft, `br...` on a bearing, in a
+  schematic's preview, with a resource pack, pulled at in flight; `m7...` the manual's light plane built and flown as its page says (`PLANE_TAIL`, `PLANE_WING`, `PLANE_RPM`, `PLANE_BARE=1` without its engine), `mg...` every page of the manual;
+  `plane\picture.py`, `copy_skeleton.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate17.py` run by `mutate_par17.py` (A* are the airframe's).
+- Spools, in the scratch copy `claude-tmp\claude\aerospace-build-16` (`-opt` is its twin with Atmospherics), in `aerospace-spool\`: `PLAN.md` (section 12 wins), `critique.md`,
   `review\result.md` to `result-6.md`, `one.sh`, `gt.sh`, `client.sh <tag>` (`ks...` laying, turning and taking off by real clicks, with and without Flywheel; `ksf...` a glider flown with one engine and a
   propeller on each wing, `ksfr...` the engine the other way round, `ksf0...` off), `pack_flight.sh <tag>` (that with Sodium, Atmospherics and packfixes), `art\make_spool.py`, `copy_spool.py <target>`,
   `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate16.py` run by `mutate_par16.py` (Q* are the spools'; a game that hangs is ended after 400 s).
@@ -370,6 +377,9 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   cells to fill, refusals; `asBuilt`; `point`/`coords` map design and snapshot coordinates; part 3: the heights pass
   laying a section, `reachRefusal`; part 4: `Levels`, the steps and the one dihedral that fits them, each line at its
   own height, angle and section, the refusal of a torn wing).
+- `src/main/java/.../airframe/`: bodies. `AirframeBlock` (in a row, with the panels' FACING, ROLL and MIRRORED; WEIGHT), `AirframeBlockEntity` (goes by what stands there until pulled; the client's prediction), `AirframeData` (hoop, whether set, two ends; its
+  saved form), `Outline` (a rounded rectangle in pixels: limits, points, what a pull does), `AirframeRow` (the next frames, a whole body, the axis of a row, what a new hoop must hold), `AirframeItem` (frame and spacer change places), `AirframeNetwork` (a pull, checked), `Look` (all
+  that is drawn, looked up). `client/`: `AirframeModel` (the quads), `Sheet` (texture places), `AirframePulling` (the wrench's mode), `AirframeClient`.
 - `src/main/java/.../wire/`, spools: `SpoolBlock`, `SpoolBlockEntity` (a Create shaft that keeps wires; when it takes part), `SpoolNet` (one a level: which spools are joined, looked at once a tick),
   `WireKeeper` (what a panel with a bearing and a spool have in common: the wires they keep, their axes), `client/SpoolRenderer`.
 - `src/main/java/.../wire/`: control wires. `Wires` (`Spot`: a part on a block, a hook 0 to 15, `SERVO` or `BEARING`; `Wire`: what a panel with a
@@ -413,6 +423,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `WingHingeGameTests`: hinges found, set, saved, undone, through the payloads, their figures and levers;
   `PilotGameTests`: who has the controls, what the craft does, flown;
   `SpoolGameTests`: spools joined every way, cut, driven from both ends, loaded, out of range, copied, on a bearing, on a craft;
+  `AirframeGameTests`: rows, outlines, pulls, weights, crafts, bearings, schematics, what is drawn;
   `WireGameTests`: the parts on every face, laying, turning and mirroring, the net, the wrench, schematics, crafts;
   `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
   through Create's print and schematicannon; `WingDiagramDropGameTests`: a bearing, the dropped item, a sheet moved along its
@@ -565,9 +576,12 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
 - 2026-12-24, a control stick and rudder pedals, built in `aerospace-build-15`, committed and pushed by Arets as 86830cb: 236 game tests (without and with Create: Atmospherics)
   and 126 unit tests pass; 242 deliberate breaks of the stick's, the pedals' and the wires' rules each fail a test. In the dev client the manual's glider is steered from its seat by mouse and keys,
   let go in a turn and taken again, also with Sodium, Atmospherics with the pack's settings and packfixes. Not checked: the whole pack, two players on a server, a game controller.
-- 2026-12-24, wires that carry SU, built in `aerospace-build-16` and copied into this clone uncommitted on top of 9b87dcb: 261 game tests (without and with Create: Atmospherics) and 126 unit
+- 2026-12-24, wires that carry SU, built in `aerospace-build-16`, committed and pushed by Arets as d10bcd2: 261 game tests (without and with Create: Atmospherics) and 126 unit
   tests pass; 75 of 75 deliberate breaks of the spools' rules and all 113 of the older wires' fail a test. In the dev client one creative motor on the fuselage turns a wooden propeller on each wing,
   also with Sodium, Atmospherics with the pack's settings and packfixes. Not checked: the whole pack, two players on a server.
+- 2026-12-25, airframes, part 1 (the skeleton), built in `aerospace-build-18`, NOT YET COMMITTED: 285 game tests (without and with Create: Atmospherics) and the unit tests pass; 137 deliberate breaks of its rules and of the older ones in the files it touched each fail a test. Four reviewers found 27 points, each
+  checked by a second reader: 26 real or partly real, fixed or listed as known limits; a fifth, over the fixes, 3 small ones, fixed. In the dev client: a body from all sides, on a bearing, in a schematic's preview and print, with a resource pack, low hoops, pulled on the ground, on a craft and in flight,
+  with and without Sodium; the manual's light plane (10.6 kpg) takes off by itself after about 40 blocks and climbs 1 to 2 m/s. Not checked: the whole pack, two players on a server, a game controller, connectors of other mods on spacers and airframes.
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -738,6 +752,33 @@ Known limits:
 - While a servo moves a flap of a craft that hovers at rest, touching nothing, the craft's box is looked over every tick (5 to 8 ms for an airship 100 blocks long): `shortcut:` in `WingForces`.
 - Trim is as coarse as its stops: at the usual 20 degrees one press is 1.3 degrees, too much for an elevator.
 
+## Airframes, part 1 (the skeleton): what was learned (2026-12-25)
+
+- A row is whatever blocks lie in a straight line, no air between; frames in it draw the body. Everything a frame draws or weighs comes from its own data and its next frames (`AirframeRow.next`), so nothing of
+  a body is kept anywhere else, and turning, mirroring, schematics, contraptions and crafts carry it.
+- A frame stands in its row by FACING (the body's up), ROLL and MIRRORED of `AeroPanelFrame`: v runs along the row, u across. Two frames join only when both stand alike; a new one is put as its neighbor stands.
+- Wings, sails, propellers and what else sticks out of a body are in `create_aerospace:outside_hoops`; everything else beside the row counts for a hoop nobody has pulled. A seat counts with its rider.
+- A hoop goes by what stands there once a second until it is pulled; on a craft once more, then it stays.
+- The weight is a block state (`WEIGHT`, 16 steps of 1.28), as Sable reads mass per state. It isn't changed at every pixel of a pull: Sable weighs the whole craft anew each time.
+- A mesh asked for while its section's first one is being made is never made: a frame redraws once after its first second in any case, later only when what it would draw has changed (`Look`).
+- `getModelData()`, `AirframeRow` and the model run on worker threads (chunk meshing and Flywheel's): own level only, nothing shared that changes.
+- Undo steps carry their kind: a pull and a wing edit with the same stroke number were merged into one step.
+- `onWrenched` returns SUCCESS and does nothing: Create's own would turn the frame. The pulling mode takes the click on the client first.
+- Aeronautics' wooden propeller pushes with as many units as it makes turns a minute, less with the speed, none at a tenth of its turns in m/s. On a creative motor at the nose it has to be reversed with a wrench.
+- `CommonHooks.onPlaceItemIntoWorld` runs `useOn` first and asks others about the placing afterwards: a claim that says no puts back the block and the held stack only. What `useOn` gives besides (the spacer an airframe replaces) waits for the end of the tick.
+- What is drawn outside a block's cell has no light of its own: `Look` bakes the brightest of the six cells beside the frame and of the four right outside its hoop. With the six alone a body with its cells walled in was black by day.
+- Undo's answer stands in the action bar, which holds one text: a mode that writes its hint there every tick wipes it. Both modes keep quiet for 2 seconds.
+- A tap on a handle must move nothing: a pull counts from where the crosshair took hold, not from the handle's middle (32 pixels of width a block).
+- "Too tail-heavy" is said only under 15 % static margin and with no servo holding a flap: a tail tilted too much has no steady glide either, and weight is the wrong cure.
+- `level.setBlock` at the edge of the loaded chunks loads the next one for a moment.
+
+Known limits:
+
+- Hoops and bars are only drawn: one walks and flies through them, they carry nothing and have no drag (parts 2, 3 and 5).
+- A row of over 64 airframes is pulled in parts; a hoop is at most 114 pixels (7 blocks) wide and high, a bay 8 blocks long.
+- On the ground a new hoop also goes round a wall that touches the row (a slice that reaches 3 blocks out to a side, a hill, is left out).
+- Swapping works on spacers only: another block in the row has to be broken first.
+
 ## Stick and pedals: what was learned (2026-12-24)
 
 - The server alone says who has what (`Hold`); the client's session is what it was told. Every control in hand is told to the server at least twice a second on a clock of its own:
@@ -795,8 +836,11 @@ Known limits:
 
 - A far side joined to its engine by two wires, whose two spools lie in different chunks: if the engine was changed while both were away and the chunks come back at different times, a spool can break.
 - A hook that breaks while the end that keeps the wire is unloaded (150 blocks away or more) stops the far side only once that end is loaded.
-- With an engine that turns freely inside a ring (a water wheel between two spools, their shafts joined again by wires), one wire of the ring taken off can stop all of it until something beside it is placed
-  or changed. Rings of Create's own shafts do the same (both read in the code, not tried).
+- A ring that runs through an engine (out at one end, round and in at the other), broken anywhere, stops from the break on to the engine's other end and stays so, though that end still sits on the
+  turning engine. It is Create's (6.0.10): the rotation goes one way round, and `propagateMissingSource` asks only neighbors that have a source, which the engine that sets the speed hasn't. Tried
+  2026-12-24 with shafts and cogs and with spools, on a water wheel and a steam engine's shaft; a ring on a creative motor's one end goes on. Any engine with a shaft at both ends does it (also Diesel Generators'
+  engine and Electro Energetics' motor, by their code). It turns again when the missing piece is back or the piece at the engine is placed anew; something new beside it doesn't help. For a spool
+  right at the engine one override cures it (`SpoolBlockEntity.removeSource`, in since part 1 of the airframes).
 - Spools can't be waterlogged or encased. On Create's contraptions their wires aren't drawn while it moves.
 
 ## The Sable hookup (step 5): what was learned (2026-12-23)

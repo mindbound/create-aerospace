@@ -41,7 +41,10 @@ import java.util.List;
  * them: one from a servo with its pulled strand red and the other blue, one between two flaps or two spools in light steel, as either may be the one that pulls.
  * The strands between spools run with them.
  */
-final class WireRenderer {
+public final class WireRenderer {
+
+    /** For what is behind something: position and color only, the depth left alone. */
+    public static final RenderType BEHIND = Types.BEHIND;
 
     private WireRenderer() {}
 

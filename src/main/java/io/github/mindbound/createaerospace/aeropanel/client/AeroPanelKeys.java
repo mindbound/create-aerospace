@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.aeropanel.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.mindbound.createaerospace.airframe.client.AirframePulling;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -9,7 +10,7 @@ import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The shaping mode's keys, rebindable under "Create: Aerospace". They act only while the mode is on, so they share
+ * The shaping mode's keys, also for a body's hoops, rebindable under "Create: Aerospace". They act only while such a mode is on, so they share
  * keys with other mods' bindings without conflicts (Create's tool menu and toolbelt are on Left Alt too). Shift is
  * left alone: sneaking changes the eye height in the middle of a drag.
  */
@@ -23,7 +24,20 @@ public final class AeroPanelKeys {
     public static final IKeyConflictContext SHAPING = new IKeyConflictContext() {
         @Override
         public boolean isActive() {
-            return AeroPanelShapingMode.isOn() && Minecraft.getInstance().screen == null;
+            return isShaping() && Minecraft.getInstance().screen == null;
+        }
+
+        @Override
+        public boolean conflicts(IKeyConflictContext other) {
+            return other == this;
+        }
+    };
+
+    /** Active only while a body's hoops are pulled: its key is another one while panels are shaped. */
+    private static final IKeyConflictContext PULLING = new IKeyConflictContext() {
+        @Override
+        public boolean isActive() {
+            return AirframePulling.isOn() && Minecraft.getInstance().screen == null;
         }
 
         @Override
@@ -38,8 +52,15 @@ public final class AeroPanelKeys {
     public static final KeyMapping IN_PLANE = key("in_plane", KeyModifier.NONE, GLFW.GLFW_KEY_X);
     /** Held while dragging: whole pixels (1/16 block) instead of 1/128. */
     public static final KeyMapping SNAP = key("snap", KeyModifier.NONE, GLFW.GLFW_KEY_C);
+    /** Held when a pull starts: every hoop of the body with the same size there goes along. */
+    public static final KeyMapping ALL_HOOPS = new KeyMapping("key.create_aerospace.all_hoops", PULLING, KeyModifier.NONE, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, CATEGORY);
     public static final KeyMapping UNDO = key("undo", KeyModifier.CONTROL, GLFW.GLFW_KEY_Z);
     public static final KeyMapping REDO = key("redo", KeyModifier.CONTROL, GLFW.GLFW_KEY_Y);
+
+    /** Whether the wrench shapes something now: panels, or a body's hoops. */
+    public static boolean isShaping() {
+        return AeroPanelShapingMode.isOn() || AirframePulling.isOn();
+    }
 
     private static KeyMapping key(String name, KeyModifier modifier, int key) {
         return new KeyMapping("key.create_aerospace." + name, SHAPING, modifier, InputConstants.Type.KEYSYM, key, CATEGORY);
@@ -49,6 +70,7 @@ public final class AeroPanelKeys {
         event.register(ONE_SURFACE);
         event.register(IN_PLANE);
         event.register(SNAP);
+        event.register(ALL_HOOPS);
         event.register(UNDO);
         event.register(REDO);
     }

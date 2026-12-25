@@ -12,6 +12,8 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelLayer;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelShape;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelSharing;
+import io.github.mindbound.createaerospace.airframe.AirframeRow;
+import io.github.mindbound.createaerospace.airframe.client.AirframePulling;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -123,7 +125,7 @@ public final class AeroPanelShapingMode {
     @Nullable
     private static Drag drag;
     private static int nextStroke = 1; // one count for all that is undone, or a stroke of one kind could go on with another's
-    private static int ticks;
+    private static int ticks, quietUntil; // the hint stays away for a while after an undo: the server's answer stands in its place
     /** Panels showing a prediction, and the tick their prediction is dropped at the latest. */
     private static final Map<BlockPos, Integer> settling = new HashMap<>();
 
@@ -344,6 +346,9 @@ public final class AeroPanelShapingMode {
                 }
             } else {
                 leave();
+                if (wrench && hit != null && !player.isShiftKeyDown() && AirframeRow.isFrame(level.getBlockState(hit.getBlockPos()))) {
+                    AirframePulling.enter(level, hit.getBlockPos());
+                }
             }
             return;
         }
@@ -501,12 +506,16 @@ public final class AeroPanelShapingMode {
             hovered = pick(level, player, 1);
             while (AeroPanelKeys.UNDO.consumeClick()) {
                 PacketDistributor.sendToServer(new AeroPanelNetwork.History(false));
+                quietUntil = ticks + 40;
             }
             while (AeroPanelKeys.REDO.consumeClick()) {
                 PacketDistributor.sendToServer(new AeroPanelNetwork.History(true));
+                quietUntil = ticks + 40;
             }
         }
-        minecraft.gui.setOverlayMessage(hint(), false);
+        if (drag != null || ticks >= quietUntil) {
+            minecraft.gui.setOverlayMessage(hint(), false);
+        }
     }
 
     private static boolean tooFar(LocalPlayer player) {

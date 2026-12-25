@@ -1,0 +1,69 @@
+{
+  "selector": "create_aerospace:airframe",
+  "properties": {
+    "sable:mass": 0.2,
+    "sable:volume": 0.4
+  },
+  "overrides": {
+    "weight=1": {
+      "sable:mass": 0.256,
+      "sable:volume": 0.512
+    },
+    "weight=2": {
+      "sable:mass": 0.3277,
+      "sable:volume": 0.6554
+    },
+    "weight=3": {
+      "sable:mass": 0.4194,
+      "sable:volume": 0.8388
+    },
+    "weight=4": {
+      "sable:mass": 0.5369,
+      "sable:volume": 1.0
+    },
+    "weight=5": {
+      "sable:mass": 0.6872,
+      "sable:volume": 1.0
+    },
+    "weight=6": {
+      "sable:mass": 0.8796,
+      "sable:volume": 1.0
+    },
+    "weight=7": {
+      "sable:mass": 1.1259,
+      "sable:volume": 1.0
+    },
+    "weight=8": {
+      "sable:mass": 1.4412,
+      "sable:volume": 1.0
+    },
+    "weight=9": {
+      "sable:mass": 1.8447,
+      "sable:volume": 1.0
+    },
+    "weight=10": {
+      "sable:mass": 2.3612,
+      "sable:volume": 1.0
+    },
+    "weight=11": {
+      "sable:mass": 3.0223,
+      "sable:volume": 1.0
+    },
+    "weight=12": {
+      "sable:mass": 3.8686,
+      "sable:volume": 1.0
+    },
+    "weight=13": {
+      "sable:mass": 4.9518,
+      "sable:volume": 1.0
+    },
+    "weight=14": {
+      "sable:mass": 6.3383,
+      "sable:volume": 1.0
+    },
+    "weight=15": {
+      "sable:mass": 8.113,
+      "sable:volume": 1.0
+    }
+  }
+}

@@ -10,6 +10,7 @@ navigation:
 | Word | Meaning |
 |---|---|
 | Aileron | flap at the outer end of a wing, for rolling |
+| Airframe | the frame of a body: a row of blocks with hoops round it |
 | Airspeed | speed through the air, not over the ground |
 | Angle of attack | angle between the wing and the oncoming air |
 | Aspect ratio | span² / area. High: long and narrow |

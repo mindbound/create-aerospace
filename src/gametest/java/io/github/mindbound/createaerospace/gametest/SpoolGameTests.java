@@ -37,6 +37,7 @@ import io.github.mindbound.createaerospace.wire.Wires.Spot;
 import io.github.mindbound.createaerospace.wire.Wires.Wire;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -399,6 +400,7 @@ public final class SpoolGameTests {
         ServerLevel level = helper.getLevel();
         List<Line> lines = List.of(new Line(helper, 3, false), new Line(helper, 7, true), new Line(helper, 11, false), new Line(helper, 15, true), new Line(helper, 19, false), new Line(helper, 22, true), new Line(helper, 1, false));
         int[] speeds = {-32, -32, 16, 16, 64, 0, 0};
+        helper.onEachTick(Wires::changed); // so the wires are looked at between the first and the second tick of what is loaded too
         helper.startSequence().thenIdle(5).thenExecute(() -> lines.forEach(l -> {
             l.turns("wired", 32);
             boolean last = lines.indexOf(l) % 2 != 0; // the spool may tick before what it turns or after it
@@ -542,6 +544,33 @@ public final class SpoolGameTests {
             assertTrue(helper, engine.getSpeed() == 32 && ring.stream().allMatch(q -> speed(level, q) == 8), "cut off they turn at " + ring.stream().map(q -> speed(level, q)).toList());
             ((WaterWheelBlockEntity) level.getBlockEntity(wheel)).setFlowScoreAndUpdate(0);
         }).thenIdle(3).thenExecute(() -> assertTrue(helper, ring.stream().allMatch(q -> turns(level, q) == 0), "with the wheel at rest too they turn at " + ring.stream().map(q -> turns(level, q)).toList())).thenSucceed();
+    }
+
+    /** A ring through an engine with a shaft at both ends, one wire of it cut: the engine turns what still hangs on either end. */
+    @GameTest(template = FIELD, timeoutTicks = 200)
+    public static void aCutRingGoesOnFromBothEndsOfItsEngine(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<Runnable> cuts = new ArrayList<>(), checks = new ArrayList<>();
+        for (int k = 0; k < 2; k++) {
+            BlockPos wheel = helper.absolutePos(new BlockPos(5, 3, 6 + 10 * k)), far = wheel.east(9);
+            SpoolBlockEntity below = spool(level, wheel.below(), Direction.UP), above = spool(level, wheel.above(), Direction.UP), b = spool(level, far.below(), Direction.UP), b2 = spool(level, far.above(), Direction.UP);
+            level.setBlock(far, AllBlocks.SHAFT.getDefaultState(), 3);
+            level.setBlock(wheel, AllBlocks.WATER_WHEEL.getDefaultState().setValue(BlockStateProperties.FACING, Direction.UP), 3);
+            wire(below, b.getBlockPos(), true);
+            wire(above, b2.getBlockPos(), true);
+            List<BlockPos> ring = List.of(below.getBlockPos(), wheel, above.getBlockPos(), b.getBlockPos(), far, b2.getBlockPos());
+            SpoolBlockEntity cut = k == 0 ? below : above;
+            cuts.add(() -> {
+                assertTrue(helper, ring.stream().allMatch(q -> speed(level, q) == 8), "wired they turn at " + ring.stream().map(q -> speed(level, q)).toList());
+                cut.setWires(List.of());
+            });
+            checks.add(() -> assertTrue(helper, ring.stream().allMatch(q -> speed(level, q) == 8), (cut == below ? "the lower" : "the upper") + " wire cut they turn at " + ring.stream().map(q -> speed(level, q)).toList()));
+        }
+        helper.startSequence().thenIdle(4).thenExecute(() -> {
+            for (int k = 0; k < 2; k++) {
+                ((WaterWheelBlockEntity) level.getBlockEntity(helper.absolutePos(new BlockPos(5, 3, 6 + 10 * k)))).setFlowScoreAndUpdate(1); // as with water running over it
+            }
+        }).thenIdle(6).thenExecute(() -> cuts.forEach(Runnable::run)).thenIdle(8).thenExecute(() -> checks.forEach(Runnable::run)).thenSucceed();
     }
 
     /** Another engine took over at the same speed while the far spool was away: it is joined to that one, and stops with it. */
@@ -1023,7 +1052,7 @@ public final class SpoolGameTests {
                         BlockPos anchor = helper.absolutePos(new BlockPos(6 + 12 * (n % 2), 10 + 4 * (n / 4), 6 + 12 * (n / 2 % 2))); // four to a layer, over the field's own roof
                         n++;
                         if (schematic) {
-                            new SchematicPlacePacket(export(level, on, anchor, rotation, mirror)).handle(player);
+                            new SchematicPlacePacket(export(level, "spools.nbt", on, SIZE, anchor, rotation, mirror)).handle(player);
                         } else {
                             template.placeInWorld(level, anchor, anchor, new StructurePlaceSettings().setRotation(rotation).setMirror(mirror), level.random, 2);
                         }
@@ -1035,9 +1064,9 @@ public final class SpoolGameTests {
         }).thenIdle(6).thenExecute(() -> checks.forEach(Runnable::run)).thenSucceed();
     }
 
-    private static ItemStack export(ServerLevel level, BlockPos on, BlockPos anchor, Rotation rotation, Mirror mirror) {
+    static ItemStack export(ServerLevel level, String name, BlockPos on, Vec3i size, BlockPos anchor, Rotation rotation, Mirror mirror) {
         SchematicExport.SchematicExportResult saved = SchematicExport.saveSchematic(CreatePaths.UPLOADED_SCHEMATICS_DIR.resolve("create_aerospace_gametest"),
-                "spools.nbt", true, level, on, on.offset(SIZE).offset(-1, -1, -1));
+                name, true, level, on, on.offset(size).offset(-1, -1, -1));
         ItemStack schematic = SchematicItem.create(level, saved.fileName(), "create_aerospace_gametest");
         schematic.set(AllDataComponents.SCHEMATIC_DEPLOYED, true);
         schematic.set(AllDataComponents.SCHEMATIC_ANCHOR, anchor);

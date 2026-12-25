@@ -37,7 +37,8 @@ public final class SetupGameTests {
             dev.eriksonn.aeronautics.neoforge.AeronauticsNeoForge.class,
             dev.simulated_team.simulated.neoforge.SimulatedNeoForge.class,
             com.copycatsplus.copycats.neoforge.CopycatsImpl.class,
-            guideme.Guides.class);
+            guideme.Guides.class,
+            dev.mccastle91.createcontrolling.CreateControllingMod.class);
 
     @GameTest(template = "empty")
     public static void hardDependenciesAreLoaded(GameTestHelper helper) {
@@ -45,7 +46,7 @@ public final class SetupGameTests {
         for (String id : CreateAerospace.HARD_DEPENDENCIES) {
             helper.assertTrue(ModList.get().isLoaded(id), id + " should be loaded");
         }
-        helper.assertTrue(DEPENDENCY_CLASSES.size() == 7, "the dependency classes should resolve");
+        helper.assertTrue(DEPENDENCY_CLASSES.size() == 8, "the dependency classes should resolve");
         helper.succeed();
     }
 

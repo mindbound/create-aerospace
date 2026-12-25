@@ -1,5 +1,6 @@
 package io.github.mindbound.createaerospace.gametest;
 
+import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelData;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static io.github.mindbound.createaerospace.gametest.AeroPanelShapingGameTests.frame;
 import static io.github.mindbound.createaerospace.gametest.AeroPanelShapingGameTests.place;
@@ -441,6 +443,53 @@ public final class WingHingeGameTests {
     }
 
     // ---- what the sheet says of them --------------------------------------------------------------------------------------
+
+    /** What the sheet says is missing at the nose makes a tail-heavy craft glide steadily, clear of its stall, and a little less doesn't; where no weight would do, it says none. */
+    @GameTest(template = EMPTY)
+    public static void theBallastSuffices(GameTestHelper helper) {
+        List<Placed> craft = new ArrayList<>(wing(2, -6, 6, UP));
+        for (int z = -2; z <= 2; z++) {
+            craft.add(new Placed(p(9, 0, z), UP));
+        }
+        WingAssembly.Air air = new WingAssembly.Air(0.2, 11, 0.09);
+        for (Rotation turn : Rotation.values()) {
+            Direction wake = turn.rotate(Direction.EAST);
+            Vector3D back = WingAssembly.vector(wake);
+            BlockPos origin = new BlockPos(100, 5, -40);
+            BoundingBox3i box = BoundingBox3i.from(Stream.of(p(-7, 0, -3), p(9, 2, 4)).map(q -> q.rotate(turn).offset(origin)).toList());
+            double ahead = WingAssembly.ahead(box, origin, wake, back.scalarMultiply(2).add(new Vector3D(0.5, 0.5, 0.5)));
+            assertTrue(helper, Math.abs(ahead - 9) < 1e-9, turn + ": the first block, 7 before the middle one, lies " + ahead + " before a place 2 behind that");
+            List<Placed> turned = with(helper, craft, Direction.EAST, new Angles(-40, 200, 200), new Box(p(9, 0, -2), p(9, 0, 2))).stream().map(q -> new Placed(q.pos().rotate(turn), q.state().rotate(helper.getLevel(), q.pos(), turn), q.data())).toList();
+            WingAssembly.Geometry g = WingAssembly.build(snapshot(turned, Map.of()), wake, null, true);
+            // a tail tilted too much, or held so by a servo, is no matter of weight, though weight would do
+            for (int k = 0; k < 2; k++) {
+                List<Placed> steep = with(helper, craft, Direction.EAST, new Angles(k == 0 ? -70 : 0, 200, 200), new Box(p(9, 0, -2), p(9, 0, 2))).stream().map(q -> new Placed(q.pos().rotate(turn), q.state().rotate(helper.getLevel(), q.pos(), turn), q.data())).toList();
+                WingPanels.Snapshot n = snapshot(steep, Map.of());
+                BlockPos first = WingHinges.find(n, wake).getFirst().first();
+                WingAssembly.Geometry t = WingAssembly.build(new WingPanels.Snapshot(n.origin(), n.craft(), n.panels(), n.keptData(), n.truncated(), n.cells(), n.out(), k == 0 ? Map.of() : Map.of(first, -4.0)), wake, null, true);
+                Vector3D middle = back.scalarMultiply(k).add(new Vector3D(0.5, 0.5, 0.5));
+                WingAssembly.Flight f = WingAssembly.fly(t, 30, middle, air);
+                assertTrue(helper, f.handsOff() == null && f.stability().staticMargin() > 0.15 == (k == 0), turn + ", tilted " + k + ": " + f.handsOff() + ", " + f.stability());
+                assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(t, f, 30, middle, air, 8)), turn + ": tilted " + k + ", weight is said to do");
+            }
+            Vector3D far = back.scalarMultiply(4).add(new Vector3D(0.5, 0.5, 0.5));
+            assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(g, WingAssembly.fly(g, 30, far, air), 30, far, air, 8)), turn + ": more than its own weight at the nose");
+            for (double aft : new double[] {0.8, 1, 2}) {
+                Vector3D middle = back.scalarMultiply(aft).add(new Vector3D(0.5, 0.5, 0.5));
+                WingAssembly.Flight f = WingAssembly.fly(g, 30, middle, air);
+                String how = turn + ", " + aft + " back: ";
+                double b = WingAssembly.noseBallast(g, f, 30, middle, air, 8);
+                assertTrue(helper, f.handsOff() == null && b > 0 && b < 15, how + "it wants " + b + ", hands off " + f.handsOff());
+                WingAssembly.Flight with = WingAssembly.fly(g, 30 + b, middle.subtract(back.scalarMultiply(8 * b / (30 + b))), air), less = WingAssembly.fly(g, 30 + 0.97 * b, middle.subtract(back.scalarMultiply(8 * 0.97 * b / (30 + 0.97 * b))), air);
+                assertTrue(helper, with.handsOff() != null && with.handsOff().speed() >= 1.399 * with.damped().stallSpeed() && with.handsOff().speed() < 1.45 * with.damped().stallSpeed(), how + "with " + b + " it flies " + with.handsOff() + ", stalls at " + with.damped().stallSpeed());
+                assertTrue(helper, less.handsOff() == null || less.handsOff().speed() < 1.4 * less.damped().stallSpeed(), how + "less would do");
+                assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(g, with, 30 + b, middle.subtract(back.scalarMultiply(8 * b / (30 + b))), air, 8)), how + "with it, it wants more");
+                assertTrue(helper, WingAssembly.noseBallast(g, f, 30, middle, air, 16) < b, how + "a longer nose wants as much");
+                assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(g, f, 30, middle, air, 0)) && Double.isNaN(WingAssembly.noseBallast(g, f, 30, middle, air, 0.5)), how + "weight at the middle is said to do");
+            }
+        }
+        helper.succeed();
+    }
 
     /** An elevator down is nose down, the left aileron down banks it right, a rudder to the left turns it left, whichever way the craft faces. */
     @GameTest(template = EMPTY)

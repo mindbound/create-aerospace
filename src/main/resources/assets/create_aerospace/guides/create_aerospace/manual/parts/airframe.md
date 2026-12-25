@@ -1,0 +1,63 @@
+---
+navigation:
+  title: Airframe and Spacer
+  parent: parts/index.md
+  position: 5
+  icon: create_aerospace:airframe
+item_ids:
+  - create_aerospace:airframe
+  - create_aerospace:airframe_spacer
+---
+
+# Airframe and Spacer
+
+A body is built round one straight row of blocks. **Spacers** are light blocks to make this row of, and **airframes** are blocks in it that draw a hoop round the body. Long bars run from each hoop to the next.
+
+The row holds the craft together. The hoops show the shape of the body, and give it that shape: you make each of them as large as the body is there.
+
+## Build one
+
+1. Lay a row of spacers, from the nose to the tail. Other blocks may stand in the row too: an engine, for example. Only air may not.
+2. Build what goes inside on top of the row and beside it: a floor, a seat, a stick.
+3. Click the **side** of a spacer with an airframe. The two change places, and you get the spacer back. Put one at each end of the body, one at each place where its shape changes, and no two more than 8 blocks apart.
+4. Click an airframe with a wrench and pull the hoops into shape.
+
+A new hoop is large enough for what stands there, and it grows when you build something taller. Wings, sails and propellers don't count: they stick out of a body. Once you have pulled a hoop it stays as you left it. It also stays once it has been on a craft or came from a schematic.
+
+An airframe that you put between two pulled hoops takes the shape that the body has there, or a larger one if something stands in the way.
+
+To put a spacer back in place of an airframe, sneak and click the airframe's side with a spacer.
+
+## Pull a hoop
+
+Click an airframe with a wrench in your main hand. Points appear on all hoops of the body. Aim at one, hold the right mouse button and move the mouse.
+
+| Point | What it changes |
+|---|---|
+| on the sides | the width, the same on both sides |
+| at the top, at the bottom | how far the hoop reaches above and below the row |
+| on the corners | how round the upper two or the lower two are |
+| ahead of the first hoop, behind the last one | how long the end is |
+
+The first and the last airframe can have an **end**, up to 3 blocks long: a nose or a tail beyond the row. Pull it out, and it gets points of its own.
+
+| Key | What it does | When |
+|---|---|---|
+| X | pulls every hoop that has the same size at this point | before you start the pull |
+| C | goes in quarters of a block | during the pull |
+| Ctrl+Z, Ctrl+Y | undo, redo | |
+
+Click the air to leave. You can change these keys in the controls, under "Create: Aerospace".
+
+You can do this on a craft too, and in flight.
+
+## Good to know
+
+- A spacer weighs 0.15 kpg, an airframe 0.2 kpg and a little for its hoop and its end: 0.5 kpg with a hoop 4 blocks wide and 4 high. Stone would be 2 kpg a block. A body this light usually needs its engine in the nose to [balance](../physics/balance.md).
+- A hoop can be 7 blocks wide and high.
+- Hoops and bars are only drawn. You can walk through them, and the air doesn't feel them.
+- Sneak and click with a wrench to pick up an airframe or a spacer. On a craft, change it for the other one instead: without this block the craft falls in two.
+- Join the row with Honey Glue before you assemble the craft, like all its other blocks.
+- Two airframes join only if they stand the same way. If one is turned, take it out and put it in again: it then follows its neighbor.
+
+[A light plane](../start/light_plane.md) shows it all on an aircraft.

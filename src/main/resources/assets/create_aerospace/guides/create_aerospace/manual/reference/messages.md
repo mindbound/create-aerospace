@@ -7,7 +7,7 @@ navigation:
 
 # Messages
 
-What the diagram and the wires say, and what to do about it.
+What the diagram, the airframes and the wires say, and what to do about it.
 
 ## On the diagram
 
@@ -22,6 +22,7 @@ What the diagram and the wires say, and what to do about it.
 | The surface this sheet shows stands across the flight | turn the flight direction, or click another surface |
 | No air at this height | come down. In the Overworld the air ends at y 320 |
 | Hands off: no steady glide | see [Balance](../physics/balance.md) |
+| Too tail-heavy: about … kpg at the nose would do | put that much weight in the nose, on top of what is there, or move heavy things forward |
 | Made by a newer Aerospace | update the mod |
 
 ## About a design
@@ -71,6 +72,15 @@ What the diagram and the wires say, and what to do about it.
 | another flap has a panel there | remove that flap first. To make a flap larger, begin the frame on it |
 | a flap has at most 64 panels | draw a smaller frame |
 | a craft has at most 16 flaps | remove one first |
+
+## About airframes
+
+| It says | Do this |
+|---|---|
+| No other frame in line with this one | put a second [airframe](../parts/airframe.md) in the row, no more than 8 blocks away and with no air between them. A single one draws only its own hoop |
+| The next frame in line is turned another way | take that airframe out and put it in again |
+| … no further | the hoop is as large, as small or as round there as it can be |
+| Step to the side to pull this one | you look along the way the point moves. Look at it from another side |
 
 ## About wires
 

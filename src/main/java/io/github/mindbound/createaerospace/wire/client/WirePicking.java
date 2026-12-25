@@ -7,7 +7,7 @@ import dev.ryanhcode.sable.mixinterface.clip_overwrite.LevelPoseProviderExtensio
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
-import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelShapingMode;
+import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelKeys;
 import io.github.mindbound.createaerospace.wire.FittingItem;
 import io.github.mindbound.createaerospace.wire.FittingsBlock;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
@@ -108,7 +108,7 @@ final class WirePicking {
 
     private static @Nullable Lit pick(ClientLevel level, float partialTick) {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (!hasWrench(player) || !player.mayBuild() || AeroPanelShapingMode.isOn() || Minecraft.getInstance().screen != null) {
+        if (!hasWrench(player) || !player.mayBuild() || AeroPanelKeys.isShaping() || Minecraft.getInstance().screen != null) {
             return null;
         }
         Vec3 eye = Sable.HELPER.getEyePositionInterpolated(player, partialTick), look = player.getViewVector(partialTick);
@@ -181,7 +181,7 @@ final class WirePicking {
 
     static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (!event.isUseItem() || event.isCanceled() || player == null || AeroPanelShapingMode.isOn()) {
+        if (!event.isUseItem() || event.isCanceled() || player == null || AeroPanelKeys.isShaping()) {
             return;
         }
         if (down && event.getHand() == InteractionHand.MAIN_HAND && blockHit() instanceof BlockHitResult hit && FittingsBlock.isSwitched(player.level(), player, hit)) {

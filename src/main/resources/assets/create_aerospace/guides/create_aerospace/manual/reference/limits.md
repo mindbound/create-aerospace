@@ -24,6 +24,12 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 - A flap that is deeper than the wing right up to the root is taken for the wing.
 - Take a sheet down, move the craft, and hang it somewhere else: it may show another surface. Leave it hanging and it stays right.
 
+## Airframes
+
+- Hoops and bars are only drawn. Nothing bumps into them, nothing can be put on them, and they have no drag. A body can't be covered yet.
+- Bodies are straight, and the same on the left and on the right.
+- On the ground a new hoop also goes round what isn't part of the craft but touches it, such as a wall along the row. What reaches 3 blocks out to a side, such as a hill, is left out. Pull the hoop to its size, or build the craft where nothing touches it.
+
 ## Flaps and wires
 
 - Flaps of the same craft don't bump into each other.

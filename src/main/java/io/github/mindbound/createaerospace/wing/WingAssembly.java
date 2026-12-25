@@ -1,5 +1,6 @@
 package io.github.mindbound.createaerospace.wing;
 
+import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import io.github.mindbound.createaerospace.aero.Glide;
 import io.github.mindbound.createaerospace.aero.LiftingSystem;
 import io.github.mindbound.createaerospace.aero.Section;
@@ -537,6 +538,48 @@ public final class WingAssembly {
             lift = g.polar() != null ? g.polar().at(alpha)[0] : f.runtimeCoefficients(alpha)[0];
         }
         return new Flight(damped, clean, handsOff, alpha, lift, stability, roll, yaw);
+    }
+
+    /** How far the middle of a craft's foremost blocks lies before its centre of mass; {@code box}: of its blocks, {@code origin}: where the snapshot's frame has its zero. */
+    public static double ahead(BoundingBox3ic box, BlockPos origin, Direction wake, Vector3D centreOfMass) {
+        return switch (wake.getOpposite()) {
+            case EAST -> box.maxX() + 0.5 - origin.getX() - centreOfMass.getX();
+            case WEST -> centreOfMass.getX() - (box.minX() + 0.5 - origin.getX());
+            case SOUTH -> box.maxZ() + 0.5 - origin.getZ() - centreOfMass.getZ();
+            case NORTH -> centreOfMass.getZ() - (box.minZ() + 0.5 - origin.getZ());
+            default -> 0;
+        };
+    }
+
+    /** How much faster than it stalls a craft should fly hands off: where it just begins to have a steady glide, that lies right at the stall. */
+    private static final double SAFE = 1.4;
+    /** With more static margin than this a craft isn't tail-heavy: its tail is tilted too much. */
+    private static final double BALANCED = 0.15;
+
+    /**
+     * The least weight that gives a tail-heavy craft without a steady glide a safe one, put {@code ahead} blocks before its centre of mass; NaN if it isn't one, if a servo
+     * holds a flap (what that does is no matter of weight), or if its own weight there doesn't (a light body without its engine takes three quarters of that). More weight at the nose never makes the glide slower, so it is found by halving.
+     */
+    public static double noseBallast(Geometry g, Flight f, double mass, Vector3D centreOfMass, Air air, double ahead) {
+        if (f.damped() == null || f.stability() == null || !(f.stability().staticMargin() < BALANCED)
+                || f.handsOff() != null || g.hinges().stream().anyMatch(h -> h.fault() == null && h.held() != 0)) {
+            return Double.NaN;
+        }
+        double low = 0, high = mass;
+        for (int step = 0; step < 12; step++) {
+            double m = step == 0 ? high : (low + high) / 2;
+            Vector3D centre = centreOfMass.subtract(ahead * m / (mass + m), vector(g.wake()));
+            double trim = g.figures().trimAngle(g.polar(), g.alphaLow(), g.alphaHigh(), centre);
+            Glide.Point p = Double.isNaN(trim) ? null : Glide.at(g.polar(), trim, new Glide.Conditions(air.density(), g.figures().area(), mass + m, air.gravity(), air.universalDrag(), 0));
+            if (p != null && p.speed() >= SAFE * f.damped().stallSpeed() * Math.sqrt(1 + m / mass)) {
+                high = m;
+            } else if (step == 0) {
+                return Double.NaN;
+            } else {
+                low = m;
+            }
+        }
+        return high;
     }
 
     /** How fast a craft is taken to fly where its glide isn't known, m/s. */

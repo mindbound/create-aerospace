@@ -75,7 +75,8 @@ public final class AeroPanelMarkers {
         frames++;
     }
 
-    private static void quad(VertexConsumer consumer, Matrix4f matrix, float x, float y, float z, Vector3f left, Vector3f up,
+    /** A square facing the camera; {@code left} and {@code up}: half its sides. */
+    public static void quad(VertexConsumer consumer, Matrix4f matrix, float x, float y, float z, Vector3f left, Vector3f up,
                              float scale, int argb) {
         float lx = left.x * scale, ly = left.y * scale, lz = left.z * scale;
         float ux = up.x * scale, uy = up.y * scale, uz = up.z * scale;

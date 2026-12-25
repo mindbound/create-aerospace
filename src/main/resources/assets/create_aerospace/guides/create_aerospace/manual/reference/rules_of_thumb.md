@@ -32,6 +32,8 @@ Good values to start a design from. The diagram tells you how far you are from t
 | kpg | Full blocks of |
 |---|---|
 | 0.125 | aero panel |
+| 0.15 | airframe spacer |
+| 0.2 to 0.7 | airframe, by the size of its hoop; with an end up to 1.4 |
 | 0.25 | wool, leaves, wooden slabs and stairs, Create's sails |
 | 0.5 | planks, logs, chests, shafts, cogwheels, seats |
 | 1 | most other blocks |

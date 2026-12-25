@@ -41,6 +41,6 @@ Points on a shared edge move in all the panels that share them, so no gaps open.
 
 A panel keeps two layers: what a design laid, and what you did by hand on top. A new design keeps your hand's work. If you want to be rid of it, press **Clear heights** on the diagram's NACA tab.
 
-Undo goes back 32 steps, and it is shared with the diagram's Apply. It is lost when you leave the world.
+Undo goes back 32 steps, and it is shared with the diagram's Apply and with the hoops of [airframes](airframe.md). It is lost when you leave the world.
 
 A flap can't be shaped while the craft is assembled. Take the craft apart first.

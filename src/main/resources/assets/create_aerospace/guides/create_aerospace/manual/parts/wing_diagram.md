@@ -70,7 +70,7 @@ Two lines under the drawing tell how the craft flies:
 
 This one trips everybody once.
 
-- The **Undo** button takes back your last change to the **panels**: an Apply, a flap, or a point moved by hand. The design stays on the sheet.
+- The **Undo** button takes back your last change to the **panels**: an Apply, a flap, or a point moved by hand. It also takes back the pull of a [hoop](airframe.md). The design stays on the sheet.
 - **Ctrl+Z** on the Planform, Span, Chord and NACA tabs takes back your last change to the **design**. The panels stay.
 
 On the Flaps tab both do the same: they take back a change to the panels.

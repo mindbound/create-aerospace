@@ -3,6 +3,9 @@ package io.github.mindbound.createaerospace;
 import guideme.Guides;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
+import io.github.mindbound.createaerospace.airframe.AirframeBlock;
+import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
+import io.github.mindbound.createaerospace.airframe.AirframeItem;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramItem;
 import io.github.mindbound.createaerospace.wire.ControlWireItem;
@@ -21,6 +24,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -68,6 +72,13 @@ public final class AerospaceRegistry {
     /** On a control wire in hand; not saved. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Wires.Laying>> LAYING =
             COMPONENTS.registerComponentType("laying", b -> b.networkSynchronized(Wires.Laying.STREAM_CODEC));
+
+    public static final DeferredBlock<Block> AIRFRAME_SPACER = BLOCKS.register("airframe_spacer", () -> new Block(AirframeBlock.spacerProperties()));
+    public static final DeferredItem<AirframeItem> AIRFRAME_SPACER_ITEM = ITEMS.register("airframe_spacer", () -> new AirframeItem(AIRFRAME_SPACER.get(), new Item.Properties()));
+    public static final DeferredBlock<AirframeBlock> AIRFRAME = BLOCKS.register("airframe", () -> new AirframeBlock(AirframeBlock.defaultProperties()));
+    public static final DeferredItem<AirframeItem> AIRFRAME_ITEM = ITEMS.register("airframe", () -> new AirframeItem(AIRFRAME.get(), new Item.Properties()));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AirframeBlockEntity>> AIRFRAME_ENTITY =
+            BLOCK_ENTITIES.register("airframe", () -> BlockEntityType.Builder.of(AirframeBlockEntity::new, AIRFRAME.get()).build(null));
 
     public static final DeferredItem<WingDiagramItem> WING_DIAGRAM =
             ITEMS.register("wing_diagram", () -> new WingDiagramItem(new Item.Properties()));

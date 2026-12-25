@@ -39,6 +39,8 @@ Values from 0.5 to 1 are usual. The first glider has about 1.2, because its ston
 
 To raise the margin, move weight forward, make the tail larger, or put it further back.
 
+A craft with a light body often has too little weight ahead of the wing. If it has no steady glide for that reason, the diagram says about how much weight at the nose would give it one. Put the engine there.
+
 ## Trim: which angle it settles at
 
 A stable craft turns until its moment is zero. At what angle that happens, and so at what speed, is a second question. It is the one beginners miss.

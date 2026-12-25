@@ -1,5 +1,7 @@
 package io.github.mindbound.createaerospace.aeropanel;
 
+import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
+import io.github.mindbound.createaerospace.airframe.AirframeData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -21,7 +23,7 @@ import java.util.function.Predicate;
 import javax.annotation.Nullable;
 
 /**
- * Undo and redo of aero panel edits, per player, kept on the server in memory: at most {@link #STEPS} steps each
+ * Undo and redo of aero panel edits, and of an airframe's pulled hoops, per player, kept on the server in memory: at most {@link #STEPS} steps each
  * way, gone when the player logs out or the server stops (also when single player switches worlds). A step lists the
  * panels an edit changed, with their block state and their data before and after; every edit of one drag carries the
  * same stroke id and becomes one step (up to {@link #STEP_PANELS} panels).
@@ -31,6 +33,7 @@ import javax.annotation.Nullable;
  * it), saying how many. Then each panel it put back gives its shared points to neighbours outside the step (a panel
  * placed since, one left as it is), so the wing stays closed; a neighbour this would fold over, draw apart or that the
  * caller may not change is left alone. Redo works the same way round. A step is only undone in its own dimension.
+ * A step of hoops holds frames in place of panels and goes by the same rules, but for shared points: they have none.
  */
 public final class AeroPanelHistory {
 
@@ -53,18 +56,29 @@ public final class AeroPanelHistory {
         }
     }
 
-    private record Step(ResourceKey<Level> dimension, int stroke, Map<BlockPos, Entry> panels) {}
+    /** A frame's part of a step. */
+    public record Hoop(BlockState state, AirframeData before, AirframeData after) {}
+
+    private record Step(ResourceKey<Level> dimension, int stroke, Map<BlockPos, Entry> panels, Map<BlockPos, Hoop> hoops) {
+        Step(ResourceKey<Level> dimension, int stroke) {
+            this(dimension, stroke, new LinkedHashMap<>(), new LinkedHashMap<>());
+        }
+
+        int size() {
+            return panels.size() + hoops.size();
+        }
+    }
 
     /** What an undo or redo did. */
-    public record Outcome(boolean hadStep, int restored, int skipped, int joined) {
+    public record Outcome(boolean hadStep, int restored, int skipped, int joined, boolean hoops) {
         public String describe(boolean redo) {
-            String verb = redo ? "Redid" : "Undid";
+            String verb = redo ? "Redid" : "Undid", one = hoops ? " frame" : " panel";
             if (!hadStep) {
                 return redo ? "Nothing to redo" : "Nothing to undo";
             }
-            String text = verb + " an aero panel edit (" + restored + (restored == 1 ? " panel" : " panels") + ")";
+            String text = verb + (hoops ? " a pull (" : " an aero panel edit (") + restored + one + (restored == 1 ? ")" : "s)");
             if (skipped > 0) {
-                text += "; " + skipped + (skipped == 1 ? " panel was" : " panels were") + " changed since and left as they are";
+                text += "; " + skipped + one + (skipped == 1 ? " was" : "s were") + " changed since and left as they are";
             }
             if (joined > 0) {
                 text += "; " + joined + (joined == 1 ? " neighbor follows" : " neighbors follow") + " at shared points";
@@ -93,15 +107,11 @@ public final class AeroPanelHistory {
         Step last = undo.peekLast();
         Step step;
         if (stroke != NO_STROKE && redo.isEmpty() && last != null && last.stroke() == stroke
-                && last.dimension().equals(dimension) && last.panels().size() + changes.size() <= STEP_PANELS
+                && last.dimension().equals(dimension) && last.hoops().isEmpty() && last.panels().size() + changes.size() <= STEP_PANELS
                 && continues(last, changes)) {
             step = last;
         } else {
-            step = new Step(dimension, stroke, new LinkedHashMap<>());
-            undo.addLast(step);
-            while (undo.size() > STEPS) {
-                undo.removeFirst();
-            }
+            step = push(new Step(dimension, stroke));
         }
         redo.clear();
         for (AeroPanelEdits.Change change : changes) {
@@ -112,6 +122,27 @@ public final class AeroPanelHistory {
                 entry.after()[0] = change.after();
             }
         }
+    }
+
+    private Step push(Step step) {
+        undo.addLast(step);
+        while (undo.size() > STEPS) {
+            undo.removeFirst();
+        }
+        return step;
+    }
+
+    /** Records what one payload pulled. */
+    public synchronized void recordHoops(ResourceKey<Level> dimension, int stroke, Map<BlockPos, Hoop> changes) {
+        if (changes.isEmpty()) {
+            return;
+        }
+        Step last = undo.peekLast();
+        boolean goesOn = redo.isEmpty() && last != null && last.panels().isEmpty() && last.stroke() == stroke && last.dimension().equals(dimension) && changes.entrySet().stream().allMatch(
+                e -> !(last.hoops().get(e.getKey()) instanceof Hoop h) || h.after().equals(e.getValue().before()) && sameFrame(e.getValue().state(), h.state()));
+        Step step = goesOn ? last : push(new Step(dimension, stroke));
+        redo.clear();
+        changes.forEach((pos, h) -> step.hoops().merge(pos.immutable(), h, (first, now) -> new Hoop(first.state(), first.before(), now.after())));
     }
 
     // A batch continues a step only if every panel it changes that the step holds was where the step left it (no
@@ -128,7 +159,7 @@ public final class AeroPanelHistory {
 
     // a flap that went out or came in since has changed the panel's state, not the panel
     private static boolean sameFrame(BlockState now, BlockState then) {
-        return AeroPanelSharing.isPanel(now) && AeroPanelNetwork.frameOf(now) == AeroPanelNetwork.frameOf(then);
+        return now.is(then.getBlock()) && AeroPanelNetwork.frameOf(now) == AeroPanelNetwork.frameOf(then);
     }
 
     public synchronized Outcome undo(MinecraftServer server) {
@@ -154,7 +185,7 @@ public final class AeroPanelHistory {
     /** How many panels the next undo (or redo) would touch, 0 if there is none. */
     public synchronized int nextSize(boolean redoing) {
         Step step = (redoing ? redo : undo).peekLast();
-        return step == null ? 0 : step.panels().size();
+        return step == null ? 0 : step.size();
     }
 
     public synchronized int undoSteps() {
@@ -169,7 +200,7 @@ public final class AeroPanelHistory {
                                 @Nullable ResourceKey<Level> onlyIn, Predicate<BlockPos> allowed) {
         Step last = from.peekLast();
         if (last == null || (onlyIn != null && !last.dimension().equals(onlyIn))) {
-            return new Outcome(false, 0, 0, 0);
+            return new Outcome(false, 0, 0, 0, false);
         }
         Step step = from.pollLast();
         to.addLast(step);
@@ -207,8 +238,19 @@ public final class AeroPanelHistory {
                 skipped++;
             }
         }
+        for (Map.Entry<BlockPos, Hoop> e : step.hoops().entrySet()) {
+            BlockPos pos = e.getKey();
+            Hoop h = e.getValue();
+            if (level != null && level.isLoaded(pos) && level.getBlockEntity(pos) instanceof AirframeBlockEntity frame && sameFrame(frame.getBlockState(), h.state()) && !frame.hasKeptData()
+                    && frame.getData().isAsLeft(forward ? h.before() : h.after()) && allowed.test(pos)) {
+                frame.setData(forward ? h.after() : h.before());
+                restored++;
+            } else {
+                skipped++;
+            }
+        }
         int joined = level == null ? 0 : joinNeighbours(level, put, allowed);
-        return new Outcome(true, restored, skipped, joined);
+        return new Outcome(true, restored, skipped, joined, !step.hoops().isEmpty());
     }
 
     /** Gives the put-back panels' shared points to neighbours outside that set; returns how many changed. */
