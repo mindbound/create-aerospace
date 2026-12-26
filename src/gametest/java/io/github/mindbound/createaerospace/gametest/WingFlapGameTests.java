@@ -837,7 +837,7 @@ public final class WingFlapGameTests {
         });
     }
 
-    private static FakePlayer player(Sky sky, GameType mode, BlockPos at) {
+    static FakePlayer player(Sky sky, GameType mode, BlockPos at) {
         FakePlayer player = FakePlayerFactory.get(sky.level, new GameProfile(UUID.randomUUID(), "flapper"));
         player.setGameMode(mode);
         player.setPos(Vec3.atCenterOf(at));

@@ -2,10 +2,13 @@ package io.github.mindbound.createaerospace.cockpit;
 
 import dev.mccastle91.createcontrolling.api.PartOption;
 import dev.mccastle91.createcontrolling.api.PartSize;
+import dev.mccastle91.createcontrolling.api.PartWorld;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
+import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.panel.element.PanelElement;
 import dev.mccastle91.createcontrolling.panel.element.PanelElementType;
 import dev.mccastle91.createcontrolling.panel.element.PartSound;
+import io.github.mindbound.createaerospace.wing.WingForces;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -29,8 +32,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * One flight instrument on a console. It holds its settings only: what it shows each client works out for itself, and nothing is sent. The names under which the
- * settings are saved are final; one that isn't there or not known is the usual one.
+ * One flight instrument on a console. It holds its settings only: what it shows each client works out for itself, but for how near the wing is to its stall
+ * ({@link StallWatch}), and a lift gauge's signal. The names under which the settings are saved are final; one that isn't there or not known is the usual one.
  */
 public final class InstrumentPart extends PanelElement {
 
@@ -56,6 +59,13 @@ public final class InstrumentPart extends PanelElement {
     private Face face = Face.BLACK;
     private Nose nose = Nose.AHEAD;
     private int scale;
+    // a lift gauge's signal (server): on from WARN until the share is under CALM, but no less than LEAST ticks, or a wing that shakes at the edge would rattle whatever hears it
+    private static final double WARN = 0.83, CALM = 0.75;
+    private static final int LEAST = 10;
+    // in the stall it lets go for GAP ticks of every BEAT: a bell strikes only when its signal comes on
+    private static final int BEAT = 20, GAP = 4;
+    private int warned; // for how many ticks it is on, 0: it isn't
+    private boolean gap;
 
     InstrumentPart(PanelElementType<?> type, Instrument instrument) {
         super(type);
@@ -97,12 +107,38 @@ public final class InstrumentPart extends PanelElement {
 
     @Override
     public boolean isTransmitter() {
-        return false;
+        return instrument == Instrument.LIFT_GAUGE;
     }
 
     @Override
     public boolean isReceiver() {
         return false;
+    }
+
+    @Override
+    public boolean takesClicks() { // or a sender takes them all
+        return false;
+    }
+
+    @Override
+    public int transmittedStrength() {
+        return warned > 0 && !gap ? 15 : 0;
+    }
+
+    /** True only when its signal goes on or off: each time the whole block is sent to the clients. */
+    @Override
+    public boolean tickInWorld(PartWorld world) {
+        // on a contraption of Create its dial shows nothing, so it says nothing either
+        WingForces.Stall stall = world.level().getBlockEntity(world.position()) instanceof PanelBlockEntity ? StallWatch.ask(world.level(), world.position()) : null;
+        if (instrument != Instrument.LIFT_GAUGE) {
+            return false;
+        }
+        int was = transmittedStrength();
+        double share = stall == null ? 0 : stall.share();
+        warned = share >= WARN || warned > 0 && (share >= CALM || warned < LEAST) ? warned + 1 : 0;
+        int beat = warned % BEAT;
+        gap = beat >= BEAT - GAP && (gap || beat == BEAT - GAP && share >= 1); // settled once for all of it, or a wing that shakes at its stall would rattle
+        return was != transmittedStrength();
     }
 
     // ---- luminous paint, as on a sign: glow ink puts it on, ink takes it off

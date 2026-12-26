@@ -499,8 +499,8 @@ public final class WingForcesGameTests {
     }
 
     @SuppressWarnings("unchecked")
-    private static WingSolver.Slot<LiftingSystem> slot(ServerSubLevel c) {
-        return (WingSolver.Slot<LiftingSystem>) inside(c, "solver");
+    private static WingSolver.Slot<WingForces.Built> slot(ServerSubLevel c) {
+        return (WingSolver.Slot<WingForces.Built>) inside(c, "solver");
     }
 
     // ---- the glide -------------------------------------------------------------------------------------------------
@@ -1177,6 +1177,7 @@ public final class WingForcesGameTests {
             });
             sky.ready(c);
             sky.check(WingForces.wingOf(c) == last, "the wing went");
+            sky.until(c, "it still carries the craft", () -> WingForces.stallOf(c) != null);
         });
     }
 
@@ -1784,7 +1785,7 @@ public final class WingForcesGameTests {
             LiftingSystem good = WingForces.wingOf(broken);
             LiftingSystem bad = LiftingSystem.of(IntStream.range(0, good.size()).mapToObj(good::strip).toList(), good.wake());
             Object strips = field(LiftingSystem.class, "strips", f -> f.get(bad));
-            slot(broken).submit(() -> bad);
+            slot(broken).submit(() -> new WingForces.Built(bad, 0));
             for (int round = 0; round < 3; round++) {
                 Object now = round == 1 ? strips : null; // nothing can be worked out without them; in round 1 it is whole again
                 field(LiftingSystem.class, "strips", f -> {

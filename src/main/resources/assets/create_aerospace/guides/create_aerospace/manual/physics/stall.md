@@ -38,6 +38,10 @@ The mod cuts every wing into **strips**, 8 for each block of span, and works out
 - Taper less. Half the root's chord at the tip is about right.
 - Turn the tips 2 to 4 degrees nose down. This is called **washout**, and it costs almost nothing.
 
+## Seeing it come
+
+Two [instruments](../parts/instruments.md) help. The airspeed indicator has a red bar at the stall speed of your craft. The lift gauge shows how much of its lift the wing is using, in turns too, and it can ring a bell. Without them, watch for these signs: the nose is high, the speed falls, and the craft sinks although you pull.
+
 ## Getting out of it
 
 Let the nose drop. The angle of attack falls, the speed grows and the wing lifts again. Pulling up holds it in the stall.

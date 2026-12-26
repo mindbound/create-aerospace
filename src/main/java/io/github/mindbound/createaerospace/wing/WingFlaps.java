@@ -112,7 +112,7 @@ public final class WingFlaps {
     private static final class Flap {
         Hinge hinge; // places from the plot's centre block
         final List<BlockPos> cells;
-        double angle, wanted;
+        double angle, wanted, rest; // rest: with no signal, as its servos hold it
         boolean leaves;
         @Nullable ServerSubLevel body;
         @Nullable GenericConstraintHandle joint;
@@ -121,7 +121,7 @@ public final class WingFlaps {
         Flap(Hinge hinge) {
             this.hinge = hinge;
             cells = hinge.box().cells();
-            angle = wanted = hinge.rest();
+            angle = wanted = rest = hinge.rest();
         }
 
         /** The body's place of a cell. */
@@ -200,13 +200,22 @@ public final class WingFlaps {
 
     /** The craft's wing with its flaps as they are turned now. */
     static LiftingSystem turned(ServerSubLevel craft, LiftingSystem wing) {
+        return turned(wing, angles(craft, false));
+    }
+
+    static LiftingSystem turned(LiftingSystem wing, Map<Hinge, Double> angles) {
+        return angles.isEmpty() ? wing : WingHinges.turned(wing, List.copyOf(angles.keySet()), angles::get);
+    }
+
+    /** How far the flaps that are out are turned now; {@code rest}: how far they would be with no signal and no pilot, as their servos hold them. */
+    static Map<Hinge, Double> angles(ServerSubLevel craft, boolean rest) {
         WingFlaps k = CRAFTS.get(craft);
         if (k == null || k.flaps.isEmpty()) {
-            return wing;
+            return Map.of();
         }
         Map<Hinge, Double> angles = new IdentityHashMap<>();
-        k.flaps.forEach(f -> angles.put(f.hinge, f.angle));
-        return WingHinges.turned(wing, List.copyOf(angles.keySet()), angles::get);
+        k.flaps.forEach(f -> angles.put(f.hinge, rest ? f.rest : f.angle));
+        return angles;
     }
 
     /** Mass, centre of mass (plot coordinates) and inertia about it. */
@@ -306,7 +315,7 @@ public final class WingFlaps {
                     home.remove(h);
                     Flap f = new Flap(h);
                     flaps.add(f);
-                    f.angle = f.wanted = wanted(level, craft, h);
+                    f.angle = f.wanted = wanted(level, craft, h, false);
                 }
             }
         }
@@ -440,12 +449,12 @@ public final class WingFlaps {
     }
 
     // How far its wires turn it: what the servos at their other ends pull, all together at most one servo's full pull.
-    private double wanted(ServerLevel level, ServerSubLevel craft, Hinge h) {
+    private double wanted(ServerLevel level, ServerSubLevel craft, Hinge h, boolean held) {
         if (wired != Wires.stamp()) {
             wired = Wires.stamp();
             net = Wires.net(level, WingPanels.entities(craft));
         }
-        return h.angle(Wires.away(level, net.getOrDefault(h.first().offset(craft.getPlot().getCenterBlock()), List.of()), false));
+        return h.angle(Wires.away(level, net.getOrDefault(h.first().offset(craft.getPlot().getCenterBlock()), List.of()), held));
     }
 
     /** Sees to a flap's body and to what its wires want. False: it isn't whole any more. */
@@ -454,7 +463,8 @@ public final class WingFlaps {
         if (f.cells.stream().anyMatch(c -> part(level, c.offset(origin)) != Part.OUT)) {
             return false;
         }
-        f.wanted = wanted(level, craft, f.hinge);
+        f.wanted = wanted(level, craft, f.hinge, false);
+        f.rest = wanted(level, craft, f.hinge, true);
         if (f.body == null || f.body.isRemoved() || f.cells.stream().anyMatch(c -> part(level, f.skin(f.body, c)) != Part.SKIN)) {
             if (f.body != null) {
                 remove(level, f.body);

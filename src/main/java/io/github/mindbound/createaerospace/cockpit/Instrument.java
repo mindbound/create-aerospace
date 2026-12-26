@@ -20,10 +20,14 @@ public enum Instrument {
     ALTIMETER(false, 0),
     TURN_AND_SLIP(true, 36, 36, 90), // degrees a second
     HEADING(true, 0),
-    VERTICAL_SPEED(false, 5, 5, 10); // meters a second
+    VERTICAL_SPEED(false, 5, 5, 10), // meters a second
+    LIFT_GAUGE(false, 0), // the share of the lift its wing can give, 1: it stalls
+    HEIGHT_OVER_GROUND(false, 0); // blocks
 
     /** How far a hand goes past the end of its scale, in degrees: it is seen to stand at the stop. */
     private static final double STOP = 4;
+    /** From this many times the stall speed on a craft flies safely: a turn banked by 45 degrees doesn't stall it. */
+    private static final double SAFE = 1.2;
 
     /** Whether it has to know which way the nose is. */
     public final boolean needsNose;
@@ -53,8 +57,15 @@ public enum Instrument {
             case VERTICAL_SPEED -> Mth.clamp(-90 + 150 * value / scale, -240 - STOP, 60 + STOP);
             case TURN_AND_SLIP -> Mth.clamp(60 * value / scale, -60 - STOP, 60 + STOP);
             case ALTIMETER -> 3.6 * Mth.positiveModulo(value, 100);
+            case LIFT_GAUGE -> Mth.clamp(-120 + 240 * value / 1.1, -120, 120 + STOP);
+            case HEIGHT_OVER_GROUND -> Mth.clamp(value < 10 ? -135 + 13.5 * value : (value - 10) * 135 / 40, -135, 135 + STOP); // the first ten take half of it
             default -> throw new IllegalStateException(this + " has no hand");
         };
+    }
+
+    /** On an airspeed dial, where the red bar at the stall speed stands and where the green arc begins, which runs to the scale's end; not a number: not on this scale. */
+    public static double[] stall(double speed, int scale) {
+        return new double[] {speed > 0 && speed <= scale ? AIRSPEED.angle(speed, scale) : Double.NaN, speed > 0 && SAFE * speed < scale ? AIRSPEED.angle(SAFE * speed, scale) : Double.NaN};
     }
 
     /** The name of its face's picture. The turn's marks stand for thirds of its scale, whatever that is. */
@@ -72,5 +83,7 @@ public enum Instrument {
             i.type = ConsoleApi.registerComponent(CreateAerospace.MOD_ID + ":" + i.id(), t -> new InstrumentPart(t, i), InstrumentPart.SMALL, InstrumentPart.SMALL, InstrumentPart.HEIGHT);
             ConsoleApi.setCost(i.type, "create:speedometer", 1);
         });
+        ConsoleApi.setTicksInWorld(AIRSPEED.type);
+        ConsoleApi.setTicksInWorld(LIFT_GAUGE.type);
     }
 }

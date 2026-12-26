@@ -10,6 +10,7 @@ import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.client.AirframeClient;
 import io.github.mindbound.createaerospace.cockpit.Instrument;
 import io.github.mindbound.createaerospace.cockpit.InstrumentPart;
+import io.github.mindbound.createaerospace.cockpit.StallWatch;
 import io.github.mindbound.createaerospace.cockpit.client.CockpitClient;
 import io.github.mindbound.createaerospace.compat.AtmosphericsWind;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
@@ -55,6 +56,7 @@ public final class CreateAerospace {
         modBus.addListener(WingDiagramNetwork::register);
         modBus.addListener(WireNetwork::register);
         modBus.addListener(AirframeNetwork::register);
+        modBus.addListener(StallWatch::register);
         NeoForge.EVENT_BUS.addListener(WingFlaps::onLevelTick);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, WingFlaps::onRightClick); // before Create's, for other mods' wrenches
         NeoForge.EVENT_BUS.addListener(WingFlaps::onPrePhysicsTick); // before the wings': they fly on the flaps as turned

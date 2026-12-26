@@ -71,6 +71,11 @@ public final class Readings {
         return -FastMath.toDegrees(spin.getY());
     }
 
+    /** The speed below which a wing can't carry a weight in straight flight, as {@link #throughTheAir} counts speeds: the same at every height. */
+    public static double stallSpeed(double weight, double area, double maxLift) {
+        return FastMath.sqrt(2 * weight / (Glide.DENSITY_PER_PRESSURE * area * maxLift));
+    }
+
     /** The way through the air, as long as the speed at sea level that would press as hard: what an airspeed indicator shows along the nose, and what a wing goes by. */
     public static Vector3D throughTheAir(Vector3D velocity, Vector3D wind, double pressure) {
         return new Vector3D(FastMath.sqrt(FastMath.max(0, pressure)), velocity.subtract(wind));

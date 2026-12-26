@@ -309,6 +309,24 @@ public final class LiftingSystem {
         return out;
     }
 
+    /**
+     * How much of the lift its hardest working section can give a wing has in use: 1 where {@link WingFigures#stallAngle} is. Past that it goes on growing with the angle.
+     *
+     * @param loads what {@link #loads} gave
+     * @param wing  the number of its strips
+     */
+    public double share(StripLoad[] loads, int wing) {
+        double most = 0;
+        for (int i = 0; i < loads.length; i++) {
+            if (strips[i].wing() == wing) {
+                Section s = strips[i].section();
+                double lift = s.liftSlope() * Math.sin(loads[i].angleOfAttack() - s.zeroLiftAngle());
+                most = Math.max(most, lift / (lift > 0 ? s.maxLift() : s.minLift()));
+            }
+        }
+        return most;
+    }
+
     private double[] multiply(double[] matrix, double[] v) {
         int n = strips.length;
         double[] out = new double[n];

@@ -3,6 +3,7 @@ package io.github.mindbound.createaerospace.aero;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static io.github.mindbound.createaerospace.aero.LiftingLineTest.ones;
@@ -65,6 +66,41 @@ class RuntimeTest {
         assertTrue(best >= f.maxLift() && best < 1.08 * f.maxLift(), "peak " + best + " at " + bestAlpha + " vs " + f.maxLift());
         assertTrue(bestAlpha >= Math.toDegrees(f.stallAngle()) && bestAlpha < Math.toDegrees(f.stallAngle()) + 2.5);
         assertTrue(f.runtimeCoefficients(Math.toRadians(bestAlpha + 6))[0] < 0.9 * best, "no lift break after the stall");
+    }
+
+    /** In straight flight at n times the stall speed 1 / n^2 of the lift is in use, whichever way the panels face; the sheet's stall is 1, and past it the share goes on. */
+    @Test
+    void theShareOfTheLiftIsTheSheetsStall() {
+        Section cambered = new Section(6, Math.toRadians(-3), -0.07, 1.6, -0.9, 0.01, 0.01, 0.3, 1.25, 0.12, 0.04);
+        WingPatch washedOut = TestWings.patch(uniformStations(8, 64), TestWings.tapered(1.4, 0.4, 8), y -> 0, y -> 0, y -> -Math.toRadians(Math.abs(y) / 2), 9);
+        List<Strip> flipped = new ArrayList<>(Strips.cut(0, List.of(washedOut.flipped())));
+        assertTrue(flipped.getFirst().normal().dotProduct(TestWings.UP) < 0);
+        flipped.replaceAll(s -> s.withSection(new Section(6, Math.toRadians(3), 0.07, 0.9, -1.6, 0.01, 0.01, -0.3, 1.25, 0.12, -0.04)));
+        List<Strip> twisted = new ArrayList<>(Strips.cut(0, List.of(washedOut)));
+        twisted.replaceAll(s -> s.withSection(cambered));
+        for (WingFigures f : List.of(figures(flat(uniformStations(8, 64), y -> 1, 0, PLAIN)), figures(flat(uniformStations(8, 64), y -> 1, 0, cambered)), figures(twisted), figures(flipped))) {
+            for (double n : new double[] {1.3, 1.1, 1}) {
+                double lift = f.maxLift() / (n * n), low = f.zeroLiftAngle(), high = f.stallAngle();
+                for (int i = 0; i < 60; i++) {
+                    double mid = (low + high) / 2;
+                    low = f.linearLift(mid) < lift ? mid : low;
+                    high = f.linearLift(mid) < lift ? high : mid;
+                }
+                double share = share(f, low, 0);
+                assertEquals(1 / (n * n), share, 0.05, "at " + n + " times the stall speed");
+            }
+            assertTrue(share(f, f.stallAngle() + 0.1, 0) > 1.2, "no more past the stall");
+            assertEquals(0, share(f, f.stallAngle(), 1), "another wing's strips count");
+        }
+        // pushed down the section gives less: the other end of its curve
+        WingFigures f = figures(flat(uniformStations(8, 64), y -> 1, 0, cambered));
+        double down = share(f, f.zeroLiftAngle() - 0.45 * (f.stallAngle() - f.zeroLiftAngle()), 0);
+        assertEquals(0.45 * 1.6 / 0.9, down, 0.02);
+    }
+
+    private static double share(WingFigures f, double alpha, int wing) {
+        LiftingSystem system = f.system();
+        return system.share(system.loads(uniform(system.size(), new Vector3D(Math.cos(alpha), TestWings.WAKE, Math.sin(alpha), TestWings.UP)), ones(system.size())), wing);
     }
 
     @Test

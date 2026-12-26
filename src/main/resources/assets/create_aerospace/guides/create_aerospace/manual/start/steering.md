@@ -73,7 +73,7 @@ The stick stays where the mouse leaves it, so bring it back to the middle when t
 
 Small movements are enough. The stick half to the right for half a second banks this glider by about 6 degrees. Half back for a second lifts the nose by about 6. The right pedal for a second and a half turns the nose to the right by about 8.
 
-To turn, bank with the ailerons and hold the turn with a little up elevator. A turning wing carries more than the craft's weight, so it [stalls](../physics/stall.md) at a higher speed than in straight flight.
+To turn, bank with the ailerons and hold the turn with a little up elevator. A turning wing carries more than the craft's weight, so it [stalls](../physics/stall.md) at a higher speed than in straight flight. A [lift gauge](../parts/instruments.md) shows how much of its lift it is using.
 
 You can also steer with levers and [servos](../parts/servo.md), or with [controls from other mods](other_controls.md).
 

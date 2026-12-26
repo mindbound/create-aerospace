@@ -191,13 +191,32 @@ public final class InstrumentGameTests {
                     marks(helper, Instrument.TURN_AND_SLIP, look, scale, large, -scale / 3.0, 0, scale / 3.0);
                 }
                 marks(helper, Instrument.ALTIMETER, look, 0, large, 0, 50, 100, -50);
+                marks(helper, Instrument.HEIGHT_OVER_GROUND, look, 0, large, 0, 5, 10, 30, 50);
+                BufferedImage lift = picture(Instrument.LIFT_GAUGE.picture(0, large, look));
+                int line = look == Face.BLACK ? 0xFFF2F0E6 : 0xFFE9DFC8;
+                for (double[] at : new double[][] {{0.02, 0x4A9C3E}, {0.68, 0x4A9C3E}, {0.72, 0xE2B22C}, {0.81, 0xE2B22C}, {0.85, 0xC8281E}, {0.95, 0xC8281E}, {1, line}, {1.08, 0xC8281E}}) {
+                    double a = Math.toRadians(Instrument.LIFT_GAUGE.angle(at[0], 0)), r = large ? 18.5 : 12;
+                    int there = lift.getRGB((int) Math.floor(size / 2 + r * Math.sin(a)), (int) Math.floor(size / 2 - r * Math.cos(a)));
+                    assertTrue(helper, (there & 0xFFFFFF) == ((int) at[1] & 0xFFFFFF), "the lift gauge at " + at[0] + ": " + Integer.toHexString(there));
+                }
             }
         }
         BufferedImage print = picture("print");
         assertTrue(helper, print.getWidth() == 128 && print.getHeight() == 32, "the print is " + print.getWidth() + " wide");
+        // the bar and the arc of the stall: each left out where the scale doesn't reach
+        for (int scale : Instrument.AIRSPEED.scales) {
+            for (double part : new double[] {0.4, 0.83, 0.84, 1, 1.01}) {
+                double[] at = Instrument.stall(part * scale, scale);
+                assertTrue(helper, part <= 1 ? Math.abs(at[0] - Instrument.AIRSPEED.angle(part * scale, scale)) < 1e-9 : Double.isNaN(at[0]), "the bar at " + part + " of " + scale + ": " + at[0]);
+                assertTrue(helper, part < 0.834 ? Math.abs(at[1] - Instrument.AIRSPEED.angle(1.2 * part * scale, scale)) < 1e-9 : Double.isNaN(at[1]), "the arc at " + part + " of " + scale + ": " + at[1]);
+            }
+            assertTrue(helper, Double.isNaN(Instrument.stall(Double.NaN, scale)[0]) && Double.isNaN(Instrument.stall(Double.NaN, scale)[1]), "marks without a wing");
+        }
         // past its scale a hand stops a little beyond the end
         assertTrue(helper, Instrument.AIRSPEED.angle(400, 40) == 139 && Instrument.AIRSPEED.angle(-3, 40) == -139 && Instrument.VERTICAL_SPEED.angle(50, 5) == 64 && Instrument.VERTICAL_SPEED.angle(-50, 5) == -244
                 && Instrument.TURN_AND_SLIP.angle(1000, 36) == 64, "no stop");
+        assertTrue(helper, Instrument.LIFT_GAUGE.angle(3, 0) == 124 && Instrument.LIFT_GAUGE.angle(0, 0) == -120 && Instrument.HEIGHT_OVER_GROUND.angle(300, 0) == 139
+                && Instrument.HEIGHT_OVER_GROUND.angle(10 - 1e-9, 0) > -1e-6, "no stop at the new ones");
         assertTrue(helper, Instrument.ALTIMETER.angle(25, 0) == 90 && Instrument.ALTIMETER.angle(-25, 0) == 270, "the altimeter's hand goes the wrong way round"); // its marks can't tell
         helper.succeed();
     }

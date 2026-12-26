@@ -18,6 +18,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 import java.util.Locale;
 
@@ -34,6 +36,11 @@ public final class CockpitClient {
             }
         });
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAbove(VanillaGuiLayers.CROSSHAIR, CreateAerospace.id("instrument"), CockpitClient::draw));
+        NeoForge.EVENT_BUS.addListener((LevelEvent.Unload event) -> {
+            if (event.getLevel().isClientSide()) {
+                Flight.forget();
+            }
+        });
     }
 
     private static void draw(GuiGraphics gui, DeltaTracker delta) {
@@ -53,7 +60,9 @@ public final class CockpitClient {
         Flight.Shown now = Flight.of(aimed.console(), part, partialTick);
         Attitude at = now.attitude();
         return switch (part.instrument) {
-            case AIRSPEED -> line("airspeed", tenths(now.airspeed()));
+            case AIRSPEED -> now.stall() > 0 ? line("airspeed_stall", tenths(now.airspeed()), tenths(now.stall())) : line("airspeed", tenths(now.airspeed()));
+            case LIFT_GAUGE -> now.knows(part.instrument) ? line(now.share() >= 1 ? "stalled" : "lift", Math.round(100 * now.share())) : line("no_wing");
+            case HEIGHT_OVER_GROUND -> now.knows(part.instrument) ? line("ground", tenths(now.ground())) : line("no_ground");
             case ALTIMETER -> line("altimeter", Mth.floor(now.height()));
             case HEADING -> line("heading", String.format(Locale.ROOT, "%03d", Math.floorMod(Math.round(at.heading()), 360)));
             case VERTICAL_SPEED -> line(Math.abs(now.climb()) < 0.05 ? "level" : now.climb() > 0 ? "climb" : "sink", tenths(Math.abs(now.climb())));

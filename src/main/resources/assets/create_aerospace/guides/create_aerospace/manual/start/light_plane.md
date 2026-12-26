@@ -89,7 +89,7 @@ You need about 60 blocks of flat ground ahead of the nose, and nothing high for 
 
 1. Sit down, look at the lever, and pull it. The propeller turns, and the plane begins to slide.
 2. Click the stick.
-3. After 40 to 50 blocks, at about 11 m/s, it lifts off by itself. Then it climbs with your hands off the stick, slowly at first, later at about 2 m/s.
+3. After 40 to 50 blocks, at about 11 m/s, it lifts off by itself. Then it climbs with your hands off the stick, slowly at first, later at about 2 m/s. You need no [instruments](../parts/instruments.md) for it, but an airspeed indicator would show you the stall speed as a red bar.
 4. Level the wings again after each turn. Once this plane leans, it goes on leaning a little further every second.
 
 A lever at the clutch is a simple throttle: pull it in flight, and the plane glides.

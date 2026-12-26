@@ -69,6 +69,16 @@ class ReadingsTest {
     }
 
     @Test
+    void theStallSpeedCarriesTheWeight() { // the manual's example: 440 pN on 26 m2 with a greatest lift of 1.66
+        double v = Readings.stallSpeed(440, 26, 1.66);
+        assertEquals(10.1, v, 0.05);
+        assertEquals(440, 0.5 * Glide.DENSITY_PER_PRESSURE * v * v * 26 * 1.66, 1e-9);
+        // high up the wing stalls faster, but the dial, which goes by the air's pressure, shows the same
+        double there = v / Math.sqrt(0.6);
+        assertEquals(v, Readings.throughTheAir(new Vector3D(there, 0, 0), Vector3D.ZERO, 0.6).getNorm(), 1e-9);
+    }
+
+    @Test
     void motionOutOfPlaces() { // a level turn to the right, 15 m/s, 24 degrees a second, seen every twentieth of a second and once two apart
         double rate = Math.toRadians(24), v = 15, r = v / rate;
         Place[] p = new Place[3];

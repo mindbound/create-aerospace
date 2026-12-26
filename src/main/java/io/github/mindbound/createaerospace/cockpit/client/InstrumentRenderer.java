@@ -25,7 +25,7 @@ final class InstrumentRenderer implements ComponentRenderer<InstrumentPart> {
     /** Heights: of the face, of what is printed on it, of the hands, and of the case's front. */
     private static final float FACE = 2, PRINT = 2.4f, HAND = 2.8f, HUB = 3.6f, FRONT = 4;
 
-    private static final int WHITE = 0xFFFFFFFF, SKY = 0xFF4A86C5, GROUND = 0xFF7A4E2A, LINE = 0xFFF2F0E6, AMBER = 0xFFF2A33A, RED = 0xFFC8281E;
+    private static final int WHITE = 0xFFFFFFFF, SKY = 0xFF4A86C5, GROUND = 0xFF7A4E2A, LINE = 0xFFF2F0E6, AMBER = 0xFFF2A33A, RED = 0xFFC8281E, GREEN = 0xFF4A9C3E;
 
     /** The colors of what moves, one set for each face. */
     private record Look(int side, int ink, int soft, int hand, int hub, int window, int digits) {}
@@ -84,11 +84,11 @@ final class InstrumentRenderer implements ComponentRenderer<InstrumentPart> {
                 whole(sprite(is.picture(part.scale(), large, part.face())), FACE, shine);
                 if (is == Instrument.HEADING && now.known()) {
                     card(now.attitude().heading());
-                } else if (now.known()) {
+                } else if (now.knows(is)) {
                     hands(is, now);
                 }
             }
-            if (!now.known()) {
+            if (!now.knows(is)) {
                 flag();
             }
             painter.cutout(true);
@@ -98,7 +98,12 @@ final class InstrumentRenderer implements ComponentRenderer<InstrumentPart> {
 
         private void hands(Instrument is, Flight.Shown now) {
             switch (is) {
-                case AIRSPEED -> hand(is.angle(now.airspeed(), part.scale()), hole - 2);
+                case AIRSPEED -> {
+                    stall(Instrument.stall(now.stall(), part.scale()));
+                    hand(is.angle(now.airspeed(), part.scale()), hole - 2);
+                }
+                case LIFT_GAUGE -> hand(is.angle(now.share(), 0), hole - 2);
+                case HEIGHT_OVER_GROUND -> hand(is.angle(now.ground(), 0), hole - 2);
                 case VERTICAL_SPEED -> hand(is.angle(now.climb(), part.scale()), hole - 2);
                 case ALTIMETER -> {
                     turned(is.angle(now.height(), 0), () -> box(-1, 2 - hole, 1, large ? -11 : -8, HAND, HAND + 0.6f, look.hand));
@@ -123,6 +128,24 @@ final class InstrumentRenderer implements ComponentRenderer<InstrumentPart> {
             int hub = large ? 2 : 1;
             turned(angle, () -> box(-1, -length, 1, 2 * hub, HAND, HAND + 0.6f, look.hand));
             box(middle - hub, middle - hub, middle + hub, middle + hub, HAND, HUB, look.hub);
+        }
+
+        /** On the airspeed's scale: a bar across it where the wing stalls, and an arc over the speeds that are safe. */
+        private void stall(double[] at) {
+            double from = at[1], to = Instrument.AIRSPEED.angle(part.scale(), part.scale());
+            int steps = (int) Math.ceil((to - from) / 9); // none for what isn't a number
+            float in = hole - (large ? 2 : 1), out = hole + 0.5f;
+            for (int i = 0; i < steps; i++) {
+                double a = Math.toRadians(from + (to - from) * i / steps), b = Math.toRadians(from + (to - from) * (i + 1) / steps);
+                polygon(List.of(round(in, a), round(out, a), round(out, b), round(in, b)), PRINT, GREEN);
+            }
+            if (!Double.isNaN(at[0])) {
+                turned(at[0], () -> box(large ? -1.5f : -1, -hole, large ? 1.5f : 1, (large ? 6 : 4) - hole, PRINT, PRINT + 0.2f, RED));
+            }
+        }
+
+        private float[] round(float r, double angle) {
+            return new float[] {middle + r * (float) Math.sin(angle), middle - r * (float) Math.cos(angle)};
         }
 
         /** The compass card, turned against the craft's heading under a fixed mark. */

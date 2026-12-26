@@ -23,6 +23,8 @@ import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aero.FlightStep;
 import io.github.mindbound.createaerospace.aero.Glide;
 import io.github.mindbound.createaerospace.aero.LiftingSystem;
+import io.github.mindbound.createaerospace.aero.Readings;
+import io.github.mindbound.createaerospace.aero.WingFigures;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -69,14 +71,24 @@ public final class WingForces {
     private static final double FLYING = 5;
     private static final String WAKE = "create_aerospace:wake";
 
-    private final WingSolver.Slot<LiftingSystem> solver = new WingSolver.Slot<>();
+    /** @param main the number of the main wing's strips */
+    public record Built(LiftingSystem system, int main) {}
+
+    private final WingSolver.Slot<Built> solver = new WingSolver.Slot<>();
     private final FlightStep step = new FlightStep();
     private List<WingPanels.Panel> panels = List.of();
     private @Nullable Direction base; // the direction the panels give by themselves
     private int turns = -1; // its sheets' turns from there; -1: no sheet
     private @Nullable Direction wake;
     private @Nullable LiftingSystem wing, turned; // as built, and with its flaps as they are now
-    private int flaps;
+    private int flaps, main;
+    private record Rest(double area, double maxLift) {}
+
+    // for the instruments, worked out while one asks: the main wing with its flaps at rest, and what that was asked for
+    private final WingSolver.Slot<Rest> restSolver = new WingSolver.Slot<>();
+    private @Nullable LiftingSystem asked;
+    private Map<WingHinges.Hinge, Double> resting = Map.of();
+    private double weight, density; // as of the last step
     // all of the craft that isn't wing: what it was when last looked at and which way it flew, and the drag that makes
     private final WingSolver.Slot<BodyDrag> bodySolver = new WingSolver.Slot<>();
     private CraftBody.@Nullable Stamp seen;
@@ -109,6 +121,49 @@ public final class WingForces {
     public static @Nullable Direction wakeOf(ServerSubLevel craft) {
         WingForces f = CRAFTS.get(craft);
         return f == null ? null : f.wake;
+    }
+
+    /**
+     * How near a craft's main wing is to its stall.
+     *
+     * @param share how much of the lift it can give is in use, 1: it stalls; 0 at rest and while the air is too slow to fly on, under half the stall speed
+     * @param speed at which it stalls in straight flight with its flaps as they rest, as {@link Readings#throughTheAir} counts speeds; what a sheet gives, at sea level
+     */
+    public record Stall(double share, double speed) {}
+
+    /** Null: no wing, or not worked out yet. The first to ask starts that. */
+    public static @Nullable Stall stallOf(ServerSubLevel craft) {
+        WingForces f = CRAFTS.get(craft);
+        return f == null || f.wing == null || f.failed ? null : f.stall(craft);
+    }
+
+    private @Nullable Stall stall(ServerSubLevel craft) {
+        Map<WingHinges.Hinge, Double> rest = Map.copyOf(WingFlaps.angles(craft, true));
+        if (asked != wing || !resting.equals(rest) && !restSolver.busy()) {
+            LiftingSystem is = asked = wing;
+            int its = main;
+            resting = rest;
+            restSolver.submit(() -> {
+                WingFigures f = new WingFigures(WingFlaps.turned(is, rest), WingAssembly.UP, its);
+                double most = Double.NaN, from = f.zeroLiftAngle(), step = (f.stallAngle() - from) / 40;
+                for (int i = 1; i <= 40; i++) { // as Glide finds the sheet's: another surface may stall first
+                    double lift = f.runtimeCoefficients(from + i * step)[0];
+                    most = lift <= most ? most : lift;
+                }
+                return new Rest(f.area(), most);
+            });
+        }
+        WingSolver.Result<Rest> made = restSolver.latest();
+        if (made == null || made.value() == null || !(made.value().maxLift > 0)) {
+            return null;
+        }
+        double area = made.value().area, most = made.value().maxLift, share = 0;
+        // what comes from ahead, or from below as in a flat stalled fall; from the side it meets a raised wing at any angle, and lifts nothing
+        double ahead = Math.max(0, -step.way().dotProduct(turned.wake())), down = step.way().dotProduct(WingAssembly.UP);
+        if (held == null && step.loads().length == turned.size() && 4 * 0.5 * density * (ahead * ahead + down * down) * area * most > weight) {
+            share = turned.share(step.loads(), main);
+        }
+        return new Stall(share, Readings.stallSpeed(weight, area, most));
     }
 
     /** The craft's panels as of the last physics step, from its plot's centre block: another list whenever one of them has changed. Null before its first. */
@@ -292,7 +347,10 @@ public final class WingForces {
         }
         Direction flown = to;
         // shortcut: builds the sheet's figures too and drops them, split them off when large wings rebuild too slowly
-        solver.submit(() -> flown == null ? null : WingAssembly.build(now, flown).system());
+        solver.submit(() -> {
+            WingAssembly.Geometry g = flown == null ? null : WingAssembly.build(now, flown);
+            return new Built(g == null ? null : g.system(), g == null ? -1 : g.reference());
+        });
     }
 
     private static boolean isShapedAs(List<WingPanels.Panel> a, List<WingPanels.Panel> b) {
@@ -360,9 +418,10 @@ public final class WingForces {
         Vector3d v = handle.getLinearVelocity(new Vector3d()), w = handle.getAngularVelocity(new Vector3d());
         Quaterniondc q = craft.logicalPose().orientation();
         watch(craft, origin, q.transformInverse(v, new Vector3d()));
-        WingSolver.Result<LiftingSystem> built = solver.latest();
-        if (built != null && built.error() == null && built.value() != wing) { // the old wing flies on until the new one is ready, or if it can't be built
-            wing = built.value();
+        WingSolver.Result<Built> built = solver.latest();
+        if (built != null && built.error() == null && built.value().system != wing) { // the old wing flies on until the new one is ready, or if it can't be built
+            wing = built.value().system;
+            main = built.value().main;
             failed = false;
             calm = 0; // what is held is the old wing's
         }
@@ -373,7 +432,9 @@ public final class WingForces {
             calm = 0;
         }
         WingFlaps.Whole body = WingFlaps.whole(craft); // the flaps' air pushes the craft, so it has to carry their weight along
-        double density = Glide.DENSITY_PER_PRESSURE * DimensionPhysicsData.getAirPressure(level, craft.logicalPose().position());
+        density = Glide.DENSITY_PER_PRESSURE * DimensionPhysicsData.getAirPressure(level, craft.logicalPose().position());
+        Vector3dc gravity = DimensionPhysicsData.getGravity(level);
+        weight = body == null ? 0 : body.mass() * gravity.length();
         // by the way it went: with a craft that stands on wheels or hangs on a rope, v is off by what gravity or they do in a step
         Vector3d at = new Vector3d(craft.logicalPose().position());
         double speed = last == null ? v.length() : at.distance(last) / dt;
@@ -401,7 +462,6 @@ public final class WingForces {
         Vector3D[] winds = winds(level, origin);
         // the velocity read here runs ahead of the one Sable moves the craft with, by gravity over its solver's iterations
         double late = (1 - 1.0 / Math.max(1, system.getConfig().solverIterations)) / 2;
-        Vector3dc gravity = DimensionPhysicsData.getGravity(level);
         Vector3D centre = of(body.centre()).subtract(new Vector3D(origin.getX(), origin.getY(), origin.getZ()));
         Vector3d off = body.centre().sub(craft.getMassTracker().getCenterOfMass(), new Vector3d()); // Sable's v is that of the craft without its flaps
         v.add(w.cross(q.transform(off, new Vector3d()), new Vector3d()));
