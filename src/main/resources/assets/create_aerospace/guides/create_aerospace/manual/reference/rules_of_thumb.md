@@ -25,7 +25,8 @@ Good values to start a design from. The diagram tells you how far you are from t
 | Fin | 2 panels on a tail 8 blocks behind the wing | [Turning and rolling](../physics/stability.md) |
 | Ailerons | the outer half of the rear edge, 15 degrees | [Control surfaces](../physics/control_surfaces.md) |
 | Speed to fly at | 1.3 to 1.5 times the stall speed | [Stall](../physics/stall.md) |
-| Glide to expect | 5 : 1 to 6 : 1 | [Gliding](../physics/gliding.md) |
+| Nose and tail of a body | one block narrower to each side on 3 blocks of length, on 4 at the tail | [Drag](../physics/drag.md) |
+| Glide to expect | 4 : 1 to 5 : 1 | [Gliding](../physics/gliding.md) |
 
 ## Weights
 

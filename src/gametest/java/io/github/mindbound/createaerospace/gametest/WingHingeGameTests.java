@@ -2,6 +2,7 @@ package io.github.mindbound.createaerospace.gametest;
 
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelData;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelEdits;
@@ -468,24 +469,29 @@ public final class WingHingeGameTests {
                 BlockPos first = WingHinges.find(n, wake).getFirst().first();
                 WingAssembly.Geometry t = WingAssembly.build(new WingPanels.Snapshot(n.origin(), n.craft(), n.panels(), n.keptData(), n.truncated(), n.cells(), n.out(), k == 0 ? Map.of() : Map.of(first, -4.0)), wake, null, true);
                 Vector3D middle = back.scalarMultiply(k).add(new Vector3D(0.5, 0.5, 0.5));
-                WingAssembly.Flight f = WingAssembly.fly(t, 30, middle, air);
+                WingAssembly.Flight f = WingAssembly.fly(t, 30, middle, BodyDrag.NONE, air);
                 assertTrue(helper, f.handsOff() == null && f.stability().staticMargin() > 0.15 == (k == 0), turn + ", tilted " + k + ": " + f.handsOff() + ", " + f.stability());
-                assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(t, f, 30, middle, air, 8)), turn + ": tilted " + k + ", weight is said to do");
+                assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(t, f, 30, middle, BodyDrag.NONE, 8)), turn + ": tilted " + k + ", weight is said to do");
             }
             Vector3D far = back.scalarMultiply(4).add(new Vector3D(0.5, 0.5, 0.5));
-            assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(g, WingAssembly.fly(g, 30, far, air), 30, far, air, 8)), turn + ": more than its own weight at the nose");
+            assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(g, WingAssembly.fly(g, 30, far, BodyDrag.NONE, air), 30, far, BodyDrag.NONE, 8)), turn + ": more than its own weight at the nose");
             for (double aft : new double[] {0.8, 1, 2}) {
-                Vector3D middle = back.scalarMultiply(aft).add(new Vector3D(0.5, 0.5, 0.5));
-                WingAssembly.Flight f = WingAssembly.fly(g, 30, middle, air);
-                String how = turn + ", " + aft + " back: ";
-                double b = WingAssembly.noseBallast(g, f, 30, middle, air, 8);
-                assertTrue(helper, f.handsOff() == null && b > 0 && b < 15, how + "it wants " + b + ", hands off " + f.handsOff());
-                WingAssembly.Flight with = WingAssembly.fly(g, 30 + b, middle.subtract(back.scalarMultiply(8 * b / (30 + b))), air), less = WingAssembly.fly(g, 30 + 0.97 * b, middle.subtract(back.scalarMultiply(8 * 0.97 * b / (30 + 0.97 * b))), air);
-                assertTrue(helper, with.handsOff() != null && with.handsOff().speed() >= 1.399 * with.damped().stallSpeed() && with.handsOff().speed() < 1.45 * with.damped().stallSpeed(), how + "with " + b + " it flies " + with.handsOff() + ", stalls at " + with.damped().stallSpeed());
-                assertTrue(helper, less.handsOff() == null || less.handsOff().speed() < 1.4 * less.damped().stallSpeed(), how + "less would do");
-                assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(g, with, 30 + b, middle.subtract(back.scalarMultiply(8 * b / (30 + b))), air, 8)), how + "with it, it wants more");
-                assertTrue(helper, WingAssembly.noseBallast(g, f, 30, middle, air, 16) < b, how + "a longer nose wants as much");
-                assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(g, f, 30, middle, air, 0)) && Double.isNaN(WingAssembly.noseBallast(g, f, 30, middle, air, 0.5)), how + "weight at the middle is said to do");
+                for (double area : new double[] {0, 5}) { // a body a little under the wing, with a good part of the craft's drag
+                    Vector3D middle = back.scalarMultiply(aft).add(new Vector3D(0.5, 0.5, 0.5));
+                    BodyDrag body = new BodyDrag(area, middle.add(new Vector3D(0, -0.1, 0)));
+                    WingAssembly.Flight f = WingAssembly.fly(g, 30, middle, body, air);
+                    String how = turn + ", " + aft + " back, a body of " + area + ": ";
+                    double b = WingAssembly.noseBallast(g, f, 30, middle, body, 8);
+                    assertTrue(helper, f.handsOff() == null && b > 0 && b < 15, how + "it wants " + b + ", hands off " + f.handsOff());
+                    WingAssembly.Flight with = WingAssembly.fly(g, 30 + b, middle.subtract(back.scalarMultiply(8 * b / (30 + b))), body, air), less = WingAssembly.fly(g, 30 + 0.97 * b, middle.subtract(back.scalarMultiply(8 * 0.97 * b / (30 + 0.97 * b))), body, air);
+                    // the most it can lift, over what it lifts: the square of its speed over the slowest one, but for how steeply it glides
+                    double most = f.damped().maxLift();
+                    assertTrue(helper, with.handsOff() != null && most / with.handsOff().lift() >= 1.399 * 1.399 && most / with.handsOff().lift() < 1.45 * 1.45, how + "with " + b + " it flies " + with.handsOff() + ", stalls at " + with.damped().stallSpeed());
+                    assertTrue(helper, less.handsOff() == null || most / less.handsOff().lift() < 1.4 * 1.4, how + "less would do");
+                    assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(g, with, 30 + b, middle.subtract(back.scalarMultiply(8 * b / (30 + b))), body, 8)), how + "with it, it wants more");
+                    assertTrue(helper, WingAssembly.noseBallast(g, f, 30, middle, body, 16) < b, how + "a longer nose wants as much");
+                    assertTrue(helper, Double.isNaN(WingAssembly.noseBallast(g, f, 30, middle, body, 0)) && Double.isNaN(WingAssembly.noseBallast(g, f, 30, middle, body, 0.5)), how + "weight at the middle is said to do");
+                }
             }
         }
         helper.succeed();
@@ -513,11 +519,11 @@ public final class WingHingeGameTests {
             WingPanels.Snapshot s = snapshot(turned, Map.of());
             WingAssembly.Geometry g = WingAssembly.build(s, wake, null, true);
             Vector3D middle = WingAssembly.vector(wake).scalarMultiply(-0.2).add(new Vector3D(0.5, 0.5, 0.5));
-            WingAssembly.Flight f = WingAssembly.fly(g, 40, middle, new WingAssembly.Air(0.2, 11, 0.09));
+            WingAssembly.Flight f = WingAssembly.fly(g, 40, middle, BodyDrag.NONE, new WingAssembly.Air(0.2, 11, 0.09));
             String how = turn + ": ";
             assertTrue(helper, g.ok() && g.hinges().size() == 4 && f.handsOff() != null && f.handsOff().alpha() > 0.02, how + "with the tail's trailing edge up it flies nose up: " + f.handsOff());
             WingAssembly.Geometry flat = WingAssembly.build(snapshot(turned.stream().map(q -> new Placed(q.pos(), q.state(), q.data().withHinge(null))).toList(), Map.of()), wake, null, true);
-            WingAssembly.Flight level = WingAssembly.fly(flat, 40, middle, new WingAssembly.Air(0.2, 11, 0.09));
+            WingAssembly.Flight level = WingAssembly.fly(flat, 40, middle, BodyDrag.NONE, new WingAssembly.Air(0.2, 11, 0.09));
             assertTrue(helper, level.handsOff() == null || level.handsOff().alpha() < f.handsOff().alpha() - 0.02, how + "no other than with a level tail");
             Map<Box, Hinge> by = new HashMap<>();
             for (Box b : List.of(left, right, tail, rudder)) {
@@ -536,14 +542,14 @@ public final class WingHingeGameTests {
                     .map(q -> new Placed(q.pos().rotate(turn), q.state().rotate(helper.getLevel(), q.pos(), turn), q.data())).toList(), Map.of());
             WingPanels.Snapshot held = new WingPanels.Snapshot(n.origin(), n.craft(), n.panels(), n.keptData(), n.truncated(), n.cells(), n.out(), Map.of(by.get(tail).first(), -3.0));
             WingAssembly.Geometry gh = WingAssembly.build(held, wake, null, true);
-            WingAssembly.Flight fh = WingAssembly.fly(gh, 40, middle, new WingAssembly.Air(0.2, 11, 0.09));
+            WingAssembly.Flight fh = WingAssembly.fly(gh, 40, middle, BodyDrag.NONE, new WingAssembly.Air(0.2, 11, 0.09));
             WingAssembly.Effect eh = WingAssembly.effect(gh, fh, middle, gh.hinges().stream().filter(h -> h.box().equals(by.get(tail).box())).findFirst().orElseThrow(), null);
             assertTrue(helper, fh.handsOff() != null && Math.abs(fh.handsOff().alpha() - f.handsOff().alpha()) < 1e-9 && Math.abs(eh.nose() - elevator.nose()) < 1e-6, how + "held up: " + fh.handsOff() + ", " + eh);
             assertTrue(helper, n.isSameWing(held) && held.isSameWing(n) && !held.equals(n) && !held.isSameWing(s) && !held.isSameWing(null), how + "the same wing whatever is held");
             // on a craft only those that are out count
             WingPanels.Snapshot in = new WingPanels.Snapshot(s.origin(), UUID.randomUUID(), s.panels(), 0, false, s.cells());
             WingAssembly.Geometry inside = WingAssembly.build(in, wake, null, true);
-            WingAssembly.Flight home = WingAssembly.fly(inside, 40, middle, new WingAssembly.Air(0.2, 11, 0.09));
+            WingAssembly.Flight home = WingAssembly.fly(inside, 40, middle, BodyDrag.NONE, new WingAssembly.Air(0.2, 11, 0.09));
             WingAssembly.Effect same = WingAssembly.effect(inside, f, middle, by.get(tail), null);
             assertTrue(helper, Math.abs(same.nose() - elevator.nose()) < 1e-6, how + "what a flap does goes by which are out: " + same);
             assertTrue(helper, java.util.Objects.equals(home.handsOff(), level.handsOff()), how + "a flap that stays in counts as turned: " + home.handsOff() + ", " + level.handsOff());
@@ -553,7 +559,7 @@ public final class WingHingeGameTests {
         for (int up = 0; up <= 200; up += 10) {
             WingAssembly.Geometry g = WingAssembly.build(snapshot(with(helper, craft, Direction.EAST, new Angles(-up, 200, 200), tail), Map.of()), Direction.EAST, null, true);
             Vector3D middle = new Vector3D(0.7, 0.5, 0.5);
-            WingAssembly.Flight f = WingAssembly.fly(g, 40, middle, new WingAssembly.Air(0.2, 11, 0.09));
+            WingAssembly.Flight f = WingAssembly.fly(g, 40, middle, BodyDrag.NONE, new WingAssembly.Air(0.2, 11, 0.09));
             WingAssembly.Effect e = WingAssembly.effect(g, f, middle, g.hinges().getFirst(), null);
             if (e != null && f.handsOff() != null) {
                 assertTrue(helper, e.nose() < 0 && Double.isFinite(e.nose()), "resting " + up / 10 + " degrees up: " + e);
@@ -568,7 +574,7 @@ public final class WingHingeGameTests {
             WingAssembly.Geometry g = WingAssembly.build(snapshot(set, Map.of()), Direction.EAST, null, true);
             Vector3D middle = new Vector3D(0.3, 0.5, 0.5);
             Hinge one = g.hinges().stream().filter(h -> h.box().equals(left)).findFirst().orElseThrow(), other = g.hinges().stream().filter(h -> h.box().equals(right)).findFirst().orElseThrow();
-            WingAssembly.Effect e = WingAssembly.effect(g, WingAssembly.fly(g, 40, middle, new WingAssembly.Air(0.2, 11, 0.09)), middle, one, other);
+            WingAssembly.Effect e = WingAssembly.effect(g, WingAssembly.fly(g, 40, middle, BodyDrag.NONE, new WingAssembly.Air(0.2, 11, 0.09)), middle, one, other);
             roll[k] = e.roll() / e.speed();
         }
         assertTrue(helper, roll[1] > 0 && roll[1] < 0.9 * roll[0], "from level " + roll[0] + ", from 25 degrees " + roll[1]);

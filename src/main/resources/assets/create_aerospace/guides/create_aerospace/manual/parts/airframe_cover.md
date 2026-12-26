@@ -10,7 +10,7 @@ item_ids:
 
 # Airframe Cover
 
-Closes the hoops of a body with a skin. It takes one cover for each [airframe](airframe.md). At first the skin is plain canvas and closed all round. Then you decide for each panel of it what it looks like, and where the body is open.
+Closes the hoops of a body with a skin, and lets the air flow past it. It takes one cover for each [airframe](airframe.md). At first the skin is plain canvas and closed all round. Then you decide for each panel of it what it looks like, and where the body is open.
 
 ## Put it on
 
@@ -59,7 +59,8 @@ You can't see the row under a closed skin. While you hold a wrench in your main 
 ## Good to know
 
 - A cover weighs 0.02 kpg for each square block of its skin, whatever that looks like. A cabin 3.5 blocks wide and 4 high weighs about 0.3 kpg more for each block of its length.
-- The skin is only drawn, as the hoops are. You can walk through it, the air doesn't feel it, and rain gets in.
+- The skin takes most of the [drag](../physics/drag.md) off a body, if every airframe has its cover, the ends are pulled small and nothing slopes too steeply. Openings cost some of that again, glass doesn't.
+- You can walk through the skin, as through the hoops, and rain gets in.
 - Any block that fills its whole space will do, except for some, such as chests and furnaces, that have something inside. A panel always shows a side of the block, never its top.
 - You can do all this on a craft too, and in flight.
 - A schematic with a covered body needs the covers as well.

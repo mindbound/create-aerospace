@@ -45,8 +45,9 @@ On the Chord and NACA tabs. These are for the section alone, without what the wi
 |---|---|
 | Stall speed | the slowest speed that carries the weight |
 | Best glide | the flattest glide and its speed. A star: it lies at the stall |
-| Wing alone | the same without Sable's drag. Shows how clean the wing is |
+| Wing alone | the same without body drag and Sable's drag. Shows how clean the wing is |
 | Min sink | the slowest way down |
+| Body drag | how much of the craft, apart from its wings, stands in the wind, in m². [Smaller is better](../physics/drag.md) |
 
 ## Balance
 
@@ -64,7 +65,8 @@ On the Chord and NACA tabs. These are for the section alone, without what the wi
 - The rows Max lift, Stalls at and Stall starts tell of the surface you picked. While the main wing is picked, a tail that stalls first isn't noticed. Pick the tail to see its own stall. The stall speed is always the main wing's.
 - A real stall comes 2 to 4 percent slower than the figure.
 - Flaps count as they stand without a signal: at their neutral angle, or where a servo [holds](../parts/servo.md) them. What a lever does through a servo that centers doesn't count.
-- A fuselage, an engine's thrust and the gaps beside flaps aren't in the figures.
+- An engine's thrust and the gaps beside flaps aren't in the figures.
+- A change to the body is in the figures a second later.
 
 ## Signs
 

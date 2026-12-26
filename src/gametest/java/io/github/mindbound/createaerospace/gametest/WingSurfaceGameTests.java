@@ -2,6 +2,7 @@ package io.github.mindbound.createaerospace.gametest;
 
 import com.mojang.authlib.GameProfile;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelData;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
@@ -125,7 +126,7 @@ public final class WingSurfaceGameTests {
                 "its span efficiency is its own loading's: " + tail.spanEfficiency() + " against " + alone.spanEfficiency());
         // glide and balance stay the whole craft's, on the main wing
         WingAssembly.Air air = new WingAssembly.Air(0.2, 11, 0.09);
-        WingAssembly.Flight a = WingAssembly.fly(whole, 14, null, air), b = WingAssembly.fly(onTail, 14, null, air);
+        WingAssembly.Flight a = WingAssembly.fly(whole, 14, null, BodyDrag.NONE, air), b = WingAssembly.fly(onTail, 14, null, BodyDrag.NONE, air);
         helper.assertTrue(a.damped() != null && b.damped() != null && a.damped().bestGlide().ratio() == b.damped().bestGlide().ratio()
                         && a.stability().staticMargin() == b.stability().staticMargin(),
                 "the same glide and margin whichever surface is shown");

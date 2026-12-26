@@ -50,7 +50,7 @@ final class SectionData {
      * DATCOM 4.1.5.1, 0.00326). With Mason's form factor 1 + 1.8 t/c + 50 (t/c)^4 (Applied Computational
      * Aerodynamics, FRICTION) a 12 % section gets 0.0080, Ladson's measured 0.0080 for the 0012 with fixed transition.
      */
-    private static final double FRICTION = 2 * 0.00326;
+    static final double FRICTION = 2 * 0.00326;
     /**
      * The form factor is a wing's; for very thick or short pieces friction and form together are held to this much
      * per unit of thickness over chord, a bluff body's (estimate: a circular cylinder's 1.2 below the drag crisis).

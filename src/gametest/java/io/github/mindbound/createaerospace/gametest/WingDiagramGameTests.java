@@ -7,6 +7,7 @@ import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aero.LiftingSystem;
 import io.github.mindbound.createaerospace.aero.Section;
 import io.github.mindbound.createaerospace.aero.Strip;
@@ -447,22 +448,22 @@ public final class WingDiagramGameTests {
         row(helper, BASE, 12, frame(Direction.UP, 0, false));
         WingAssembly.Geometry g = geometry(helper, BASE);
         WingAssembly.Air air = new WingAssembly.Air(0.2, 11, 0.09);
-        WingAssembly.Flight none = WingAssembly.fly(g, Double.NaN, null, air);
+        WingAssembly.Flight none = WingAssembly.fly(g, Double.NaN, null, BodyDrag.NONE, air);
         helper.assertTrue(none.damped() == null && none.stability() != null,
                 "no mass: no glide, but the neutral point shows");
         // the harness: 12 plain panels at 40 kpg per 18 m^2 stall at 18.6 m/s and glide 2.9:1 with universal drag
-        WingAssembly.Flight f = WingAssembly.fly(g, 40.0 / 18 * 12, null, air);
+        WingAssembly.Flight f = WingAssembly.fly(g, 40.0 / 18 * 12, null, BodyDrag.NONE, air);
         near(helper, 18.6, f.damped().stallSpeed(), 0.01, "stall speed");
         near(helper, 2.9, f.damped().bestGlide().ratio(), 0.02, "best glide with universal drag");
         near(helper, 5.2, f.clean().bestGlide().ratio(), 0.02, "best glide without it");
         helper.assertTrue(f.stabilityAlpha() < g.alphaHigh(), "the margin is taken below the stall");
-        WingAssembly.Flight noAir = WingAssembly.fly(g, 26.7, null, new WingAssembly.Air(0, 11, 0.09));
+        WingAssembly.Flight noAir = WingAssembly.fly(g, 26.7, null, BodyDrag.NONE, new WingAssembly.Air(0, 11, 0.09));
         helper.assertTrue(noAir.damped() == null, "no air, no glide");
         // a lone straight wing's neutral point lies at its quarter chord, where the stand-in centre of mass is
         near(helper, 0, none.stability().staticMargin(), 0.05, "a lone wing's margin about its own centre");
         // a centre of mass a tenth of a chord further forward is a tenth more stable
         Vector3D ahead = g.referenceCentre().add(0.1, WingAssembly.vector(g.wake()).negate());
-        WingAssembly.Flight forward = WingAssembly.fly(g, 26.7, ahead, air);
+        WingAssembly.Flight forward = WingAssembly.fly(g, 26.7, ahead, BodyDrag.NONE, air);
         near(helper, none.stability().staticMargin() + 0.1, forward.stability().staticMargin(), 0.01, "the margin follows the centre of mass");
         helper.succeed();
     }

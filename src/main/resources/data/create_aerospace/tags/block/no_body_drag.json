@@ -1,0 +1,8 @@
+{
+  "values": [
+    "create_aerospace:aero_panel",
+    "aeronautics:wooden_propeller",
+    "aeronautics:andesite_propeller",
+    "aeronautics:smart_propeller"
+  ]
+}

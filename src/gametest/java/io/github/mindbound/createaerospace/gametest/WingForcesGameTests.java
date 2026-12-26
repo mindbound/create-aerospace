@@ -33,6 +33,7 @@ import io.github.mindbound.createaerospace.aero.Airfoil;
 import io.github.mindbound.createaerospace.aero.FlightStep;
 import io.github.mindbound.createaerospace.aero.Glide;
 import io.github.mindbound.createaerospace.aero.LiftingSystem;
+import io.github.mindbound.createaerospace.aero.Strip;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelData;
@@ -375,7 +376,7 @@ public final class WingForcesGameTests {
                 set(c, home, new Quaterniond(), new Vector3d(), new Vector3d());
                 run();
             }
-            until(c, "the wings worked out", () -> container.getAllSubLevels().stream().noneMatch(s -> !WingFlaps.isFlap(s) && slot(s).busy()));
+            until(c, "the wings worked out", () -> container.getAllSubLevels().stream().noneMatch(s -> !WingFlaps.isFlap(s) && (slot(s).busy() || (int) inside(s, "wait") > 0 || ((WingSolver.Slot<?>) inside(s, "bodySolver")).busy())));
             set(c, home, new Quaterniond(), new Vector3d(), new Vector3d());
             run();
             return c;
@@ -392,7 +393,7 @@ public final class WingForcesGameTests {
             WingFlaps.Whole whole = WingFlaps.whole(c);
             Vector3dc m = whole.centre();
             WingAssembly.Geometry g = WingAssembly.build(s, WingAssembly.defaultWake(s.panels()), null, true);
-            Glide.Point p = WingAssembly.fly(g, whole.mass(), new Vector3D(m.x() - o.getX(), m.y() - o.getY(), m.z() - o.getZ()),
+            Glide.Point p = WingAssembly.fly(g, whole.mass(), new Vector3D(m.x() - o.getX(), m.y() - o.getY(), m.z() - o.getZ()), WingForces.dragOf(c),
                     new WingAssembly.Air(density(home), DimensionPhysicsData.getGravity(level).length(), DimensionPhysicsData.getUniversalDrag(level))).handsOff();
             check(p != null, "the craft has no steady glide");
             return p;
@@ -516,11 +517,11 @@ public final class WingForcesGameTests {
             Vector3d[] sums = {new Vector3d(), new Vector3d()};
             for (boolean up : new boolean[] {true, false}) {
                 List<QueuedForceGroup.PointForce> arrows = c.getOrCreateQueuedForceGroup((up ? ForceGroups.LIFT : ForceGroups.DRAG).get()).getRecordedPointForces();
-                sky.check(arrows.size() == 3, "an arrow each for wing, tail and fin: %d", arrows.size());
+                sky.check(arrows.size() == (up ? 3 : 4), "an arrow each for wing, tail and fin, and one for the drag of the boom: %d", arrows.size());
                 Vector3d sum = sums[up ? 0 : 1];
                 arrows.forEach(a -> sum.add(a.force()));
                 sky.near(up ? "lift arrows" : "drag arrows", up ? lift : lift * p.drag() / p.lift(), sum.length() * 40, 0.01);
-                Vector3dc at = arrows.stream().max(Comparator.comparingDouble(a -> a.force().length())).orElseThrow().point();
+                Vector3dc at = arrows.stream().limit(3).max(Comparator.comparingDouble(a -> a.force().length())).orElseThrow().point();
                 sky.check(Math.abs(at.x() - nose.getX() - 0.5) < 0.1 && Math.abs(at.z() - nose.getZ() - 6.5) < 0.2, "the wing's arrow at %.2f %.2f from its nose panel",
                         at.x() - nose.getX(), at.z() - nose.getZ());
             }
@@ -547,7 +548,11 @@ public final class WingForcesGameTests {
             flat.addAll(box(0, 1, 0, 0, 7, 12));
             flat.addAll(box(9, 9, 0, 0, 4, 8));
             ServerSubLevel c = sky.shaped(sky.assemble(flat, box(9, 9, 1, 2, 6, 6), box(-8, 8, 0, 0, 6, 6)));
-            sky.check(WingForces.wingOf(c).size() == 13 * 8 + 5 * 8 + 2 * 8, "strips with the bridge: %d", WingForces.wingOf(c).size());
+            LiftingSystem wing = WingForces.wingOf(c);
+            sky.check(wing.size() == 13 * 8 + 5 * 8 + 2 * 8, "strips with the bridge: %d", wing.size());
+            // what runs through the body carries, but it rubs no air: the body does that
+            List<Strip> through = IntStream.range(0, wing.size()).mapToObj(wing::strip).filter(s -> s.first() == null).toList();
+            sky.check(through.size() == 8 && through.stream().allMatch(s -> s.section().minDrag() == 0), "%d strips in the body, the first with a drag of %.4f", through.size(), through.getFirst().section().minDrag());
             sky.glides(c);
         });
     }
@@ -721,7 +726,7 @@ public final class WingForcesGameTests {
     }
 
     /** Four small wheels on the boom, two to a side. */
-    private static void wheels(Sky sky, ServerSubLevel c, BlockPos nose) {
+    static void wheels(Sky sky, ServerSubLevel c, BlockPos nose) {
         for (int x : new int[] {-7, 8}) {
             for (Direction side : new Direction[] {Direction.NORTH, Direction.SOUTH}) {
                 BlockPos at = nose.offset(sky.origin(c)).offset(x, -1, 6).relative(side);
@@ -846,7 +851,7 @@ public final class WingForcesGameTests {
             Arrays.fill(rho, sky.density(sky.home));
             Vector3D whole = Arrays.stream(wing.loads(air, rho)).map(LiftingSystem.StripLoad::force).reduce(Vector3D.ZERO, Vector3D::add);
             sky.check(whole.getNorm() > 300, "no wind: %s", whole);
-            whole = whole.add(0.09 * c.getMassTracker().getMass(), air[0]); // Sable's universal drag, against the air
+            whole = whole.add(0.09 * c.getMassTracker().getMass() + rho[0] / 2 * WingForces.dragOf(c).area() * 20, air[0]); // Sable's universal drag, against the air, and the boom's
             sky.near("held", whole.getNorm(), got.length(), 0.02);
         });
     }

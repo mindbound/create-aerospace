@@ -59,7 +59,7 @@ Ctrl+Tab goes to the next tab. Nearly everything on the screen has a tooltip.
 
 What each row means, and what to do with it, is on the page [Every figure](../reference/figures.md). The most important ones turn red when the craft is unstable.
 
-The weight, the stall speed and the glide need an assembled craft. The wing's own figures work on the ground too.
+The weight, the body drag, the stall speed and the glide need an assembled craft. The wing's own figures work on the ground too.
 
 Two lines under the drawing tell how the craft flies:
 

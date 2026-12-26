@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.wing;
 
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
+import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aero.Glide;
 import io.github.mindbound.createaerospace.aero.LiftingSystem;
 import io.github.mindbound.createaerospace.aero.Section;
@@ -12,6 +13,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelPatch;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
 import net.minecraft.world.phys.Vec3;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.jetbrains.annotations.Nullable;
@@ -449,7 +451,9 @@ public final class WingAssembly {
                 patches.add(b);
                 bridges.add(new Bridge(b, number, number == surfaceWing && (!fin || b.spanIndex() >= low && b.spanIndex() <= high)));
             }
-            strips.addAll(Strips.cut(number, patches));
+            for (Strip s : Strips.cut(number, patches)) {
+                strips.add(s.first() == null ? s.withSection(s.section().withoutProfileDrag()) : s); // a bridge's; what it runs through has its own drag
+            }
             if (strips.size() > STRIP_LIMIT) {
                 return new Geometry(Status.TOO_LARGE, wake, wing, broadside, -1, strips.size(), null, null, null,
                         Double.NaN, Double.NaN, Double.NaN, null, List.of(), -1, shown, fin, null, hinges);
@@ -505,9 +509,9 @@ public final class WingAssembly {
 
     /**
      * Glide and stability for a mass (NaN or 0 for none: glide is then left out) and a centre of mass in the
-     * snapshot's frame (null: the main wing's centre stands in, so the neutral point still shows).
+     * snapshot's frame (null: the main wing's centre stands in, so the neutral point still shows), with the drag of all that isn't wing.
      */
-    public static Flight fly(Geometry g, double mass, @Nullable Vector3D centreOfMass, Air air) {
+    public static Flight fly(Geometry g, double mass, @Nullable Vector3D centreOfMass, BodyDrag body, Air air) {
         if (!g.ok()) {
             return new Flight(null, null, null, Double.NaN, Double.NaN, null, Double.NaN, Double.NaN);
         }
@@ -515,10 +519,10 @@ public final class WingAssembly {
         Glide.Result damped = null, clean = null;
         Glide.Point handsOff = null;
         if (g.polar() != null && mass > 0 && air.density() > 0 && air.gravity() > 0) {
-            Glide.Conditions k = new Glide.Conditions(air.density(), f.area(), mass, air.gravity(), air.universalDrag(), 0);
+            Glide.Conditions k = new Glide.Conditions(air.density(), f.area(), mass, air.gravity(), air.universalDrag(), body.area());
             damped = Glide.solve(g.polar(), g.alphaLow(), g.alphaHigh(), k);
-            clean = Glide.solve(g.polar(), g.alphaLow(), g.alphaHigh(), k.withoutUniversalDrag());
-            double trim = centreOfMass == null ? Double.NaN : f.trimAngle(g.polar(), g.alphaLow(), g.alphaHigh(), centreOfMass);
+            clean = Glide.solve(g.polar(), g.alphaLow(), g.alphaHigh(), k.wingsAlone());
+            double trim = centreOfMass == null ? Double.NaN : f.trimAngle(g.polar(), g.alphaLow(), g.alphaHigh(), centreOfMass, body);
             handsOff = Double.isNaN(trim) ? null : Glide.at(f.polar(), trim, k);
         }
         // at the clean best glide, but well below the stall (plain panels glide best right at it, where the
@@ -551,7 +555,7 @@ public final class WingAssembly {
         };
     }
 
-    /** How much faster than it stalls a craft should fly hands off: where it just begins to have a steady glide, that lies right at the stall. */
+    /** How much faster than it stalls a craft should fly hands off, in a flat glide: where it just begins to have a steady glide, that lies right at the stall. */
     private static final double SAFE = 1.4;
     /** With more static margin than this a craft isn't tail-heavy: its tail is tilted too much. */
     private static final double BALANCED = 0.15;
@@ -560,18 +564,19 @@ public final class WingAssembly {
      * The least weight that gives a tail-heavy craft without a steady glide a safe one, put {@code ahead} blocks before its centre of mass; NaN if it isn't one, if a servo
      * holds a flap (what that does is no matter of weight), or if its own weight there doesn't (a light body without its engine takes three quarters of that). More weight at the nose never makes the glide slower, so it is found by halving.
      */
-    public static double noseBallast(Geometry g, Flight f, double mass, Vector3D centreOfMass, Air air, double ahead) {
+    public static double noseBallast(Geometry g, Flight f, double mass, Vector3D centreOfMass, BodyDrag body, double ahead) {
         if (f.damped() == null || f.stability() == null || !(f.stability().staticMargin() < BALANCED)
                 || f.handsOff() != null || g.hinges().stream().anyMatch(h -> h.fault() == null && h.held() != 0)) {
             return Double.NaN;
         }
+        // told by the lift, not the speed: a craft with much drag dives, and flies slower than a level one at the same angle
+        double most = f.damped().maxLift() / (SAFE * SAFE);
         double low = 0, high = mass;
         for (int step = 0; step < 12; step++) {
             double m = step == 0 ? high : (low + high) / 2;
             Vector3D centre = centreOfMass.subtract(ahead * m / (mass + m), vector(g.wake()));
-            double trim = g.figures().trimAngle(g.polar(), g.alphaLow(), g.alphaHigh(), centre);
-            Glide.Point p = Double.isNaN(trim) ? null : Glide.at(g.polar(), trim, new Glide.Conditions(air.density(), g.figures().area(), mass + m, air.gravity(), air.universalDrag(), 0));
-            if (p != null && p.speed() >= SAFE * f.damped().stallSpeed() * Math.sqrt(1 + m / mass)) {
+            double trim = g.figures().trimAngle(g.polar(), g.alphaLow(), g.alphaHigh(), centre, body);
+            if (!Double.isNaN(trim) && g.polar().at(trim)[0] <= most) {
                 high = m;
             } else if (step == 0) {
                 return Double.NaN;
@@ -862,6 +867,10 @@ public final class WingAssembly {
             k = parent[k];
         }
         return k;
+    }
+
+    public static Vector3D vector(Vec3i p) {
+        return new Vector3D(p.getX(), p.getY(), p.getZ());
     }
 
     public static Vector3D vector(Direction d) {

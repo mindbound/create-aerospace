@@ -61,6 +61,7 @@ class FlightStepTest {
     private static final class Body {
         final double mass;
         final double[][] inertia;
+        BodyDrag drag = BodyDrag.NONE;
         Vector3D x = Vector3D.ZERO, v = Vector3D.ZERO, w = Vector3D.ZERO;
         Vector3D[] axes = {Vector3D.PLUS_I, Vector3D.PLUS_J, Vector3D.PLUS_K};
 
@@ -116,7 +117,7 @@ class FlightStepTest {
     }
 
     private static FlightStep.Impulse impulse(FlightStep step, LiftingSystem wing, Body b, double dt) {
-        return step.step(wing, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, null, GRAVITY, dt, LATE);
+        return step.step(wing, b.drag, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, null, GRAVITY, dt, LATE);
     }
 
     /** At the angle of attack that carries the craft's weight at that speed, flying level. */
@@ -132,13 +133,14 @@ class FlightStepTest {
     // ---- the glide -------------------------------------------------------------------------------------------------
 
     // Flies from a little off its trim for 80 s with part of its weight carried from outside; the last 20 s against the figures.
-    private static void glides(double carried, double within) {
+    private static void glides(double carried, BodyDrag drag, double within) {
         LiftingSystem wing = craft(Math.toRadians(-3));
         WingFigures f = new WingFigures(wing, TestWings.UP, 0);
         double lo = f.zeroLiftAngle() + 0.01, hi = f.stallAngle(), mass = 40;
-        double trim = f.trimAngle(Glide.tabulate(f.polar(), lo, hi, 240), lo, hi, CENTRE);
-        Glide.Point p = Glide.at(f.polar(), trim, new Glide.Conditions(RHO, f.area(), mass, 11 * (1 - carried), UNIVERSAL_DRAG, 0));
+        double trim = f.trimAngle(Glide.tabulate(f.polar(), lo, hi, 240), lo, hi, CENTRE, drag);
+        Glide.Point p = Glide.at(f.polar(), trim, new Glide.Conditions(RHO, f.area(), mass, 11 * (1 - carried), UNIVERSAL_DRAG, drag.area()));
         Body b = new Body(mass);
+        b.drag = drag;
         double path = Math.atan2(1, p.ratio());
         b.turn(Vector3D.PLUS_J, trim - path);
         b.v = new Vector3D(-Math.cos(path), 0, -Math.sin(path)).scalarMultiply(1.1 * p.speed());
@@ -159,12 +161,67 @@ class FlightStepTest {
 
     @Test
     void glidesAsTheFiguresSay() {
-        glides(0, 0.005);
+        glides(0, BodyDrag.NONE, 0.005);
+    }
+
+    /** A gondola under the craft and far behind it: only that it hangs lower turns the nose, and down. */
+    @Test
+    void glidesAsTheFiguresSayWithABody() {
+        BodyDrag low = new BodyDrag(2, CENTRE.add(new Vector3D(7, 0, -0.8)));
+        glides(0, low, 0.005);
+        WingFigures f = new WingFigures(craft(Math.toRadians(-3)), TestWings.UP, 0);
+        double lo = f.zeroLiftAngle() + 0.01, hi = f.stallAngle();
+        double[] trim = new double[3];
+        for (int k = 0; k < 3; k++) {
+            BodyDrag body = k == 0 ? BodyDrag.NONE : k == 1 ? low : new BodyDrag(2, CENTRE.add(new Vector3D(-7, 0, 0)));
+            trim[k] = f.trimAngle(Glide.tabulate(f.polar(), lo, hi, 240), lo, hi, CENTRE, body);
+        }
+        assertTrue(trim[1] < trim[0] - Math.toRadians(0.2), "the nose isn't pulled down");
+        assertEquals(trim[0], trim[2], 1e-12, "a body ahead turns the nose");
+    }
+
+    /** One that hangs far below a craft that rolls about its center swings through the air. */
+    @Test
+    void aBodyDragsWhereItHangs() {
+        LiftingSystem wing = craft(0);
+        Body plain = new Body(40), b = new Body(40);
+        b.w = plain.w = new Vector3D(2, 0, 0); // to its side at 10 m/s
+        b.drag = new BodyDrag(3, CENTRE.add(new Vector3D(0, 0, -5)));
+        Vector3D more = impulse(new FlightStep(), wing, b, DT).linear().subtract(impulse(new FlightStep(), wing, plain, DT).linear());
+        assertEquals(-DT * 0.5 * RHO * 3 * 100, more.getY(), 0.1, "pushed by " + more);
+    }
+
+    /** A body so large for its weight that the plain force would throw it back faster than it came. */
+    @Test
+    void aHugeBodyOnlySlowsALightCraft() {
+        LiftingSystem wing = craft(0);
+        Body b = new Body(2);
+        b.drag = new BodyDrag(60, CENTRE.add(new Vector3D(3, 4, -5)));
+        b.v = new Vector3D(-100, 20, -10);
+        b.w = new Vector3D(2, -1, 3);
+        FlightStep step = new FlightStep();
+        assertTrue(DT * 0.5 * RHO * 60 * b.v.getNorm2Sq() > 2 * b.mass * b.v.getNorm(), "the case is no test");
+        double before = b.kinetic();
+        for (int i = 0; i < 40; i++) {
+            Vector3D v = b.v;
+            FlightStep.Impulse j = impulse(step, wing, b, DT);
+            b.push(j);
+            assertTrue(b.v.dotProduct(v) > 0, "thrown back in step " + i);
+            b.v = b.v.add(-DT, GRAVITY); // weightless
+            b.move(DT);
+            assertTrue(b.kinetic() <= before * (1 + 1e-9) + 0.1, i + ": " + b.kinetic() + " after " + before);
+            before = b.kinetic();
+        }
+        assertTrue(b.v.getNorm() < 12, "still at " + b.v);
+        assertTrue(step.drag().getNorm() > 0, "no drag to show");
+        step.reset();
+        assertEquals(0, step.drag().getNorm(), 0, "drag of a craft that isn't stepped any more");
+        assertEquals(0, new FlightStep().step(wing, b.drag, 0, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, null, GRAVITY, DT, LATE).linear().getNorm(), 1e-12);
     }
 
     @Test
     void aSteadyOutsidePushIsLearned() {
-        glides(0.5, 0.005);
+        glides(0.5, BodyDrag.NONE, 0.005);
     }
 
     // ---- in wind ---------------------------------------------------------------------------------------------------
@@ -176,7 +233,7 @@ class FlightStepTest {
     }
 
     private static FlightStep.Impulse impulse(FlightStep step, LiftingSystem wing, Body b, Vector3D[] wind, double dt) {
-        return step.step(wing, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, wind, GRAVITY, dt, LATE);
+        return step.step(wing, b.drag, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, wind, GRAVITY, dt, LATE);
     }
 
     /** Twenty seconds in a wind from the side and behind, with Sable's drag taken against the air: the still flight, carried along. */
@@ -233,7 +290,7 @@ class FlightStepTest {
         Body b = level(wing, 40, 20);
         Rotation r = new Rotation(new Vector3D(1, 2, 3), 1.3, RotationConvention.VECTOR_OPERATOR);
         FlightStep.Impulse plain = impulse(new FlightStep(), wing, b, gust, DT);
-        FlightStep.Impulse turned = new FlightStep().step(wing, RHO, turned(r, b.axes), CENTRE, b.mass, b.inertia, r.applyTo(b.v), r.applyTo(b.w),
+        FlightStep.Impulse turned = new FlightStep().step(wing, BodyDrag.NONE, RHO, turned(r, b.axes), CENTRE, b.mass, b.inertia, r.applyTo(b.v), r.applyTo(b.w),
                 turned(r, gust), r.applyTo(GRAVITY), DT, LATE);
         assertEquals(0, plain.linear().distance(turned.linear()), 1e-9 * plain.linear().getNorm());
         assertEquals(0, plain.angular().distance(turned.angular()), 1e-9 * plain.angular().getNorm());
@@ -252,7 +309,7 @@ class FlightStepTest {
             gust[i] = new Vector3D(0, 0, 0.5 * wing.strip(i).quarterChord().getY());
         }
         Body b = new Body(4);
-        Vector3D about = new FlightStep().step(wing, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, gust, Vector3D.ZERO, DT, 0).angular();
+        Vector3D about = new FlightStep().step(wing, BodyDrag.NONE, RHO, b.axes, CENTRE, b.mass, b.inertia, b.v, b.w, gust, Vector3D.ZERO, DT, 0).angular();
         assertTrue(about.getX() > 0.01 * b.mass, "no push: " + about);
     }
 
@@ -412,7 +469,7 @@ class FlightStepTest {
 
     private static double trim(WingFigures f, Vector3D centre) {
         double lo = f.zeroLiftAngle() + 0.01, hi = f.stallAngle();
-        return f.trimAngle(Glide.tabulate(f.polar(), lo, hi, 240), lo, hi, centre);
+        return f.trimAngle(Glide.tabulate(f.polar(), lo, hi, 240), lo, hi, centre, BodyDrag.NONE);
     }
 
     @Test

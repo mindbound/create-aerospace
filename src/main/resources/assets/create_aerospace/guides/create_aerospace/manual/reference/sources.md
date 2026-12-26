@@ -31,9 +31,12 @@ The forces are worked out 40 times a second and given to Sable, which moves the 
 | NACA 0012 | C. L. Ladson, NASA TM 4074 |
 | Past the stall | L. A. Viterna and R. D. Corrigan, NASA CP-2230 |
 | Flaps | NACA TN 796; USAF DATCOM; A. D. Young for the drag |
-| Blunt edges | S. F. Hoerner, *Fluid-Dynamic Drag* |
+| Blunt edges and bodies | S. F. Hoerner, *Fluid-Dynamic Drag* |
+| Blocks behind each other | Indian Standard IS 875, part 3 |
+| Skin of bodies | F. Götten and others, 2021 |
+| Open cockpits | D. P. Raymer, *Aircraft Design* |
 
-Some things had no source and are the mod's own estimates. The main ones are the drag of a square nose, how a sharp-nosed, cambered plate stalls, how much the roundness of a nose counts, how a cambered wing stalls upside down, and how a flap loses effect past 15 degrees.
+Some things had no source and are the mod's own estimates. The main ones are how a body's drag is split between front and rear, how it grows with the slope of a nose or tail, the drag of a panel's square nose, how a sharp-nosed, cambered plate stalls, how much the roundness of a nose counts, how a cambered wing stalls upside down, and how a flap loses effect past 15 degrees.
 
 ## Read on
 

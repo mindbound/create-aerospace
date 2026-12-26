@@ -35,8 +35,9 @@ public final class Glide {
             return mass * gravity;
         }
 
-        public Conditions withoutUniversalDrag() {
-            return new Conditions(density, area, mass, gravity, 0, extraDragArea);
+        /** Without what the wings can't help: Sable's drag and that of all that isn't wing. */
+        public Conditions wingsAlone() {
+            return new Conditions(density, area, mass, gravity, 0, 0);
         }
     }
 

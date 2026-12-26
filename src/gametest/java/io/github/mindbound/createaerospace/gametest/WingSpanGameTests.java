@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.gametest;
 
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aero.Airfoil;
 import io.github.mindbound.createaerospace.aero.LiftingSystem;
 import io.github.mindbound.createaerospace.aero.Strip;
@@ -830,7 +831,7 @@ public final class WingSpanGameTests {
         double[] roll = new double[3];
         for (int k = 0; k < 3; k++) {
             WingPanels.Snapshot after = laidOn(helper, s, dihedral(4, 1, 6 * (k - 1), true), "dihedral " + k);
-            roll[k] = WingAssembly.fly(WingAssembly.build(after.panels(), Direction.EAST), 0, null, air).rollPerSideslip();
+            roll[k] = WingAssembly.fly(WingAssembly.build(after.panels(), Direction.EAST), 0, null, BodyDrag.NONE, air).rollPerSideslip();
         }
         assertTrue(helper, close(roll[1], 0, 1e-4) && roll[2] < -0.0012 && roll[2] > -0.002 && close(roll[0], -roll[2], 2e-4), "roll in sideslip: " + java.util.Arrays.toString(roll));
         WingDesign washed = new WingDesign(List.of(new Station(0, 0, 1), new Station(4, 0, 1, 0, -4, null)), A, 0, false);
@@ -864,10 +865,10 @@ public final class WingSpanGameTests {
         WingAssembly.Layout layout = WingAssembly.layout(both.panels(), Direction.EAST);
         WingPanels.Snapshot after = WingDesignSampler.applied(both, WingDesignSampler.sample(both,
                 layout.withReference(WingAssembly.surfaceWing(layout, both.panels(), tail)), dihedral(2, 1, 12, true)));
-        double wingRoll = WingAssembly.fly(WingAssembly.build(after.panels(), Direction.EAST), 0, null, air).rollPerSideslip();
-        double tailRoll = WingAssembly.fly(WingAssembly.build(after, Direction.EAST, tail, false), 0, null, air).rollPerSideslip();
+        double wingRoll = WingAssembly.fly(WingAssembly.build(after.panels(), Direction.EAST), 0, null, BodyDrag.NONE, air).rollPerSideslip();
+        double tailRoll = WingAssembly.fly(WingAssembly.build(after, Direction.EAST, tail, false), 0, null, BodyDrag.NONE, air).rollPerSideslip();
         assertTrue(helper, close(wingRoll, 0, 1e-4) && tailRoll < -0.0005, "the tail's own roll: " + tailRoll + ", the wing's " + wingRoll);
-        assertTrue(helper, Double.isNaN(WingAssembly.fly(WingAssembly.build(List.of(), Direction.EAST), 0, null, air).rollPerSideslip()), "no wing, no figure");
+        assertTrue(helper, Double.isNaN(WingAssembly.fly(WingAssembly.build(List.of(), Direction.EAST), 0, null, BodyDrag.NONE, air).rollPerSideslip()), "no wing, no figure");
         helper.succeed();
     }
 
@@ -942,7 +943,7 @@ public final class WingSpanGameTests {
             WingAssembly.Layout on = WingAssembly.layout(s.panels(), wake);
             WingDesign c = new WingDesign(List.of(new Station(0, 0, 1), new Station(2, 0, 1, 10, -3, B)), A, 1, true);
             assertApplied(helper, level, s, on, c, design(rider, sheet, c, true, turns));
-            double roll = WingAssembly.fly(WingAssembly.build(WingPanels.gather(level, sheet.getPos().below()).panels(), wake), 0, null,
+            double roll = WingAssembly.fly(WingAssembly.build(WingPanels.gather(level, sheet.getPos().below()).panels(), wake), 0, null, BodyDrag.NONE,
                     new WingAssembly.Air(0.2, 11, 0.09)).rollPerSideslip();
             assertTrue(helper, roll < -0.001, "the craft's wing rolls out of a sideslip: " + roll);
         });

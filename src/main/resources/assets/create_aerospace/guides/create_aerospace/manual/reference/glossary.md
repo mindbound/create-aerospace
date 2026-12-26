@@ -14,6 +14,7 @@ navigation:
 | Airspeed | speed through the air, not over the ground |
 | Angle of attack | angle between the wing and the oncoming air |
 | Aspect ratio | span² / area. High: long and narrow |
+| Body drag | drag of everything on a craft that isn't wing, given as an area |
 | Camber | how much a section is curved |
 | Canard | a small wing ahead of the main wing |
 | Center of mass | the point where the weight acts |

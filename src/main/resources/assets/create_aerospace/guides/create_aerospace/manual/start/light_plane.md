@@ -25,7 +25,7 @@ Build [the glider](first_glider.md) and [steer it](steering.md) first. This page
 | Engine | a creative motor, a clutch with a lever, a wooden propeller | at the nose |
 | Wing, tail, fin | 32 aero panels | as on the glider |
 | Cockpit | a seat, a stick, pedals | on the row, behind the engine |
-| Skin | 4 airframe covers | on the airframes |
+| Skin | 4 airframe covers, a block of glass | on the airframes; the glass is for the canopy |
 
 The numbers count from the nose. The propeller is the first block, and the tail stands beside the 15th and last.
 
@@ -48,7 +48,11 @@ As on the glider, but with these angles. They tilt wing and tail against the bod
 | Tail | 0012 | incidence **4** degrees: **+** 8 times | |
 | Fin | 0012 | | |
 
-The hoops only show how the body looks. Click an airframe with a wrench and pull them as you like. In the picture the top of the second one is 2.5 blocks above the row, so that the body closes over your head when you sit in it. The top of the first one is at 0.75, just over the stick, and its end goes 2 blocks forward, round the engine. The last one is small.
+The hoops shape the body, and the body has [drag](../physics/drag.md): the slimmer it is, the better. Click an airframe with a wrench and pull them as in the picture:
+
+- The top of the second one is 2.5 blocks above the row, so that the body closes over your head when you sit in it.
+- The top of the first one is at 0.75, just over the stick. Its end goes 2 blocks forward, round the engine. It starts as large as the hoop: pull it in to a tip one block wide and high.
+- The last one is small, and its end goes 1.5 blocks back to a tip half a block wide and high.
 
 ## Steer it
 
@@ -61,11 +65,11 @@ Join everything with Honey Glue, from the propeller to the tail and down to the 
 ## Cover it
 
 1. Click the row with the four [covers](../parts/airframe_cover.md) in your hand. The skin closes all round, also over the seat.
-2. Take a wrench in your **off hand** and nothing in the other one. Click the upper half of the side between the 4th and the 6th block, on the left and on the right. That is the way in.
-3. Put the wrench away and sit down. Take it in your off hand again, look up ahead of you and click the top. Now the cockpit is open, and you see where you fly.
-4. Put the wrench away, or your next clicks open and close panels, and don't reach the lever and the stick.
+2. Take a wrench in your **off hand** and glass in the other one. Click the upper half of the side between the 4th and the 6th block, on the left and on the right.
+3. Put the wrench away and sit down. Take it in your off hand again, look up ahead of you and click the top with the glass. Now you sit under a canopy and see where you fly.
+4. Put the wrench away, or your next clicks change panels, and don't reach the lever and the stick.
 
-If you would rather have a canopy, click the same panels with glass in your main hand.
+Clicked with an empty hand, the same panels would open. But with an open cockpit the body drag is 4.5 m² in place of 1.9, and with this engine the plane doesn't get off the ground.
 
 Look at the diagram before you fly. It lies on the 9th block, under the skin, but without the wrench your click goes through:
 
@@ -74,17 +78,18 @@ Look at the diagram before you fly. It lies on the 9th block, under the skin, bu
 | Weight | 12.4 kpg |
 | Static margin | +13 % |
 | Stall speed | 5.6 m/s |
-| Hands off | 7.6 m/s |
+| Body drag | 1.9 m² |
+| Hands off | 7.2 m/s |
 
 If the diagram says that the plane is **too tail-heavy**, something is missing at the nose. A body this light balances only because its engine is ahead. The line also says how much weight at the nose would do.
 
 ## Fly it
 
-You need about 50 blocks of flat ground ahead of the nose.
+You need about 60 blocks of flat ground ahead of the nose, and nothing high for as far again beyond it.
 
 1. Sit down, look at the lever, and pull it. The propeller turns, and the plane begins to slide.
 2. Click the stick.
-3. After about 30 blocks, at 12 m/s, it lifts off by itself. Then it climbs at 2 to 3 m/s with your hands off the stick.
+3. After 40 to 50 blocks, at about 11 m/s, it lifts off by itself. Then it climbs with your hands off the stick, slowly at first, later at about 2 m/s.
 4. Level the wings again after each turn. Once this plane leans, it goes on leaning a little further every second.
 
 A lever at the clutch is a simple throttle: pull it in flight, and the plane glides.
@@ -98,4 +103,4 @@ Any engine will do, at the nose or elsewhere with a pair of [spools](../parts/sp
 - It takes 4 SU for each turn a minute: 640 SU here.
 - Which way it pushes depends on the way it turns. If the plane runs backward, click the front of the propeller with a wrench.
 
-If you put more weight on the plane, it flies faster and needs more turns. Look at **Hands off** on the diagram: the propeller should make at least 20 turns a minute for each m/s of it.
+If you put more weight on the plane, it flies faster and needs more turns. Look at **Hands off** on the diagram: with 30 turns a minute for each m/s of it most planes take off. This one gets by with 22, because it is light and its body slim.

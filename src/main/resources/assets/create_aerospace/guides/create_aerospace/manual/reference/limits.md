@@ -18,6 +18,15 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 - Angles far past the stall and flying backward are only rough.
 - Many Create sails or much levitite on the same craft make the wings' lift slightly wrong, by up to 8 percent.
 
+## Body drag
+
+- It is counted along the flight, as the diagram's arrow shows it. A craft that flies backward or falls flat has the same.
+- A body doesn't lift, and doesn't turn the nose. Only the place of its drag counts.
+- A hull whose wings are all crafts of their own, on Swivel Bearings, has none. Neither has a craft without a level wing, or a block that turns on a Create bearing.
+- Players and mobs have none either.
+- Panels that stand square to the flight have none.
+- Panels that go on into a wide body keep the drag of their edges there.
+
 ## On the diagram
 
 - A fin built in steps of half its depth or more reads too low in yaw. A swept fin laid by a design doesn't.
@@ -26,7 +35,7 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 
 ## Airframes
 
-- Hoops, bars and the skin of [covers](../parts/airframe_cover.md) are only drawn. Nothing bumps into them, nothing can be put on them, and they have no drag. Rain and light go through a closed skin.
+- Hoops, bars and the skin of [covers](../parts/airframe_cover.md) are only drawn. Nothing bumps into them, and nothing can be put on them. Rain and light go through a closed skin.
 - Undo gives back what a panel looked like, not a cover that you took off. A cover copies the panels next to it when you put it on. If you then undo an earlier painting, the bays that the new cover shares with painted airframes change back, but its other panels keep the copy.
 - Bodies are straight, and the same on the left and on the right.
 - On the ground a new hoop also goes round what isn't part of the craft but touches it, such as a wall along the row. What reaches 3 blocks out to a side, such as a hill, is left out. Pull the hoop to its size, or build the craft where nothing touches it.

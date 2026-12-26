@@ -16,6 +16,7 @@ import dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelSerializer;
 import dev.simulated_team.simulated.util.SimAssemblyHelper;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aero.Glide;
 import io.github.mindbound.createaerospace.aero.FlightStep;
 import io.github.mindbound.createaerospace.aero.LiftingSystem;
 import io.github.mindbound.createaerospace.aero.Strip;
@@ -403,7 +404,7 @@ public final class WingFlapGameTests {
             Rig r = new Rig(sky, sky.glider()).out(p(9, 0, 4), p(9, 0, 8), new Angles(0, 60, 75));
             r.power(trim, 0, 0);
             r.power(stick, 0, 0);
-            double plain = sky.handsOff(r.c).speed(); // with what the servos and their redstone weigh
+            Glide.Point plain = sky.handsOff(r.c); // with what the servos and their redstone weigh
             AeroPanelBlockEntity panel = (AeroPanelBlockEntity) sky.level.getBlockEntity(r.at(tail));
             panel.setBearing();
             boolean up = Wires.isPlainAway(sky.level, r.at(tail));
@@ -429,11 +430,11 @@ public final class WingFlapGameTests {
             }
             sky.ready(r.c);
             double speed = sky.handsOff(r.c).speed();
-            sky.check(speed < 0.95 * plain, "%.2f m/s, %.2f without", speed, plain);
+            sky.check(speed < 0.95 * plain.speed(), "%.2f m/s, %.2f without", speed, plain.speed());
             sky.glides(r.c);
             sky.near("the elevator", 1.5, r.turned(tail), 0.05);
             r.wire(tail, trim, true); // crossed: nose down
-            sky.check(sky.handsOff(r.c).speed() > 1.05 * plain, "crossed %.2f m/s, %.2f without", sky.handsOff(r.c).speed(), plain);
+            sky.check(sky.handsOff(r.c).sinkRate() > 1.05 * plain.sinkRate(), "crossed it sinks %.2f m/s, %.2f without", sky.handsOff(r.c).sinkRate(), plain.sinkRate());
         });
     }
 
@@ -504,7 +505,7 @@ public final class WingFlapGameTests {
         Vector3D fall = new Vector3D(0, -11, 0);
         FlightStep step = new FlightStep();
         for (int k = 0; k < 2; k++) {
-            FlightStep.Impulse add = step.step(wing, r.sky.density(r.sky.home), new Vector3D[] {Vector3D.PLUS_I, Vector3D.PLUS_J, Vector3D.PLUS_K}, centre, body.mass(),
+            FlightStep.Impulse add = step.step(wing, WingForces.dragOf(r.c), r.sky.density(r.sky.home), new Vector3D[] {Vector3D.PLUS_I, Vector3D.PLUS_J, Vector3D.PLUS_K}, centre, body.mass(),
                     inertia, v, w, null, fall, 0.025, 0);
             Vector3d dw = back.transform(new Vector3d(add.angular().getX(), add.angular().getY(), add.angular().getZ()));
             v = v.add(1 / body.mass(), add.linear()).add(0.025, fall);

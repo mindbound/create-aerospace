@@ -12,10 +12,11 @@ navigation:
 |---|---|---|
 | dives and never pulls out | it balances where the wing lifts nothing | run the trim back if there is one; else tilt the tail more nose down, or give the wing a cambered section such as 2412 |
 | rears up, falls, rears up again | it balances past the stall, or its weight is too far back | run the trim back if there is one; else tilt the tail less; if the static margin is red, move weight forward |
-| swings slowly up and down | it trades height for speed and back | wait about 40 seconds, or launch it at its hands-off speed |
+| swings slowly up and down | it trades height for speed and back | wait about 25 seconds, or launch it at its hands-off speed |
 | banks and stays in a turn | nothing levels its wings | 4 to 6 degrees of dihedral |
 | drops one wing when slow | the tips stall first | taper less, or 2 to 4 degrees of washout |
 | flies sideways or backward | the flight direction is wrong, or there is no fin | press **Flight direction** on the diagram; yaw in sideslip must be above 0 |
+| sinks fast, or is too slow to take off | too much of it stands in the wind | look at **Body drag** on the diagram: cover the body, close windshields with glass, pull the tips small ([Four kinds of drag](../physics/drag.md)) |
 | falls like a stone | it gets no air force at all | see below |
 
 ## No air force at all

@@ -27,10 +27,10 @@ Wind is often weaker near the ground. When you sink into the wind to land, you l
 
 ## Parked craft
 
-A wing lifts whether the craft moves or the air does. A glider of 40 kpg with 26 m² of wing stays on the ground up to about 28 m/s of wind from ahead. On four small wheels it begins to creep at about 8 m/s.
+A wing lifts whether the craft moves or the air does. A glider of 40 kpg with 26 m² of wing with a fuselage one block wide stays on the ground up to about 23 m/s of wind from ahead. A larger body is pushed away sooner. On four small wheels it begins to creep at about 8 m/s.
 
 In a storm, tie it down, put it under a roof or take it apart. Under a solid roof the air is still. A roof that belongs to another craft doesn't count.
 
 ## With Create: Atmospherics
 
-Create: Atmospherics has a drag of its own that goes by the size of a craft's box and not by its shape. It makes gliders dive and drift. If your craft do that, set `hullDragCoefficient` to `0.0` in `config/aeronauticswinds-common.toml`.
+Create: Atmospherics has a drag of its own that goes by the size of a craft's box and not by its shape. With it a craft's body drags twice, and gliders dive and drift. If your craft do that, set `hullDragCoefficient` to `0.0` in `config/aeronauticswinds-common.toml`.

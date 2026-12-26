@@ -275,7 +275,7 @@ public final class SpoolGameTests {
             SpoolBlockEntity left = at(level, back ? l.c : l.a);
             assertTrue(helper, Wires.isCut(level, left, left.wires().getFirst()), "its neighbor's wire isn't cut");
             spool(level, l.b, Direction.UP);
-        })).thenIdle(3).thenExecute(() -> {
+        })).thenIdle(5).thenExecute(() -> { // a new spool counts from its third tick on, one later if another test's spool lets go just then
             // the wire kept by the neighbor works again, the one that dropped is gone
             assertTrue(helper, speed(level, lines.getFirst().b) == 32 && speed(level, lines.getFirst().c) == 0, "a new spool where a's wire leads: " + speed(level, lines.getFirst().b));
             assertTrue(helper, speed(level, lines.getLast().b) == 0 && speed(level, lines.getLast().c) == 0, "a new spool without a wire to a: " + speed(level, lines.getLast().b));

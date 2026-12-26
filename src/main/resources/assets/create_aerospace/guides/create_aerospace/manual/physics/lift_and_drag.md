@@ -77,6 +77,6 @@ Other dimensions have their own air, and a server or a data pack can change all 
 
 ## What is left out
 
-Of this mod's blocks only aero panels make lift and drag. The sails of Create and Create Simulated have a simple lift and drag of their own, which come from Sable. The diagram doesn't count them. A fuselage of other blocks has neither, so its shape doesn't matter to the air.
+Of this mod's blocks only aero panels make lift. The sails of Create and Create Simulated have a simple lift and drag of their own, which come from Sable. The diagram doesn't count them. A fuselage has [drag](drag.md) by its shape, but no lift, and it doesn't turn the nose into the wind or out of it.
 
 There is no sound barrier, no ground effect, and a propeller's wash doesn't reach the wings.

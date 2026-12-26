@@ -3,6 +3,7 @@ package io.github.mindbound.createaerospace.gametest;
 import com.mojang.authlib.GameProfile;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aero.Airfoil;
 import io.github.mindbound.createaerospace.aero.WingFigures;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
@@ -581,7 +582,7 @@ public final class WingFinGameTests {
         for (int k = 0; k < 3; k++) {
             WingPanels.Snapshot s = snapshot(List.of(plain, behind, ahead).get(k), Map.of());
             WingAssembly.Geometry g = WingAssembly.build(s.panels(), Direction.EAST);
-            yaw[k] = WingAssembly.fly(g, 0, null, air).yawPerSideslip();
+            yaw[k] = WingAssembly.fly(g, 0, null, BodyDrag.NONE, air).yawPerSideslip();
         }
         // about l S_v a_v / (S b) for the fin's own slope, 3.5 a radian over the wing: 7.25 x 3 x 3.5 / (24 x 12) / 57.3
         assertTrue(helper, Math.abs(yaw[0]) < 1e-4 && Math.abs(yaw[1] - 0.0046) < 0.0006 && Math.abs(yaw[2] + yaw[1]) < 0.0015, "yaw in sideslip: " + Arrays.toString(yaw));
@@ -590,7 +591,7 @@ public final class WingFinGameTests {
         BlockPos on = new BlockPos(8, 2, 0);
         WingAssembly.Geometry g = WingAssembly.build(s, Direction.EAST, on, false);
         WingFigures f = g.surfaceFigures();
-        WingAssembly.Flight flight = WingAssembly.fly(g, 0, null, air);
+        WingAssembly.Flight flight = WingAssembly.fly(g, 0, null, BodyDrag.NONE, air);
         assertTrue(helper, g.fin() && Double.isNaN(flight.rollPerSideslip()) && Math.abs(flight.yawPerSideslip() - yaw[1]) < 1e-6, "a fin has no roll of its own: " + flight.rollPerSideslip());
         assertTrue(helper, g.surface() != g.reference() && f != null && Math.abs(f.area() - 3) < 1e-6 && Math.abs(f.span() - 3) < 1e-6 && f.liftSlope() > 2 && f.liftSlope() < 4
                 && Math.abs(f.zeroLiftAngle()) < 1e-3, "the fin's own figures: " + f.area() + ", " + f.span() + ", " + f.liftSlope() + ", " + f.zeroLiftAngle());
@@ -621,7 +622,7 @@ public final class WingFinGameTests {
                 "each part's own: " + up.surfaceFigures().area() + ", " + down.surfaceFigures().area());
         // no level flight to judge it in: a wing too small to say where it stalls
         double none = WingAssembly.fly(WingAssembly.build(WingPanels.Snapshot.of(wing(1, 0, 0, UP).stream().map(p -> snapshot(List.of(p), Map.of()).panels().getFirst()).toList()),
-                Direction.EAST, null, false), 0, null, air).yawPerSideslip();
+                Direction.EAST, null, false), 0, null, BodyDrag.NONE, air).yawPerSideslip();
         assertTrue(helper, Double.isNaN(none) || Math.abs(none) < 1e-3, "one panel: " + none);
         helper.succeed();
     }

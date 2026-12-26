@@ -4,6 +4,7 @@ import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelEdits;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelHistory;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
@@ -15,6 +16,7 @@ import io.github.mindbound.createaerospace.wing.WingHinges;
 import io.github.mindbound.createaerospace.wing.WingPanels;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
+import io.github.mindbound.createaerospace.wing.WingForces;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -29,6 +31,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
@@ -51,7 +54,7 @@ public final class WingDiagramNetwork {
 
     private WingDiagramNetwork() {}
 
-    private static final String VERSION = "7";
+    private static final String VERSION = "8";
     /**
      * At most one Apply per player in this many ticks (it lays the design out before it knows the work); the work
      * itself, and undo, are charged to the shaping bucket ({@link AeroPanelNetwork#chargeWork}).
@@ -77,13 +80,17 @@ public final class WingDiagramNetwork {
      * The craft under diagram {@code entity}: its id (empty on the ground), its mass (NaN on the ground) and centre of
      * mass in plot coordinates (NaN when Sable has none yet).
      */
-    public record CraftInfo(int entity, Optional<UUID> craft, double mass, double comX, double comY, double comZ)
+    public record CraftInfo(int entity, Optional<UUID> craft, double mass, double comX, double comY, double comZ, BodyDrag body)
             implements CustomPacketPayload {
         public static final Type<CraftInfo> TYPE = new Type<>(CreateAerospace.id("diagram_craft"));
-        public static final StreamCodec<ByteBuf, CraftInfo> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, CraftInfo::entity, ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), CraftInfo::craft,
-                ByteBufCodecs.DOUBLE, CraftInfo::mass, ByteBufCodecs.DOUBLE, CraftInfo::comX,
-                ByteBufCodecs.DOUBLE, CraftInfo::comY, ByteBufCodecs.DOUBLE, CraftInfo::comZ, CraftInfo::new);
+        public static final StreamCodec<ByteBuf, CraftInfo> STREAM_CODEC = StreamCodec.of((to, i) -> {
+            ByteBufCodecs.VAR_INT.encode(to, i.entity);
+            ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).encode(to, i.craft);
+            for (double d : new double[] {i.mass, i.comX, i.comY, i.comZ, i.body.area(), i.body.at().getX(), i.body.at().getY(), i.body.at().getZ()}) {
+                to.writeDouble(d);
+            }
+        }, in -> new CraftInfo(ByteBufCodecs.VAR_INT.decode(in), ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC).decode(in), in.readDouble(), in.readDouble(), in.readDouble(), in.readDouble(),
+                new BodyDrag(in.readDouble(), new Vector3D(in.readDouble(), in.readDouble(), in.readDouble()))));
 
         public boolean onCraft() {
             return Double.isFinite(mass);
@@ -534,11 +541,13 @@ public final class WingDiagramNetwork {
         LAST_REQUEST.put(player.getUUID(), now);
         SubLevel craft = Sable.HELPER.getContaining(diagram);
         if (!(craft instanceof ServerSubLevel server)) {
-            return new CraftInfo(diagram.getId(), Optional.empty(), Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+            return new CraftInfo(diagram.getId(), Optional.empty(), Double.NaN, Double.NaN, Double.NaN, Double.NaN, BodyDrag.NONE);
         }
         WingFlaps.Whole whole = WingFlaps.whole(server);
-        return whole == null ? new CraftInfo(diagram.getId(), Optional.of(server.getUniqueId()), 0, Double.NaN, Double.NaN, Double.NaN)
-                : new CraftInfo(diagram.getId(), Optional.of(server.getUniqueId()), whole.mass(), whole.centre().x(), whole.centre().y(), whole.centre().z());
+        BodyDrag body = WingForces.dragOf(server);
+        return whole == null ? new CraftInfo(diagram.getId(), Optional.of(server.getUniqueId()), 0, Double.NaN, Double.NaN, Double.NaN, BodyDrag.NONE)
+                : new CraftInfo(diagram.getId(), Optional.of(server.getUniqueId()), whole.mass(), whole.centre().x(), whole.centre().y(), whole.centre().z(),
+                        new BodyDrag(body.area(), body.at().add(WingAssembly.vector(server.getPlot().getCenterBlock()))));
     }
 
     /** Null if the settings were applied, otherwise why not (also called by tests). */

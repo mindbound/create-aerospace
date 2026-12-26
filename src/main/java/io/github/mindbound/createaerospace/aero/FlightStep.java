@@ -12,7 +12,7 @@ import java.util.Arrays;
  * One craft's wings over one physics step: the impulse that changes its motion as the air would over the step, not as
  * the air at the step's start would if it held. The wings damp a craft so hard that the plain force times the step
  * throws a light one about (in roll first, from about 30 m/s), so the change of motion is solved for together with the
- * damping it meets. What everything else but its weight does to the craft (drag, thrust, joints) is learned over its last
+ * damping it meets. The drag of all that isn't wing goes along with it. What everything else but its weight does to the craft (thrust, joints) is learned over its last
  * steps; a very light craft on a joint takes a second or so for that at speed.
  */
 public final class FlightStep {
@@ -33,6 +33,8 @@ public final class FlightStep {
     // what the rest but the weight adds in a step; craft axes, as a joint's hold on a rotor turns with it
     private Vector3D otherV, otherW;
     private LiftingSystem.StripLoad[] loads = {};
+    // the push on all that isn't wing, and where from the centre of mass
+    private Vector3D drag = Vector3D.ZERO, arm = Vector3D.ZERO;
     private Vector3D way = Vector3D.ZERO;
 
     /** The craft's velocity through the air the last loads were worked out at, craft axes. */
@@ -45,6 +47,11 @@ public final class FlightStep {
         return loads;
     }
 
+    /** The drag of all that isn't wing in the last step, craft axes. */
+    public Vector3D drag() {
+        return drag;
+    }
+
     /** The last loads just as they are, on a craft that something holds so that it doesn't give way to them. */
     public Impulse unyielding(Vector3D centre, double dt) {
         Vector3D[] sum = sum(centre);
@@ -53,7 +60,7 @@ public final class FlightStep {
 
     // the loads' force, and their moment about the centre of mass
     private Vector3D[] sum(Vector3D centre) {
-        Vector3D force = Vector3D.ZERO, moment = Vector3D.ZERO;
+        Vector3D force = drag, moment = arm.crossProduct(drag);
         for (LiftingSystem.StripLoad l : loads) {
             force = force.add(l.force());
             moment = moment.add(l.point().subtract(centre).crossProduct(l.force())).add(l.moment());
@@ -65,9 +72,11 @@ public final class FlightStep {
     public void reset() {
         lastV = null;
         loads = new LiftingSystem.StripLoad[0];
+        drag = Vector3D.ZERO;
     }
 
     /**
+     * @param body    all that isn't wing, in the lifting system's frame
      * @param axes    the craft's x, y and z axes in the world
      * @param centre  its centre of mass in the lifting system's frame
      * @param inertia about the centre of mass, craft axes
@@ -76,7 +85,7 @@ public final class FlightStep {
      * @param gravity world axes, m/s^2
      * @param late    the share of the step by which the integrator's own velocity runs ahead of the one it moves the craft with
      */
-    public Impulse step(LiftingSystem wing, double density, Vector3D[] axes, Vector3D centre, double mass, double[][] inertia,
+    public Impulse step(LiftingSystem wing, BodyDrag body, double density, Vector3D[] axes, Vector3D centre, double mass, double[][] inertia,
                         Vector3D v, Vector3D w, Vector3D[] wind, Vector3D gravity, double dt, double late) {
         if (lastV == null) {
             otherV = Vector3D.ZERO;
@@ -100,14 +109,19 @@ public final class FlightStep {
             gust[i] = wind == null ? Vector3D.ZERO : toCraft(axes, wind[i].subtract(drift));
             air[i] = gust[i].subtract(u).subtract(spin.crossProduct(r));
             double k = DAMPING * 0.5 * density * air[i].getNorm() * s.area() * s.section().liftSlope();
-            double[] b = six(s.normal(), r.crossProduct(s.normal()));
-            for (int p = 0; p < 6; p++) {
-                for (int q = 0; q < 6; q++) {
-                    d[p][q] += k * b[p] * b[q];
-                }
-            }
+            damp(d, k, s.normal(), r);
         }
         loads = wing.loads(air, rho);
+        // the body's drag grows with the square of the speed: along its way it damps twice as hard as across it
+        arm = body.arm(centre, wing.wake());
+        Vector3D past = u.add(spin.crossProduct(arm)).negate();
+        double hold = 0.5 * density * body.area() * past.getNorm();
+        drag = past.scalarMultiply(hold);
+        if (hold > 0) {
+            for (Vector3D along : new Vector3D[] {Vector3D.PLUS_I, Vector3D.PLUS_J, Vector3D.PLUS_K, past.normalize()}) {
+                damp(d, hold, along, arm);
+            }
+        }
         double given = 0; // what the air's own motion about its mean can add to the craft's energy
         for (int i = 0; i < n; i++) {
             given += Math.max(0, 2 * dt * loads[i].force().dotProduct(gust[i]));
@@ -158,6 +172,16 @@ public final class FlightStep {
         addedV = toWorld(axes, dv);
         addedW = toWorld(axes, dw);
         return out;
+    }
+
+    // a force along n at r from the centre of mass, k for each m/s of its place's motion along n
+    private static void damp(double[][] d, double k, Vector3D n, Vector3D r) {
+        double[] b = six(n, r.crossProduct(n));
+        for (int p = 0; p < 6; p++) {
+            for (int q = 0; q < 6; q++) {
+                d[p][q] += k * b[p] * b[q];
+            }
+        }
     }
 
     /** The wind over the wings as a whole; world axes. */

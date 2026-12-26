@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aero.Airfoil;
 import io.github.mindbound.createaerospace.aero.Glide;
@@ -71,8 +72,8 @@ import java.util.stream.Stream;
  */
 public class WingDiagramScreen extends Screen {
 
-    static final int WIDTH = 316, HEIGHT = 214;
-    private static final int VIEW_X = 6, VIEW_Y = 22, VIEW_W = 168, VIEW_H = 164;
+    static final int WIDTH = 316, HEIGHT = 222;
+    private static final int VIEW_X = 6, VIEW_Y = 22, VIEW_W = 168, VIEW_H = 172;
     private static final int FIG_X = 180, FIG_Y = 24, FIG_W = 130, ROW = 8;
     /** Each tab's width, in {@link Tab} order, 2 pixels apart. */
     private static final int[] TAB_W = {34, 52, 32, 36, 32, 36};
@@ -809,13 +810,15 @@ public class WingDiagramScreen extends Screen {
             through = air;
             double mass = onThisCraft(built) ? craft.mass() : Double.NaN;
             Vector3D com = null;
+            BodyDrag body = BodyDrag.NONE;
             if (sameCraft(built)) {
                 BlockPos o = built.snapshot().origin();
+                body = new BodyDrag(craft.body().area(), craft.body().at().subtract(WingAssembly.vector(o)));
                 com = new Vector3D(craft.comX() - o.getX(), craft.comY() - o.getY(), craft.comZ() - o.getZ());
             }
-            flight = WingAssembly.fly(built.geometry(), mass, com, air);
+            flight = WingAssembly.fly(built.geometry(), mass, com, body, air);
             SubLevel holder = Sable.HELPER.getContaining(diagram.level(), diagram.getPos());
-            ballast = com == null || holder == null ? Double.NaN : WingAssembly.noseBallast(built.geometry(), flight, mass, com, air, WingAssembly.ahead(holder.getPlot().getBoundingBox(), built.snapshot().origin(), built.geometry().wake(), com));
+            ballast = com == null || holder == null ? Double.NaN : WingAssembly.noseBallast(built.geometry(), flight, mass, com, body, WingAssembly.ahead(holder.getPlot().getBoundingBox(), built.snapshot().origin(), built.geometry().wake(), com));
             centre = com;
             of = null;
         }
@@ -2942,6 +2945,9 @@ public class WingDiagramScreen extends Screen {
             row("best_glide", glide(damped.bestGlide()) + (atStall ? " *" : ""));
             row("wing_alone", clean == null ? dash() : glide(clean.bestGlide()));
             row("min_sink", damped.minSink() == null ? dash() : fmt("%.1f m/s", damped.minSink().sinkRate()));
+            double speed = fl.handsOff() != null ? fl.handsOff().speed() : damped.bestGlide() != null ? damped.bestGlide().speed() : damped.stallSpeed();
+            rows.add(new Row(label("body_drag"), fmt("%.2f m\u00b2", craft.body().area()), INK,
+                    Component.translatable(KEY + "row.body_drag.tip", fmt("%.1f", air.density() / 2 * craft.body().area() * speed * speed), fmt("%.1f", speed)), false));
         } else {
             row("stall_speed", dash());
         }

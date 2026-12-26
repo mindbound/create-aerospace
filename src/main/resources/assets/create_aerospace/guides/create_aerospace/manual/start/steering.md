@@ -90,18 +90,18 @@ The red button is nose up and slower, the blue one is nose down and faster. In f
 
 | Presses | Hands off | Sinks |
 |---|---|---|
-| 6 red | 11.9 m/s | 2.0 m/s |
-| 5 red | 12.4 m/s | 2.1 m/s |
-| 4 red | 12.9 m/s | 2.2 m/s |
-| 3 red | 13.4 m/s | 2.3 m/s |
-| 2 red | 14.1 m/s | 2.4 m/s |
-| 1 red | 14.9 m/s | 2.6 m/s |
-| none | 15.8 m/s | 2.8 m/s |
-| 1 blue | 17.0 m/s | 3.2 m/s |
-| 2 blue | 18.5 m/s | 3.7 m/s |
-| 3 blue | 20.5 m/s | 4.4 m/s |
+| 6 red | 11.7 m/s | 3.1 m/s |
+| 5 red | 12.2 m/s | 3.3 m/s |
+| 4 red | 12.6 m/s | 3.5 m/s |
+| 3 red | 13.2 m/s | 3.8 m/s |
+| 2 red | 13.8 m/s | 4.2 m/s |
+| 1 red | 14.5 m/s | 4.7 m/s |
+| none | 15.4 m/s | 5.3 m/s |
+| 1 blue | 16.4 m/s | 6.1 m/s |
+| 2 blue | 17.6 m/s | 7.3 m/s |
+| 3 blue | 19.2 m/s | 9.0 m/s |
 
-This is the glider with all these parts on it, near sea level.
+This is the glider with all these parts on it, near sea level. It sinks faster than the bare one at the same speed, because the seat and above all the two planks stand in the wind: its [body drag](../physics/drag.md) is 3.4 m² in place of 1.2.
 
 The speed doesn't change at once. The glider swings toward it for a while, as after the launch.
 

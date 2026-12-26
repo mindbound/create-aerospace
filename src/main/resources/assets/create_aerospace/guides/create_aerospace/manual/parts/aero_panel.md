@@ -10,7 +10,7 @@ item_ids:
 
 # Aero Panel
 
-The block that wings, tails, fins and flaps are made of. It is the only block of this mod that the air pushes on.
+The block that wings, tails, fins and flaps are made of. It is the only block of this mod that lifts. All others only [drag](../physics/drag.md).
 
 A new panel is a flat plate, 2 pixels thick, in the middle of its cell. The [wing design diagram](wing_diagram.md) gives whole wings their shape. The [wrench](shaping.md) moves single points.
 

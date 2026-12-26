@@ -4,7 +4,7 @@ Read `my-mc-mods\CLAUDE.md` first (how we work, the machines, the pack); this fi
 Keep it current: when a task changes something here, update it before finishing. Say "not confirmed" rather
 than guess.
 
-Last updated: 2026-12-25 (evening): **airframes, part 2, the cover, built** (a skin of flat panels on the hoops, plain canvas at first; each panel can look like a block, glass makes windows, open ones are cockpits and doors; painted with a wrench in the off hand): `claude-tmp\claude\aerospace-build-19`, a plan critique (41 points), four reviewers (30 points, each checked by a second reader, 26 real and 4 partly, all fixed), 302 game tests; copied into this clone uncommitted on top of cfd60e1; commit draft `claude-tmp\claude\aerospace-cover\COMMIT_MSG.txt`; next: part 3, body drag. Arets on part 5 (walls), 16:52: nothing really needs closed walls to be click-through, so they are to take clicks like any block. Before that, 16:33: **airframes, part 1, the skeleton, built** (spacers, airframes that draw hoops and bars, pulled into shape with the wrench, a line about nose weight on the sheet, a light plane in the manual; Create Controlling is a required mod now, and the fix for rings of spools is in): `claude-tmp\claude\aerospace-build-18`, a plan critique, four reviewers, 285 game tests; committed and pushed by Arets as cfd60e1; next: part 2, the cover. Before that, 14:35: **airframes, part 0 (a throwaway test scene) built and flown; Arets likes the cabin and part 1, the skeleton, is a go** (14:26: "everything looks and feels good so far", "I can definitely live with pass-through walls for now"); for the walls (part 5) Arets asked that rain and snow stay out of a closed cabin and that wire connectors can go on them; a suggestion for Create Controlling's author (`packfixes\reports\createcontrolling-pieces-on-several-faces.md`), filed by Arets as https://github.com/mccastle91/create-control-panels/issues/25. Part 0 (Arets, 13:16: "Alright, let's base our cockpits on this, add it as a dependency, and start with part 0."): a
+Last updated: 2026-12-26 (night): **airframes, part 3, body drag, built** (every block of a craft with aero panels stands in the wind now, and so do the bodies its hoops draw; a covered one with slender ends has a fifth of a bare one's; a row "Body drag" on the sheet): `claude-tmp\claude\aerospace-build-20`, a plan critique (28 points), four reviewers (20 points, each checked by a second reader), 308 game tests; copied into this clone uncommitted on top of a97e4e6, commit draft `claude-tmp\claude\aerospace-drag\COMMIT_MSG.txt`; next: part 4, the cockpit console. Before that, 2026-12-25 (evening): **airframes, part 2, the cover, built** (a skin of flat panels on the hoops, plain canvas at first; each panel can look like a block, glass makes windows, open ones are cockpits and doors; painted with a wrench in the off hand): `claude-tmp\claude\aerospace-build-19`, a plan critique (41 points), four reviewers (30 points, each checked by a second reader, 26 real and 4 partly, all fixed), 302 game tests; committed and pushed by Arets as a97e4e6; next: part 3, body drag. Arets on part 5 (walls), 16:52: nothing really needs closed walls to be click-through, so they are to take clicks like any block. Before that, 16:33: **airframes, part 1, the skeleton, built** (spacers, airframes that draw hoops and bars, pulled into shape with the wrench, a line about nose weight on the sheet, a light plane in the manual; Create Controlling is a required mod now, and the fix for rings of spools is in): `claude-tmp\claude\aerospace-build-18`, a plan critique, four reviewers, 285 game tests; committed and pushed by Arets as cfd60e1; next: part 2, the cover. Before that, 14:35: **airframes, part 0 (a throwaway test scene) built and flown; Arets likes the cabin and part 1, the skeleton, is a go** (14:26: "everything looks and feels good so far", "I can definitely live with pass-through walls for now"); for the walls (part 5) Arets asked that rain and snow stay out of a closed cabin and that wire connectors can go on them; a suggestion for Create Controlling's author (`packfixes\reports\createcontrolling-pieces-on-several-faces.md`), filed by Arets as https://github.com/mccastle91/create-control-panels/issues/25. Part 0 (Arets, 13:16: "Alright, let's base our cockpits on this, add it as a dependency, and start with part 0."): a
 cargo plane, a small open plane and a round 7-block body as hoops and skin, with a cockpit console on Create Controlling, now decided and a required mod from the next changeset on. Scratch copy `claude-tmp\claude\aerospace-build-17` (`spike\`), runs and notes in
 `claude-tmp\claude\aerospace-cabin\` (`runs.sh`, `critics.md`), rules changed by it: section 7 of `claude-tmp\claude\aerospace-airframe\PLAN.md`. Try it: `gradlew runClient` there, world "Cabin test", `/cabin fly`.  Before that, 13:15: airframes planned, nothing built (Arets, 2026-12-25: "It's a big feature, so let's plan it first before starting on the actual implementation"): https://claude.ai/artifact/1F86b9kPCXsUWyjjFWxiEV, a 3D mock-up https://claude.ai/artifact/Mqout7xizEtoR62N26FRnD;
 working files in `claude-tmp\claude\aerospace-airframe\` (`PLAN.md` draft 3 wins, `understand\`, `critique\`, `second\`, `mockup\`); decided by Arets the same day: hoops on a row, and body drag on all blocks of a winged craft at full strength.
@@ -235,6 +235,9 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   scene for tags starting with `pf`.
 - Jars of mods Aerospace has code for but runs without (`optionalPackJars` in `build.gradle`: Create: Atmospherics) go to
   `libs\optional\`, compile-only; `-Poptional` puts them into a run. The game tests are to pass both ways.
+- Airframes (part 3, body drag), in the scratch copy `claude-tmp\claude\aerospace-build-20` (the newest; `-0` to `-2` its twins for client runs, `-opt` the one with Atmospherics), in `aerospace-drag\`: `aerospace-airframe\PLAN-part3.md` (sections 9 to 11 win), `critique.json`, `review\` (the readers' own drivers), `one.sh`, `gt.sh`,
+  `fly.sh "<tag> [ENV=..] [sodium] [atm]" ...` (never two at once: they share the twins): `m1...` the first glider, `m4t...` the steered one and its table, `m7...` with `PLANE_TAIL=8` the light plane (`PLANE_OPEN=1` an open cockpit), all log each block's share of the drag; `flights.py <run file>`, `plots\curves.py`, `plane\light_plane.py`, `copy_drag.py <target>`, `COMMIT_MSG.txt`.
+  Breaks: `aerospace-diagram\mutate19.py` run by `mutate_par19.py` (Z* are body drag's).
 - Airframes (part 2, the cover), in the scratch copy `claude-tmp\claude\aerospace-build-19` (the newest; `-0` to `-4` its twins for client runs, `-opt` the one with Atmospherics), in `aerospace-cover\`: `aerospace-airframe\PLAN-part2.md` (section 9 says what came out differently), `critique.txt`, `review\found.txt` (findings and verdicts),
   `one.sh`, `gt.sh`, `fly.sh "<tag> [ENV=..] [sodium] [atm]" ...`: `bc...` a covered body from all sides, its cost; `bk...` every click on the ground and in flight; `bt...` round bodies, windows over two bays, pods of one frame, flat ends; `br...` on a bearing, in a schematic, with a resource pack; `m7...` the covered light plane as its page says
   (`PLANE_NAKED=1` without covers), `flights.py <run file>` its take-off and climb; `widths.py [n]` how wide the texts of the action bar are; `plane\light_plane.py` and `cover.py` the manual's pictures, `copy_cover.py <target>`, `COMMIT_MSG.txt`. Breaks: `aerospace-diagram\mutate18.py` run by `mutate_par18.py` (B* are the cover's).
@@ -358,7 +361,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   lift, profile drag from the shape, fitted to NACA data; the estimates marked), `Vortex` (Biot-Savart),
   `LiftingSystem` (the Weissinger lifting line built once per shape change; `loads` is the per-step runtime),
   `WingFigures` (area, span, CL_alpha, zero-lift angle, e, critical-section stall and where it starts, neutral point
-  and static margin, the runtime polar), `Glide` (stall speed, best glide, minimum sink, with or without Sable's
+  and static margin, the runtime polar), `BodyDrag` (what isn't wing: boxes and hulls to one area and its place, by rays along the wake), `Glide` (stall speed, best glide, minimum sink, with or without Sable's
   universal drag; `tabulate` samples a polar once; `DENSITY_PER_PRESSURE` = 0.2), `FlightStep` (step 5: one craft's wings over one physics
   step; implicit, so light crafts and fast rolls stay stable). `aeropanel/AeroPanelPatch`: an
   `AeroPanelShape` as a `WingPatch` (axes passed as vectors).
@@ -371,7 +374,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   thread, newest job per slot wins; `surfaceWing`, `sameSurface` and `MAIN`: which wing a sheet's surface offset
   picks; `build(panels, wake, surface, onlyMain)` adds the surface's own figures), `WingForces` (step 5: the listener on Sable's
   physics step; per craft its panels, flight direction, wing and impulse, and the arrows for Simulated's diagram; `wind`: how the
-  air moves at a place), `WingFlaps` (a craft's flaps: put out, wired, turned, brought in; their bodies and joints; `turned`: the wing with
+  air moves at a place), `CraftBody` (the blocks and hoops of a craft for `BodyDrag`, and the stamp that tells whether they changed), `WingFlaps` (a craft's flaps: put out, wired, turned, brought in; their bodies and joints; `turned`: the wing with
   its flaps as they are; `whole`: mass, centre and inertia of craft and flaps), `WingHinges` (the flaps
   set on a craft's panels: `find` with why one can't turn, `plan` for a frame drawn on the sheet, `set`; `Box`, `Angles`), `WingDesign` (part 2: stations y,
   LE, TE; presets, split, merge; NBT; part 3: a section and incidence, `meanChord`; part 4: a station's dihedral,
@@ -428,6 +431,7 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
   `PilotGameTests`: who has the controls, what the craft does, flown;
   `SpoolGameTests`: spools joined every way, cut, driven from both ends, loaded, out of range, copied, on a bearing, on a craft;
   `AirframeGameTests`: rows, outlines, pulls, weights, crafts, bearings, schematics, what is drawn;
+  `BodyDragGameTests`: bodies, blocks and gaps against the core, covers that pay in the air, the sheet, wheels in a breeze;
   `AirframeCoverGameTests`: which panel is where, the skin and its texture, covers put on and given back, painting, sills, weights;
   `WireGameTests`: the parts on every face, laying, turning and mirroring, the net, the wrench, schematics, crafts;
   `WingFinGameTests`: fins, their parts, designs, figures, the sheet on a fin; `WingSchematicGameTests`: sheets
@@ -587,8 +591,10 @@ Orekit added and checked, Cosmonautics dropped; scaffold 0.1.0 committed as 941b
 - 2026-12-25, airframes, part 1 (the skeleton), built in `aerospace-build-18`, committed and pushed by Arets as cfd60e1: 285 game tests (without and with Create: Atmospherics) and the unit tests pass; 137 deliberate breaks of its rules and of the older ones in the files it touched each fail a test. Four reviewers found 27 points, each
   checked by a second reader: 26 real or partly real, fixed or listed as known limits; a fifth, over the fixes, 3 small ones, fixed. In the dev client: a body from all sides, on a bearing, in a schematic's preview and print, with a resource pack, low hoops, pulled on the ground, on a craft and in flight,
   with and without Sodium; the manual's light plane (10.6 kpg) takes off by itself after about 40 blocks and climbs 1 to 2 m/s. Not checked: the whole pack, two players on a server, a game controller, connectors of other mods on spacers and airframes.
-- 2026-12-25, airframes, part 2 (the cover), built in `aerospace-build-19`, NOT YET COMMITTED: 302 game tests (without and with Create: Atmospherics) and the unit tests pass; 234 deliberate breaks of its rules and of the older ones of the airframe each fail a test. Four reviewers: 30 points, each checked by a second reader, 26 real and 4 partly, all fixed; three more readers over the undo of paint, changed afterwards at Arets's word (a bay could end up half painted): one real mistake and a gap in the tests, both fixed, four rare cases left as known limits. In the dev client: covered bodies from all sides, by day and
+- 2026-12-25, airframes, part 2 (the cover), built in `aerospace-build-19`, committed and pushed by Arets as a97e4e6: 302 game tests (without and with Create: Atmospherics) and the unit tests pass; 234 deliberate breaks of its rules and of the older ones of the airframe each fail a test. Four reviewers: 30 points, each checked by a second reader, 26 real and 4 partly, all fixed; three more readers over the undo of paint, changed afterwards at Arets's word (a bay could end up half painted): one real mistake and a gap in the tests, both fixed, four rare cases left as known limits. In the dev client: covered bodies from all sides, by day and
   night, round ones, pods, on a bearing, in a schematic, with a resource pack, painted by real clicks on the ground and in flight, with and without Sodium, once with Atmospherics and packfixes; the manual's light plane, covered now (12.4 kpg, a propeller at 160 rpm), takes off by itself after about 30 blocks and climbs 2 to 3 m/s. Not checked: the whole pack, two players on a server.
+- 2026-12-26, airframes, part 3 (body drag), built in `aerospace-build-20`, in this clone uncommitted: 308 game tests (without and with Create: Atmospherics) and the unit tests pass; 93 deliberate breaks of its rules each fail a test. Four reviewers: 20 points, each checked by a second reader, 19 fixed, one left (an exception while a body is gathered).
+  In the dev client: the first glider 15 m/s sinking 3.5, as its sheet says; the light plane with a glass canopy (12.4 kpg, 1.9 m2) takes off by itself after 30 to 50 blocks and climbs about 2 m/s, also with Sodium, Atmospherics and packfixes; with an open cockpit (4.5 m2) it doesn't leave the ground. Not checked: the whole pack, two players on a server, very large hulls in the game (timed outside it only).
 
 ## Wind on the wings: what was learned (2026-12-23)
 
@@ -759,6 +765,28 @@ Known limits:
 - While a servo moves a flap of a craft that hovers at rest, touching nothing, the craft's box is looked over every tick (5 to 8 ms for an airship 100 blocks long): `shortcut:` in `WingForces`.
 - Trim is as coarse as its stops: at the usual 20 degrees one press is 1.3 degrees, too much for an elevator.
 
+## Airframes, part 3 (body drag): what was learned (2026-12-26)
+
+- `aero/BodyDrag` (plain Java) turns boxes and hulls into one area and the place it acts at: rays along the wake, 16 x 16 to a block (one where a line holds whole cubes only). Front 0.7, rear 0.2, sides `RUB`; gaps by IS 875's plates in a row; slopes by their
+  angle; a hull's inside is hidden, open strips are blunt and cost `EDGE` for each block of width at their two ends. `wing/CraftBody` gathers them from a craft, `WingForces.look` asks for it at most once a second and only if the craft's `Stamp` changed.
+- The force is -0.5 rho A |u| u, its moment only from the arm square to the wake: along it the arm would turn the nose, which is the body's own moment and belongs to part 7.
+- On wheels below 2 m/s the drag fades with the universal drag's share of the wind, or a breeze rolls a parked plane away.
+- A block swapped for one of the same weight and middle (a fence for wool) leaves Sable's mass and center as they were to the last digit in 50 of 80 swaps, its inertia in none: the stamp needs all three. Found by a test that went through a `Map.of`, whose order is random, and failed now and then.
+- What the sheet advises must be told by the lift coefficient, not by the speed over the stall speed: with much drag a craft dives, and no angle ever gives 1.4 times the stall speed.
+- All rays of a line of cells ask `shelter` nearly the same: remembered per line, a hull of 100 x 20 x 20 with stairs in it takes 0.28 s in place of 2. It runs on the wing solver's one thread, so what takes long there keeps every other craft without its wing.
+- A side's edge between two others belongs to neither: a ray exactly along it takes the worse, or a mirrored body differs.
+- Blocks beside a beam cost 0.4 to 0.9 m2 each: a glider's six planks for levers were most of its drag. In one line, one behind the other, three pairs cost as much as one.
+- The sheet's rows are 8 pixels high and nothing scrolls: a new one pushed the last off the foot, seen only in a screenshot looked at closely.
+- A test that opens panels the same way on both sides of a frame can't tell the sides apart: 12 of 87 breaks got past the first tests, most of them by symmetry.
+
+Known limits:
+
+- The area is the one along the flight, whichever way the air comes; a body has no lift and no moment of its own (part 7).
+- A hull whose wings are all crafts of their own has none, nor have blocks on a turning Create bearing, players, or panels square to the flight.
+- Panels that go on into a wide body keep the drag of their edges there.
+- Until the first result is there (a fraction of a second, 3 s for a hull of 100,000 blocks) a craft has none; the sheet is about a second behind.
+- An exception while a body is gathered takes the craft's lift until its panels change, as any exception in `WingForces` does; no way to cause one is known.
+
 ## Airframes, part 2 (the cover): what was learned (2026-12-25)
 
 - A cover is part of the frame's own data (`Cover`: two skins, one for each side of the frame, eleven panels each, a panel: a block and whether it is open). Each frame draws half of a bay; which strip of the
@@ -817,7 +845,7 @@ Known limits:
 
 Known limits:
 
-- Hoops and bars are only drawn: one walks and flies through them, they carry nothing and have no drag (parts 2, 3 and 5).
+- Hoops and bars are only drawn: one walks and flies through them, they carry nothing (part 5).
 - A row of over 64 airframes is pulled in parts; a hoop is at most 114 pixels (7 blocks) wide and high, a bay 8 blocks long.
 - On the ground a new hoop also goes round a wall that touches the row (a slice that reaches 3 blocks out to a side, a hill, is left out).
 - Swapping works on spacers only: another block in the row has to be broken first.

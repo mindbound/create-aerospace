@@ -399,14 +399,14 @@ public final class WingFigures {
     /**
      * The angle of attack a craft settles at by itself: the lowest from no lift up to {@code hi} where its moment about the
      * centre of mass passes from nose up to nose down as the angle rises, by {@code polar} ({@link #polar}, tabulated over
-     * {@code lo..hi}). NaN if there is none: it noses over, or up into the stall.
+     * {@code lo..hi}), and the drag of {@code body}. NaN if there is none: it noses over, or up into the stall.
      */
-    public double trimAngle(Glide.Polar polar, double lo, double hi, Vector3D centreOfMass) {
+    public double trimAngle(Glide.Polar polar, double lo, double hi, Vector3D centreOfMass, BodyDrag body) {
         int samples = 240;
         // plain level panels trim below the table's start, close to no lift at all
-        double last = zeroLiftAngle(), before = noseUp(runtimeCoefficients(last), last, centreOfMass);
+        double last = zeroLiftAngle(), before = noseUp(runtimeCoefficients(last), last, centreOfMass, body);
         for (int s = 0; s <= samples; s++) {
-            double alpha = lo + (hi - lo) * s / samples, moment = noseUp(polar.at(alpha), alpha, centreOfMass);
+            double alpha = lo + (hi - lo) * s / samples, moment = noseUp(polar.at(alpha), alpha, centreOfMass, body);
             if (before > 0 && moment <= 0) {
                 return alpha - (alpha - last) * moment / (moment - before);
             }
@@ -416,8 +416,9 @@ public final class WingFigures {
         return Double.NaN;
     }
 
-    // a runtime polar's moment, about another point than the origin
-    private double noseUp(double[] c, double alpha, Vector3D about) {
-        return c[2] - about.crossProduct(liftDir(alpha).scalarMultiply(c[0]).add(c[1], air(alpha))).dotProduct(pitch);
+    // a runtime polar's moment, about another point than the origin, and that of the body's drag
+    private double noseUp(double[] c, double alpha, Vector3D about, BodyDrag body) {
+        return c[2] - about.crossProduct(liftDir(alpha).scalarMultiply(c[0]).add(c[1], air(alpha))).dotProduct(pitch)
+                + body.arm(about, system.wake()).crossProduct(air(alpha)).dotProduct(pitch) * body.area() / area;
     }
 }

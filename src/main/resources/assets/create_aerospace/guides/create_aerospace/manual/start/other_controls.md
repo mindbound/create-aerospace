@@ -50,7 +50,7 @@ The yoke doesn't find its middle by itself while you fly.
 
 Lay the cables before you assemble the craft. They come along.
 
-**With Redstone Links.** Give each of these six directions a frequency of its own in the desk's settings. Put a plank on each side of the servo and a Redstone Link on it that receives this frequency.
+**With Redstone Links.** Give each of these six directions a frequency of its own in the desk's settings. Put a plank on each side of the servo and a Redstone Link on it that receives this frequency. Put the three servos one right behind the other, so that their planks stand in line: apart, each pair costs glide by its [drag](../physics/drag.md).
 
 ## Gadgets & Gizmos: a joystick
 

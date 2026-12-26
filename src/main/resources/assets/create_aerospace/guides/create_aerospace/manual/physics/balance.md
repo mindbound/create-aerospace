@@ -37,6 +37,8 @@ For a wing alone the neutral point lies at a quarter of its chord, so a wing wit
 
 Values from 0.5 to 1 are usual. The first glider has about 1.2, because its stone tail end is heavy and needs it.
 
+The drag of a body changes this too, a little: see [Body drag](drag.md).
+
 To raise the margin, move weight forward, make the tail larger, or put it further back.
 
 A craft with a light body often has too little weight ahead of the wing. If it has no steady glide for that reason, the diagram says about how much weight at the nose would give it one. Put the engine there.
@@ -55,12 +57,12 @@ The tail's angle is the glider's speed control:
 
 | Tail | Hands-off speed | Sinks |
 |---|---|---|
-| 0° | 20.9 m/s | 4.55 m/s |
-| −1° | 16.5 m/s | 3.01 m/s |
-| **−1.5°** | 15.1 m/s | 2.64 m/s |
-| −2° | 14.1 m/s | 2.39 m/s |
-| −3° | 12.5 m/s | 2.07 m/s |
-| −4° | 11.4 m/s | 1.88 m/s |
+| 0° | 20.6 m/s | 6.7 m/s |
+| −1° | 16.3 m/s | 4.1 m/s |
+| **−1.5°** | 15.0 m/s | 3.5 m/s |
+| −2° | 14.0 m/s | 3.1 m/s |
+| −3° | 12.5 m/s | 2.6 m/s |
+| −4° | 11.4 m/s | 2.3 m/s |
 | −6° | none: it stalls | |
 
 You can set this angle in the design, as incidence on the Chord tab. Or give the elevators a **neutral** angle on the Flaps tab, with the trailing edge up. That works without a new design.
@@ -69,4 +71,4 @@ To change it in flight, let a servo that [holds](../parts/servo.md) pull the ele
 
 ## The slow swing
 
-A craft that isn't at its hands-off speed swings around it. It dives, gains speed, climbs, loses speed, and dives again, each time a little less. This is the **phugoid**. It is slow and harmless. The first glider needs about 40 seconds to calm down.
+A craft that isn't at its hands-off speed swings around it. It dives, gains speed, climbs, loses speed, and dives again, each time a little less. This is the **phugoid**. It is slow and harmless. The first glider needs about 25 seconds to calm down.

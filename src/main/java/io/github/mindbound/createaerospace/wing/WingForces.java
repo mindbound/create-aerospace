@@ -19,6 +19,7 @@ import dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingB
 import dev.simulated_team.simulated.content.blocks.swivel_bearing.link_block.SwivelBearingPlateBlock;
 import dev.simulated_team.simulated.content.blocks.swivel_bearing.link_block.SwivelBearingPlateBlockEntity;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aero.FlightStep;
 import io.github.mindbound.createaerospace.aero.Glide;
 import io.github.mindbound.createaerospace.aero.LiftingSystem;
@@ -59,6 +60,8 @@ public final class WingForces {
     /** A craft at rest is asked again after so many steps, and keeps the push it had unless it changed by this share of its weight. */
     private static final double STIR = 0.05;
     private static final int LOOK_AGAIN = 20;
+    /** A craft's blocks are gone through for their drag at most once in so many steps. */
+    private static final int GO_THROUGH = 40;
     /**
      * Faster than this (m/s), and mostly nose first, a craft flies the way its wings face, and keeps that direction from
      * then on. Slower, it may be drifting while someone builds on it.
@@ -74,6 +77,13 @@ public final class WingForces {
     private @Nullable Direction wake;
     private @Nullable LiftingSystem wing, turned; // as built, and with its flaps as they are now
     private int flaps;
+    // all of the craft that isn't wing: what it was when last looked at and which way it flew, and the drag that makes
+    private final WingSolver.Slot<BodyDrag> bodySolver = new WingSolver.Slot<>();
+    private CraftBody.@Nullable Stamp seen;
+    private @Nullable CraftBody blocks;
+    private @Nullable Direction through;
+    private int wait; // steps until it may be looked at again
+    private BodyDrag drag = BodyDrag.NONE;
     private boolean failed;
     // what the wind gives a craft at rest in each step, null while it moves, and the steps left until the wind is asked again.
     // Always the same, as Sable wakes a craft whose force changes
@@ -87,6 +97,12 @@ public final class WingForces {
     public static @Nullable LiftingSystem wingOf(ServerSubLevel craft) {
         WingForces f = CRAFTS.get(WingFlaps.isFlap(craft) ? WingFlaps.craftOf(craft) : craft);
         return f == null ? null : f.wing;
+    }
+
+    /** The drag of all of a craft that isn't wing, as it flies with it now; its place counts from the plot's centre block. */
+    public static BodyDrag dragOf(ServerSubLevel craft) {
+        WingForces f = CRAFTS.get(craft);
+        return f == null ? BodyDrag.NONE : f.drag;
     }
 
     /** The way a craft's wings face now, in its plot's axes. */
@@ -310,6 +326,31 @@ public final class WingForces {
         return winds;
     }
 
+    // Its body's drag worked out anew when that or the flight direction changed. Sable's mass moves in its last digits with every lamp that blinks, so the blocks
+    // are gone through at most once a second, and only what is really another body goes to the solver
+    private void look(ServerSubLevel craft, BlockPos origin) {
+        if (wait > 0) {
+            wait--;
+        } else if (wake != null) {
+            CraftBody.Stamp now = CraftBody.Stamp.of(craft);
+            if (!now.equals(seen) || wake != through) {
+                wait = GO_THROUGH;
+                seen = now;
+                CraftBody is = CraftBody.of(craft, origin);
+                if (!is.equals(blocks) || wake != through) {
+                    blocks = is;
+                    through = wake;
+                    Vector3D way = WingAssembly.vector(wake);
+                    bodySolver.submit(() -> BodyDrag.of(is.boxes(), is.hulls(), way));
+                }
+            }
+        }
+        WingSolver.Result<BodyDrag> made = bodySolver.latest();
+        if (made != null && made.error() == null && made.value() != drag) {
+            drag = made.value();
+        }
+    }
+
     // ---- the force ------------------------------------------------------------------------------------------------
 
     private void step(SubLevelPhysicsSystem system, ServerSubLevel craft, double dt) {
@@ -325,6 +366,7 @@ public final class WingForces {
             failed = false;
             calm = 0; // what is held is the old wing's
         }
+        look(craft, origin);
         if (wing != null && (calm == 0 || flaps != WingFlaps.stamp(craft))) {
             flaps = WingFlaps.stamp(craft);
             turned = WingFlaps.turned(craft, wing);
@@ -366,15 +408,16 @@ public final class WingForces {
         // shortcut: what Sable has already put on the craft in this step (Create sails, levitite) is in v and in what the step
         // learned, so it counts twice: about 1 % off with some sails, 4.5 % where they carry half the weight. Read v before
         // Sable's own forces if that ever shows
-        FlightStep.Impulse add = step.step(turned, density, axes, centre, body.mass(), inertia, rest ? Vector3D.ZERO : of(v), of(w), winds,
+        // Sable slows every craft against the ground, as air at rest would; air that moves takes the craft along by as much, and pushes on its body. Not one that
+        // stands or hardly moves on wheels: they only slow it, and a breeze would roll it away
+        boolean rolls = speed < 2 && stands(level, craft, true);
+        double felt = rolls ? speed * speed / 4 : 1;
+        FlightStep.Impulse add = step.step(turned, new BodyDrag(drag.area() * felt, drag.at()), density, axes, centre, body.mass(), inertia, rest ? Vector3D.ZERO : of(v), of(w), winds,
                 rest ? Vector3D.ZERO : of(gravity), dt, late);
         if (rest) {
             add = step.unyielding(centre, dt);
         }
-        // Sable slows every craft against the ground, as air at rest would; air that moves takes the craft along by as much. Not one that
-        // stands or hardly moves on wheels: they only slow it, and a breeze would roll it away
-        boolean rolls = speed < 2 && stands(level, craft, true);
-        double slowed = body.mass() * DimensionPhysicsData.getUniversalDrag(level) * dt * (rolls ? speed * speed / 4 : 1);
+        double slowed = body.mass() * DimensionPhysicsData.getUniversalDrag(level) * dt * felt;
         add = new FlightStep.Impulse(add.linear().add(of(q.transformInverse(to(FlightStep.mean(turned, winds))).mul(slowed))), add.angular());
         add = new FlightStep.Impulse(add.linear(), add.angular().add(of(off).crossProduct(add.linear()))); // about its own centre
         if (rest) {
@@ -463,7 +506,7 @@ public final class WingForces {
         }
     }
 
-    // For Simulated's contraption diagram: each surface's lift (square to the craft's way through the air) and drag (against it), an arrow each.
+    // For Simulated's contraption diagram: each surface's lift (square to the craft's way through the air) and drag (against it), an arrow each, and the drag of all the rest.
     private void record(ServerSubLevel craft, QueuedForceGroup lift, BlockPos origin, Vector3D way, double dt) {
         Map<Integer, Arrow[]> surfaces = new HashMap<>();
         LiftingSystem.StripLoad[] loads = step.loads();
@@ -473,11 +516,14 @@ public final class WingForces {
             s[0].add(force.subtract(along), loads[k].point());
             s[1].add(along, loads[k].point());
         }
-        QueuedForceGroup drag = craft.getOrCreateQueuedForceGroup(ForceGroups.DRAG.get());
+        QueuedForceGroup against = craft.getOrCreateQueuedForceGroup(ForceGroups.DRAG.get());
         surfaces.values().forEach(s -> {
             s[0].record(lift, origin, dt);
-            s[1].record(drag, origin, dt);
+            s[1].record(against, origin, dt);
         });
+        Arrow body = new Arrow();
+        body.add(step.drag(), drag.at());
+        body.record(against, origin, dt);
     }
 
     private static Vector3D of(Vector3dc v) {

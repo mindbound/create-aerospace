@@ -23,7 +23,7 @@ The row "Yaw in sideslip" gives this as a coefficient per degree. **It must be a
 
 The first glider has a fin volume of about 0.05. Real aircraft have about 0.02 to 0.09.
 
-The row itself is another, much smaller number. The first glider has 0.0019 there, and 0.0015 to 0.01 is common here. Real light aircraft have about 0.001, since their fuselages work against the fin. Here a fuselage does nothing.
+The row itself is another, much smaller number. The first glider has 0.0019 there, and 0.0015 to 0.01 is common here. Real light aircraft have about 0.001, since their fuselages work against the fin. Here a fuselage only drags.
 
 If it is red, add a panel to the fin, or put the fin further back.
 

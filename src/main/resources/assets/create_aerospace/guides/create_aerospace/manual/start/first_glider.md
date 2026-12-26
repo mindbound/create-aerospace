@@ -8,7 +8,7 @@ navigation:
 
 # A first glider
 
-This glider has been flown many times while the mod was made. It weighs 40 kpg, glides by itself at about 15 m/s and sinks 2.6 m each second near sea level.
+This glider has been flown many times while the mod was made. It weighs 40 kpg, glides by itself at about 15 m/s and sinks 3.5 m each second near sea level.
 
 ![The glider from above and from the side](first_glider.png)
 
@@ -81,7 +81,7 @@ In a creative world you can do that with commands. Clear the way ahead, look at 
 
 The push is 680 units along the nose, which is 40 kpg at 17 m/s. It goes by the way the nose pointed when you assembled the glider, even if it has turned since. Look toward the nose before you assemble it and press F3. "Towards negative X" means `-680 0 0` in place of `x y z`, "Towards positive Z" means `0 0 680`, and so on.
 
-It may swing slowly up and down on the way. That is normal. From 100 blocks above the ground it goes roughly 500 blocks in half a minute.
+It may swing slowly up and down on the way. That is normal. From 100 blocks above the ground it goes roughly 400 blocks in half a minute.
 
 Fly along with it, or put a seat on it and sit down before you launch it. Where the world around it isn't loaded a craft stops in the air. For someone who stands still, that is about 150 blocks away.
 

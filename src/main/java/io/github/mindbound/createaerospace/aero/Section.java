@@ -48,6 +48,11 @@ public record Section(double liftSlope, double zeroLiftAngle, double zeroLiftMom
         return 1.11 + 0.018 * Math.max(0, Math.min(50, ar));
     }
 
+    /** For a wing's piece that runs through a body: it carries lift across, and rubs no air. */
+    public Section withoutProfileDrag() {
+        return new Section(liftSlope, zeroLiftAngle, zeroLiftMoment, maxLift, minLift, 0, 0, minDragLift, normalForce, thickness, camber, tilt);
+    }
+
     public Section withNormalForce(double cd90) {
         return new Section(liftSlope, zeroLiftAngle, zeroLiftMoment, maxLift, minLift, minDrag, dragRise, minDragLift,
                 cd90, thickness, camber, tilt);
