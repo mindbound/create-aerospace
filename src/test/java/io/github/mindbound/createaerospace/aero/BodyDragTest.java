@@ -3,6 +3,8 @@ package io.github.mindbound.createaerospace.aero;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.jupiter.api.Test;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -279,9 +281,11 @@ class BodyDragTest {
                 }
             }
         }
-        long from = System.nanoTime();
+        ThreadMXBean clock = ManagementFactory.getThreadMXBean(); // this thread's own time: a busy machine isn't a slow method
+        long from = clock.getCurrentThreadCpuTime();
         BodyDrag.of(blocks, List.of(), Vector3D.PLUS_I);
         BodyDrag.of(List.of(), body(k -> true, Set.of(), many), Vector3D.PLUS_I);
-        assertTrue(System.nanoTime() - from < 3e9, (System.nanoTime() - from) / 1e6 + " ms");
+        double ms = (clock.getCurrentThreadCpuTime() - from) / 1e6;
+        assertTrue(ms < 3000, ms + " ms");
     }
 }

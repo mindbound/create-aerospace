@@ -8,6 +8,9 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
 import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.client.AirframeClient;
+import io.github.mindbound.createaerospace.cockpit.Instrument;
+import io.github.mindbound.createaerospace.cockpit.InstrumentPart;
+import io.github.mindbound.createaerospace.cockpit.client.CockpitClient;
 import io.github.mindbound.createaerospace.compat.AtmosphericsWind;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
@@ -56,6 +59,7 @@ public final class CreateAerospace {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, WingFlaps::onRightClick); // before Create's, for other mods' wrenches
         NeoForge.EVENT_BUS.addListener(WingFlaps::onPrePhysicsTick); // before the wings': they fly on the flaps as turned
         NeoForge.EVENT_BUS.addListener(WingForces::onPrePhysicsTick);
+        NeoForge.EVENT_BUS.addListener(InstrumentPart::onRightClick);
         NeoForge.EVENT_BUS.addListener(WingDiagramNetwork::onLogout);
         NeoForge.EVENT_BUS.addListener(AeroPanelCommands::register);
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onLogout);
@@ -66,10 +70,12 @@ public final class CreateAerospace {
             WingDiagramClient.init(modBus);
             WireClient.init(modBus);
             AirframeClient.init(modBus);
+            CockpitClient.init(modBus);
         }
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(Instrument::register);
         // hooks and servos go with the block they stand on, on contraptions and crafts
         event.enqueueWork(() -> BlockMovementChecks.registerAttachedCheck((state, level, pos, toward) -> !state.is(AerospaceRegistry.FITTINGS)
                 ? BlockMovementChecks.CheckResult.PASS : BlockMovementChecks.CheckResult.of(toward == state.getValue(AeroPanelBlock.FACING).getOpposite())));

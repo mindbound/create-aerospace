@@ -23,7 +23,9 @@ navigation:
 | Downwash | air pushed down behind a wing |
 | Drag | force along the oncoming air |
 | Elevator | flap on the tail, for pitch |
+| Heading | the way the nose points, in degrees from north, clockwise |
 | Incidence | angle at which a wing is set on the craft |
+| Indicated airspeed | what the airspeed indicator shows: less than the true speed in thin air |
 | kpg | Create Aeronautics' unit of mass. A block of stone weighs 2 kpg |
 | Leading edge | the front edge |
 | Lift | force square to the oncoming air |

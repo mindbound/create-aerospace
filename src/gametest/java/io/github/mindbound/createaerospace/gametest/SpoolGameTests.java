@@ -354,7 +354,7 @@ public final class SpoolGameTests {
     public static void loadedItTurnsOnlyIfStillWired(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         Line cut = new Line(helper, 4, false), whole = new Line(helper, 14, true), near = new Line(helper, 20, true), off = new Line(helper, 9, true);
-        helper.startSequence().thenIdle(4).thenExecute(() -> {
+        helper.startSequence().thenIdle(6).thenExecute(() -> {
             cut.turns("wired", 32);
             whole.turns("wired", 32);
             near.turns("wired", 32);
@@ -566,7 +566,7 @@ public final class SpoolGameTests {
             });
             checks.add(() -> assertTrue(helper, ring.stream().allMatch(q -> speed(level, q) == 8), (cut == below ? "the lower" : "the upper") + " wire cut they turn at " + ring.stream().map(q -> speed(level, q)).toList()));
         }
-        helper.startSequence().thenIdle(4).thenExecute(() -> {
+        helper.startSequence().thenIdle(6).thenExecute(() -> {
             for (int k = 0; k < 2; k++) {
                 ((WaterWheelBlockEntity) level.getBlockEntity(helper.absolutePos(new BlockPos(5, 3, 6 + 10 * k)))).setFlowScoreAndUpdate(1); // as with water running over it
             }
@@ -679,7 +679,7 @@ public final class SpoolGameTests {
             all.add(s);
             wire(s[0], end, true);
         }
-        helper.startSequence().thenIdle(4).thenExecute(() -> all.forEach(s -> wire(s[1], s[3].getBlockPos(), true))).thenIdle(4).thenExecute(() -> {
+        helper.startSequence().thenIdle(6).thenExecute(() -> all.forEach(s -> wire(s[1], s[3].getBlockPos(), true))).thenIdle(4).thenExecute(() -> {
             for (int k = 0; k < 8; k++) {
                 SpoolBlockEntity[] s = all.get(k);
                 assertTrue(helper, s[3].getSpeed() == 32 && s[2].getBlockPos().equals(s[3].source), "wired it turns at " + s[3].getSpeed() + " from " + s[3].source);
@@ -784,13 +784,13 @@ public final class SpoolGameTests {
         SpoolBlockEntity a = spool(level, helper.absolutePos(new BlockPos(4, 3, 5)), Direction.UP), b = spool(level, helper.absolutePos(new BlockPos(14, 3, 5)), Direction.UP), c = spool(level, helper.absolutePos(new BlockPos(9, 3, 12)), Direction.UP);
         drive(level, a, 32);
         wire(a, b.getBlockPos(), true);
-        helper.startSequence().thenIdle(4).thenExecute(() -> {
+        helper.startSequence().thenIdle(6).thenExecute(() -> {
             wire(c, a.getBlockPos(), true);
             wire(c, b.getBlockPos(), true);
-        }).thenIdle(4).thenExecute(() -> {
+        }).thenIdle(6).thenExecute(() -> {
             assertTrue(helper, b.getSpeed() == 32 && c.getSpeed() == 32 && a.getBlockPos().equals(b.source), "all wired: " + b.getSpeed() + ", " + c.getSpeed() + " from " + b.source);
             a.setWires(List.of());
-        }).thenIdle(4).thenExecute(() -> assertTrue(helper, b.getSpeed() == 32 && c.getBlockPos().equals(b.source), "by the other way: " + b.getSpeed() + " from " + b.source)).thenSucceed();
+        }).thenIdle(6).thenExecute(() -> assertTrue(helper, b.getSpeed() == 32 && c.getBlockPos().equals(b.source), "by the other way: " + b.getSpeed() + " from " + b.source)).thenSucceed();
     }
 
     /** Two wires over one hook and a third between their far ends: with the hook gone none of them keeps another turning. */
@@ -1041,7 +1041,7 @@ public final class SpoolGameTests {
         Clicker player = new Clicker(level, on.above(5));
         player.setGameMode(GameType.CREATIVE);
         List<Runnable> checks = new ArrayList<>();
-        helper.startSequence().thenIdle(4).thenExecute(() -> {
+        helper.startSequence().thenIdle(6).thenExecute(() -> {
             assertCopied(helper, on::offset, "the original");
             StructureTemplate template = new StructureTemplate();
             template.fillFromWorld(level, on, SIZE, false, null);

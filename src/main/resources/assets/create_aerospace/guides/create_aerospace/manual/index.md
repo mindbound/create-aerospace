@@ -15,10 +15,11 @@ Nothing here needs rotation or power, except [spools](parts/spool.md), which car
 - To take off with an engine: [A light plane](start/light_plane.md).
 - To know why it flies: start with [Lift and drag](physics/lift_and_drag.md) and read on from there.
 - To look up a block or an item: [Parts](parts/index.md).
+- To see how fast and how high you fly: [Flight instruments](parts/instruments.md).
 - If it won't fly well: [What went wrong?](start/troubleshooting.md)
 - If the diagram says something you don't understand: [Messages](reference/messages.md).
 - If you don't know a word: [Glossary](reference/glossary.md).
 
-All parts are in the creative tab "Create: Aerospace". They have no recipes yet.
+All blocks and items are in the creative tab "Create: Aerospace". They have no recipes yet. The flight instruments are in the Console Designer of Control Panels.
 
 <SubPages />

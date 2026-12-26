@@ -73,4 +73,5 @@ While you have the controls, Left Shift doesn't get you off the seat. Let go of 
 - One player has the controls at a time. They go to the middle if that player leaves, dies or gets too far away.
 - The stick has no steps. A servo has 15 each way.
 - They work on the ground too, but the flaps move only on an assembled craft.
+- To see how fast, how high and which way you fly, put [flight instruments](instruments.md) on a console before the seat.
 - Other mods have good controls as well: see [Controls from other mods](../start/other_controls.md).
