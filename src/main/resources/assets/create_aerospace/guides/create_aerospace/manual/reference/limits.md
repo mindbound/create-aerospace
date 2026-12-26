@@ -40,6 +40,13 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 - Bodies are straight, and the same on the left and on the right.
 - On the ground a new hoop also goes round what isn't part of the craft but touches it, such as a wall along the row. What reaches 3 blocks out to a side, such as a hill, is left out. Pull the hoop to its size, or build the craft where nothing touches it.
 
+## Cockpit plates
+
+- On a moving contraption of Create only the first plate of a block is solid.
+- A plate that such a contraption tips onto another side lies there as a new one would, not as it was turned.
+- The cables of Drive-By-Sable reach only the first plate of a block.
+- Computers of CC: Tweaked don't find cockpit plates.
+
 ## Flaps and wires
 
 - Flaps of the same craft don't bump into each other.

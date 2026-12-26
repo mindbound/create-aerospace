@@ -6,6 +6,7 @@ import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
+import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aero.Glide;
@@ -17,6 +18,7 @@ import io.github.mindbound.createaerospace.airframe.Cover.Panel;
 import io.github.mindbound.createaerospace.airframe.Cover.Place;
 import io.github.mindbound.createaerospace.airframe.Cover.Skin;
 import io.github.mindbound.createaerospace.airframe.Outline;
+import io.github.mindbound.createaerospace.cockpit.PlateBlockEntity;
 import io.github.mindbound.createaerospace.airframe.Skins;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
@@ -41,6 +43,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -344,6 +348,38 @@ public final class BodyDragGameTests {
             same(sky, "flown sideways", beam, List.of(), c, across);
             sky.check(across.area() > 3 * filled.area(), "sideways %.2f m2, along %.2f", across.area(), filled.area());
         });
+    }
+
+    /** A console of thin plates drags by each of them, also by one that is put on in flight: the block weighs no more for it. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 400)
+    public static void platesDragOneByOne(GameTestHelper helper) {
+        WingForcesGameTests.fly(helper, sky -> {
+            BlockPos beside = HOME.offset(4, -1, 7);
+            Map<BlockPos, BlockState> stones = new TreeMap<>();
+            box(-4, 5, -1, -1, 6, 6).forEach(p -> stones.put(p, STONE));
+            ServerSubLevel c = craft(sky, new Row(HOME, Direction.UP, Direction.EAST, 0, Map.of()), stones);
+            List<BodyDrag.Box> all = new ArrayList<>(stones.keySet().stream().map(p -> part(p, 0, 0, 0, 1, 1, 1, false)).toList());
+            box(0, 1, 0, 0, 0, 12).forEach(p -> all.add(part(p, 0, 7 / 16.0, 0, 1, 9 / 16.0, 1, true)));
+            same(sky, "a plate on the floor", with(all, beside, FLAT), List.of(), c, put(sky, c, beside, PlateGameTests.state(Direction.DOWN, Direction.WEST)));
+            PlateBlockEntity plates = (PlateBlockEntity) sky.level.getBlockEntity(aboard(sky, c, beside));
+            double area = WingForces.dragOf(c).area(), heavy = c.getSelfMassTracker().getMass();
+            VoxelShape across = Shapes.box(0, 0, 0, 0.125, 1, 1), along = Shapes.box(0, 0, 0.875, 1, 1, 1);
+            plates.addPiece(PlateGameTests.state(Direction.WEST, Direction.WEST));
+            same(sky, "one more, across the wind", with(all, beside, FLAT, across), List.of(), c, WingForces.dragOf(sky.ready(c)));
+            sky.check(WingForces.dragOf(c).area() > area + 0.5 && c.getSelfMassTracker().getMass() == heavy, "with a plate across the wind %.2f m2, without %.2f", WingForces.dragOf(c).area(), area);
+            plates.addPiece(PlateGameTests.state(Direction.SOUTH, Direction.WEST));
+            same(sky, "one more, along it", with(all, beside, FLAT, across, along), List.of(), c, WingForces.dragOf(sky.ready(c)));
+            PanelBlock.takePiece(sky.level, plates.getBlockPos(), plates.piece(2));
+            same(sky, "the one across taken off", with(all, beside, FLAT, along), List.of(), c, WingForces.dragOf(sky.ready(c)));
+        });
+    }
+
+    private static final VoxelShape FLAT = Shapes.box(0, 0, 0, 1, 0.125, 1);
+
+    private static List<BodyDrag.Box> with(List<BodyDrag.Box> all, BlockPos at, VoxelShape... plates) {
+        List<BodyDrag.Box> out = new ArrayList<>(all);
+        Arrays.stream(plates).reduce(Shapes.empty(), Shapes::or).toAabbs().forEach(b -> out.add(part(at, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, false)));
+        return out;
     }
 
     /** It flies on with its body as its sheet says: covered better than bare, and a leg that hangs down turns its nose down. */

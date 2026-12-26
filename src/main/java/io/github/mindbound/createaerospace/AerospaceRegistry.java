@@ -7,6 +7,10 @@ import io.github.mindbound.createaerospace.airframe.AirframeBlock;
 import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
 import io.github.mindbound.createaerospace.airframe.AirframeCoverItem;
 import io.github.mindbound.createaerospace.airframe.AirframeItem;
+import io.github.mindbound.createaerospace.cockpit.PlateBlock;
+import io.github.mindbound.createaerospace.cockpit.PlateBlockEntity;
+import io.github.mindbound.createaerospace.cockpit.PlateItem;
+import io.github.mindbound.createaerospace.compat.CablePlateBlock;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramItem;
 import io.github.mindbound.createaerospace.wire.ControlWireItem;
@@ -28,6 +32,7 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -82,6 +87,12 @@ public final class AerospaceRegistry {
             BLOCK_ENTITIES.register("airframe", () -> BlockEntityType.Builder.of(AirframeBlockEntity::new, AIRFRAME.get()).build(null));
 
     public static final DeferredItem<AirframeCoverItem> AIRFRAME_COVER = ITEMS.register("airframe_cover", () -> new AirframeCoverItem(new Item.Properties()));
+
+    public static final DeferredBlock<PlateBlock> COCKPIT_PLATE = BLOCKS.register("cockpit_plate",
+            () -> ModList.get().isLoaded("drivebysable") ? CablePlateBlock.make() : new PlateBlock(PlateBlock.defaultProperties()));
+    public static final DeferredItem<PlateItem> COCKPIT_PLATE_ITEM = ITEMS.register("cockpit_plate", () -> new PlateItem(COCKPIT_PLATE.get(), new Item.Properties()));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PlateBlockEntity>> COCKPIT_PLATE_ENTITY =
+            BLOCK_ENTITIES.register("cockpit_plate", () -> BlockEntityType.Builder.of(PlateBlockEntity::new, COCKPIT_PLATE.get()).build(null));
 
     public static final DeferredItem<WingDiagramItem> WING_DIAGRAM =
             ITEMS.register("wing_diagram", () -> new WingDiagramItem(new Item.Properties()));

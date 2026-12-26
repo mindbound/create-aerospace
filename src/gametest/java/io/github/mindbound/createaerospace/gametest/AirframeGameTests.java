@@ -89,6 +89,7 @@ public final class AirframeGameTests {
     static final String FIELD = "panel_field";
     static final BlockState SPACER = AerospaceRegistry.AIRFRAME_SPACER.get().defaultBlockState(), STONE = Blocks.STONE.defaultBlockState(), PLANKS = Blocks.OAK_PLANKS.defaultBlockState();
     private static final BlockState SEAT = AllBlocks.SEATS.get(DyeColor.RED).getDefaultState();
+    private static final BlockState PLATE = AerospaceRegistry.COCKPIT_PLATE.get().defaultBlockState();
     private static final Item FRAMES = AerospaceRegistry.AIRFRAME_ITEM.get(), SPACERS = AerospaceRegistry.AIRFRAME_SPACER_ITEM.get();
     /** More than the ten ticks a frame looks round itself by. */
     static final int LOOKED = 12;
@@ -368,6 +369,7 @@ public final class AirframeGameTests {
                 new Inside("a floor beside the row", 56, head, head, fill(PLANKS, 1, 3, 0, 0, -1, 1)),
                 new Inside("a floor on the row", 56, head + 16, head + 16, fill(PLANKS, 1, 3, 1, 1, -1, 1)),
                 new Inside("wheels' blocks, no floor", 56, 20, 20, fill(PLANKS, 2, 2, 0, 0, -1, 1)),
+                new Inside("a seat between a console's plates", 56, head, head, both(fill(SEAT, 1, 2, 1, 1, 0, 0), both(fill(PLATE, 1, 2, 1, 1, -1, -1), fill(PLATE, 1, 2, 1, 1, 1, 1)))),
                 new Inside("one side only", 56, 20, 20, fill(PLANKS, 1, 3, 0, 0, 1, 1)),
                 new Inside("an engine", 24, 52, 52, fill(STONE, 2, 2, 1, 2, 0, 0)),
                 new Inside("a slab", 24, 28, 28, fill(Blocks.STONE_SLAB.defaultBlockState(), 2, 2, 1, 1, 0, 0)),
@@ -396,7 +398,7 @@ public final class AirframeGameTests {
         for (int w = 0; w < ways.length; w++) {
             for (int k = 0; k < insides.size(); k++) {
                 Inside in = insides.get(k);
-                boolean turns = in.what.values().stream().anyMatch(s -> s.is(Blocks.WATER) || s.is(Blocks.STONE_SLAB) || s.is(SEAT.getBlock()));
+                boolean turns = in.what.values().stream().anyMatch(s -> s.is(Blocks.WATER) || s.is(Blocks.STONE_SLAB) || s.is(SEAT.getBlock()) || s.is(PLATE.getBlock()));
                 if (w == 2 && turns) {
                     continue; // these stand upright only
                 }

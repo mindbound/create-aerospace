@@ -159,6 +159,10 @@ public final class InstrumentGameTests {
                 assertTrue(helper, Nose.AHEAD.ahead(console, 0) == ahead && Nose.RIGHT.ahead(console, 0) == ahead.getClockWise() && Nose.BEHIND.ahead(console, 0) == ahead.getOpposite()
                         && Nose.LEFT.ahead(console, 0) == ahead.getCounterClockWise(), console + " looks " + Nose.AHEAD.ahead(console, 0));
                 assertTrue(helper, Nose.AHEAD.ahead(console.rotate(Rotation.CLOCKWISE_90), 0) == ahead.getClockWise(), console + " doesn't turn");
+                for (Direction side : Direction.values()) { // a cockpit plate on any side of its block
+                    BlockState plate = PlateGameTests.state(side, d).setValue(PanelBlock.MIRRORED, face == AttachFace.WALL);
+                    assertTrue(helper, Nose.AHEAD.ahead(plate, 0) == d && Nose.LEFT.ahead(plate, 0) == d.getCounterClockWise() && Nose.AHEAD.ahead(plate.rotate(Rotation.CLOCKWISE_90), 0) == d.getClockWise(), plate + " looks " + Nose.AHEAD.ahead(plate, 0));
+                }
                 for (String corner : List.of("outer_corner_panel", "inner_corner_panel")) {
                     BlockState state = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create_controlling:" + corner)).withPropertiesOf(console);
                     for (int side = 0; side < 2 && face != AttachFace.WALL; side++) { // where its reader stands, by Control Panels itself: at the low edge, or overhead at the high one

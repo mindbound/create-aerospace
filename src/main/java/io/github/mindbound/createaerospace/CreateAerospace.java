@@ -10,6 +10,7 @@ import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.client.AirframeClient;
 import io.github.mindbound.createaerospace.cockpit.Instrument;
 import io.github.mindbound.createaerospace.cockpit.InstrumentPart;
+import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.StallWatch;
 import io.github.mindbound.createaerospace.cockpit.client.CockpitClient;
 import io.github.mindbound.createaerospace.compat.AtmosphericsWind;
@@ -81,6 +82,7 @@ public final class CreateAerospace {
         // hooks and servos go with the block they stand on, on contraptions and crafts
         event.enqueueWork(() -> BlockMovementChecks.registerAttachedCheck((state, level, pos, toward) -> !state.is(AerospaceRegistry.FITTINGS)
                 ? BlockMovementChecks.CheckResult.PASS : BlockMovementChecks.CheckResult.of(toward == state.getValue(AeroPanelBlock.FACING).getOpposite())));
+        event.enqueueWork(PlateBlock::setUp);
         if (ModList.get().isLoaded("aeronauticswinds")) {
             event.enqueueWork(AtmosphericsWind::register);
         }

@@ -45,8 +45,11 @@ public final class InstrumentPart extends PanelElement {
     public enum Nose {
         AHEAD, RIGHT, BEHIND, LEFT;
 
-        /** The nose's side of a console: read from before a wall, over the low edge of one that lies, with the head back of one overhead; a corner's second face from its own side. */
+        /** The nose's side of a console: a cockpit plate says it itself; else read from before a wall, over the low edge of one that lies, with the head back of one overhead; a corner's second face from its own side. */
         public Direction ahead(BlockState console, int side) {
+            if (console.hasProperty(PlateBlock.AHEAD)) {
+                return Direction.from2DDataValue(console.getValue(PlateBlock.AHEAD).get2DDataValue() + ordinal());
+            }
             AttachFace face = console.getValue(FaceAttachedHorizontalDirectionalBlock.FACE);
             Direction facing = console.getValue(HorizontalDirectionalBlock.FACING);
             Direction ahead = face == AttachFace.WALL ? facing.getOpposite() : facing;

@@ -7,7 +7,7 @@ navigation:
 
 # Messages
 
-What the diagram, the airframes and the wires say, and what to do about it.
+What the diagram, the airframes, the cockpit plates and the wires say, and what to do about it.
 
 ## On the diagram
 
@@ -86,6 +86,12 @@ What the diagram, the airframes and the wires say, and what to do about it.
 | … frames still need a cover | get that many more covers and click again |
 | To copy a block onto the skin, hold a wrench in your off hand | your block went in behind the skin. If you meant to paint, take it out and hold the wrench |
 | Only full blocks can cover a panel | use another block. Slabs, stairs, panes and chests won't do |
+
+## About cockpit plates
+
+| It says | Do this |
+|---|---|
+| A part is in the way, on a plate here or on the one in your hand | open the [designer](../parts/cockpit_plate.md) and move the part two pixels away from that edge. If it is on the plate in your hand, put that one down by itself first |
 
 ## About wires
 

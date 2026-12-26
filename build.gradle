@@ -45,6 +45,7 @@ def packJars = [
 // Mods Aerospace has code for but runs without. They go to libs/optional/, and into a run only with -Poptional.
 def optionalPackJars = [
         'create_atmospherics-*.jar',
+        'drivebysable-*.jar',
 ]
 
 tasks.register('syncPackJars', Sync) {

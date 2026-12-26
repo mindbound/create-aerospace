@@ -14,6 +14,7 @@ import io.github.mindbound.createaerospace.airframe.Cover;
 import io.github.mindbound.createaerospace.airframe.Look;
 import io.github.mindbound.createaerospace.airframe.Outline;
 import io.github.mindbound.createaerospace.airframe.Skins;
+import io.github.mindbound.createaerospace.cockpit.PlateBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
@@ -48,8 +49,11 @@ record CraftBody(List<BodyDrag.Box> boxes, List<BodyDrag.Hull> hulls) {
     record Stamp(double mass, @Nullable Vector3dc centre, Matrix3dc inertia, List<Object> bodies) {
         static Stamp of(ServerSubLevel craft) {
             List<Object> bodies = new ArrayList<>();
-            for (AirframeBlockEntity f : frames(craft)) {
+            for (AirframeBlockEntity f : all(craft, AirframeBlockEntity.class)) {
                 bodies.add(List.of(f.getBlockPos(), f.getBlockState(), f.getData()));
+            }
+            for (PlateBlockEntity p : all(craft, PlateBlockEntity.class)) {
+                bodies.add(List.of(p.getBlockPos(), p.sides())); // a block weighs the same with one plate and with four
             }
             MassTracker of = craft.getSelfMassTracker();
             Vector3dc c = of.getCenterOfMass();
@@ -57,13 +61,13 @@ record CraftBody(List<BodyDrag.Box> boxes, List<BodyDrag.Hull> hulls) {
         }
     }
 
-    private static List<AirframeBlockEntity> frames(ServerSubLevel craft) {
-        List<AirframeBlockEntity> found = new ArrayList<>();
+    private static <T extends BlockEntity> List<T> all(ServerSubLevel craft, Class<T> kind) {
+        List<T> found = new ArrayList<>();
         for (PlotChunkHolder holder : craft.getPlot().getLoadedChunks()) {
             if (holder.getChunk() != null) {
                 for (BlockEntity be : holder.getChunk().getBlockEntities().values()) {
-                    if (be instanceof AirframeBlockEntity f && !f.isRemoved()) {
-                        found.add(f);
+                    if (kind.isInstance(be) && !be.isRemoved()) {
+                        found.add(kind.cast(be));
                     }
                 }
             }
@@ -79,7 +83,7 @@ record CraftBody(List<BodyDrag.Box> boxes, List<BodyDrag.Hull> hulls) {
             }
         }
         List<BodyDrag.Hull> hulls = new ArrayList<>();
-        for (AirframeBlockEntity f : frames(craft)) {
+        for (AirframeBlockEntity f : all(craft, AirframeBlockEntity.class)) {
             collect(Look.of(f), WingAssembly.middle(f.getBlockPos().subtract(origin)), hulls);
         }
         return new CraftBody(boxes, hulls);

@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.mindbound.createaerospace.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "PanelBlockMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

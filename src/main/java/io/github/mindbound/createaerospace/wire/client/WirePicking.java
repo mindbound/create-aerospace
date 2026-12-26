@@ -46,7 +46,7 @@ import java.util.Optional;
  * Which wire is under the crosshair with a wrench in hand, also inside a wing: a click hides or shows it, sneaking it takes it off. A bearing is found only
  * while sneaking, as only that does anything to it. What is lit is worked out once a frame, and a click is for what was lit.
  */
-final class WirePicking {
+public final class WirePicking {
 
     private WirePicking() {}
 
@@ -62,6 +62,11 @@ final class WirePicking {
     private static int told; // the tick the hint was last shown in
     private static boolean held; // a click of ours: vanilla repeats it every 4 ticks while the key is down
     private static boolean down; // whether the key has been down since the last tick ended: the next click is such a repeat
+
+    /** Whether a use click is the game's own repeat, with the key still down since the last one. */
+    public static boolean isRepeat() {
+        return down;
+    }
 
     static @Nullable Lit lit() {
         return lit;

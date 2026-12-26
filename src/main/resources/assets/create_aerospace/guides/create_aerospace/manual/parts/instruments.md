@@ -20,6 +20,8 @@ Eight dials that tell you how your craft flies, by day, at night and in a cloud.
 2. Sneak and click it with an empty hand. The Console Designer opens.
 3. Pick an instrument from the list of parts and put it on the console. In survival each costs one of Create's speedometers.
 
+For a cockpit with a front and side panels in one block, use [cockpit plates](cockpit_plate.md) as consoles.
+
 They need no power and no wires. Look at one, and its reading stands in words under the crosshair.
 
 ## What they show
@@ -73,7 +75,7 @@ Pick a dial in the designer to change it:
 - **Size:** small or large. Large dials have more marks and numbers.
 - **Face:** black or cream.
 - **Full scale:** the value at the end of the scale, on airspeed, turn and climb.
-- **Nose:** where the nose of the craft is, seen by someone who reads the dial. Usually that is ahead. Change it on a console along a side wall, or one that you read looking backward.
+- **Nose:** where the nose of the craft is, seen by someone who reads the dial. Usually that is ahead. Change it on a console along a side wall, or one that you read looking backward. Leave it at ahead on [cockpit plates](cockpit_plate.md): they know it from the first plate of their block.
 
 A console that lies on the floor is read from its low edge, one on the ceiling with your head back.
 

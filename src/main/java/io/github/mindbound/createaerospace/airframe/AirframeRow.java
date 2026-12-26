@@ -5,6 +5,7 @@ import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelSharing;
+import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -254,7 +255,7 @@ public final class AirframeRow {
         if (x == 0) {
             to.onRow = Math.max(to.onRow, top);
         }
-        if (y < to.left.length) {
+        if (y < to.left.length && !(s.getBlock() instanceof PlateBlock)) { // nobody walks on a console's sides
             to.left[y] = Math.max(to.left[y], left);
             to.right[y] = Math.max(to.right[y], right);
             to.top[y] = Math.max(to.top[y], y + high[1]);
