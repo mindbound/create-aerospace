@@ -47,7 +47,7 @@ public final class WireNetwork {
         }
     }
 
-    /** How far a pilot moves a stick (else pedals), -1 to 1 ({@link FittingsBlockEntity#steer}); {@code on} false: lets go of it. */
+    /** How far a pilot moves a stick (else pedals), -1 to 1 ({@link Controls#steer}); {@code on} false: lets go of it. */
     public record Steer(BlockPos at, boolean stick, boolean on, float x, float y) implements CustomPacketPayload {
         public static final Type<Steer> TYPE = new Type<>(CreateAerospace.id("steer"));
         public static final StreamCodec<ByteBuf, Steer> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Steer::at, ByteBufCodecs.BOOL, Steer::stick,
@@ -82,16 +82,16 @@ public final class WireNetwork {
     public static boolean steer(ServerPlayer player, Steer steer) {
         ServerLevel level = player.serverLevel();
         Device d = steer.stick ? Device.STICK : Device.PEDALS;
-        if (!level.isLoaded(steer.at) || !(level.getBlockEntity(steer.at) instanceof FittingsBlockEntity f) || !player.getUUID().equals(f.pilot(d))) {
+        if (!(Controls.at(level, steer.at) instanceof Controls c) || !player.getUUID().equals(c.pilot(d))) {
             if (steer.on) { // or a client that thinks so would go on
                 PacketDistributor.sendToPlayer(player, new Hold(steer.at, steer.stick, false));
             }
             return false;
         }
         if (steer.on) {
-            f.steer(d, player, steer.x, steer.y);
+            c.steer(d, player, steer.x, steer.y);
         } else {
-            f.letGo(d);
+            c.letGo(d);
         }
         return true;
     }

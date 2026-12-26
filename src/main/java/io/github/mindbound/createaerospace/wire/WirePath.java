@@ -46,9 +46,9 @@ public record WirePath(List<Vec3> places, List<Vec3> red, boolean isCut) {
         double r;
         if (Wires.place(level, s) == null) {
             return Vec3.ZERO;
-        } else if (level.getBlockEntity(s.pos()) instanceof FittingsBlockEntity f) {
-            other = vector(f.pointer(s.part()));
-            w = other.cross(vector(f.swing(s.part())));
+        } else if (Controls.at(level, s.pos()) instanceof Controls c) {
+            other = vector(c.pointer(s.part()));
+            w = other.cross(vector(c.swing(s.part())));
             r = s.part() == Wires.YAW ? BAR : HUB;
         } else if (level.getBlockEntity(s.pos()) instanceof SpoolBlockEntity spool) {
             other = vector(spool.axes().facing().getAxis() == Direction.Axis.Y ? Direction.EAST : Direction.UP); // on a leg along both shafts the two ends must agree

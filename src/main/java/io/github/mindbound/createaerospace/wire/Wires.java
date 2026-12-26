@@ -188,8 +188,7 @@ public final class Wires {
         return switch (at(level, s.pos)) {
             case AeroPanelBlockEntity panel when s.part == BEARING && panel.hasBearing() -> panel.collar().at();
             case SpoolBlockEntity x when s.part == SPOOL -> Vec3.atCenterOf(s.pos);
-            case FittingsBlockEntity f when s.part != BEARING && f.place(s.part) instanceof Vec3 in -> in.add(Vec3.atLowerCornerOf(s.pos));
-            case null, default -> null;
+            case null, default -> s.part != BEARING && Controls.at(level, s.pos) instanceof Controls c && c.place(s.part) instanceof Vec3 in ? in.add(Vec3.atLowerCornerOf(s.pos)) : null;
         };
     }
 
@@ -259,13 +258,13 @@ public final class Wires {
     // stands within 16 blocks of the pilot, another craft too; ask Sable for the center of mass if crafts with their weight at one end are wired wrong
     private static boolean follows(Level level, BlockPos bearing, Spot end) {
         WingHinges.Hinge h = WingHinges.at(level, bearing);
-        if (h == null || !(at(level, end.pos) instanceof FittingsBlockEntity f) || !f.hasPart(end.part) || end.part == PITCH && h.facing().getAxis() != Direction.Axis.Y) {
+        if (h == null || !(Controls.at(level, end.pos) instanceof Controls c) || !c.has(FittingsBlockEntity.Device.of(end.part)) || end.part == PITCH && h.facing().getAxis() != Direction.Axis.Y) {
             return isPlainAway(level, bearing);
         }
         List<WingPanels.Panel> flat = WingPanels.gather(level, end.pos).panels().stream().filter(p -> p.axes().facing().getAxis() == Direction.Axis.Y).toList();
         Vec3 by = Vec3.atLowerCornerOf(bearing.subtract(end.pos)), middle = flat.stream().map(p -> Vec3.atLowerCornerOf(p.rel())).reduce(Vec3.ZERO, Vec3::add).scale(1.0 / Math.max(1, flat.size()));
-        Direction red = f.red(FittingsBlockEntity.Device.of(end.part)), to;
-        boolean behind = by.subtract(middle).dot(Vec3.atLowerCornerOf(f.ahead(end.part).getNormal())) <= 0;
+        Direction red = c.red(FittingsBlockEntity.Device.of(end.part)), to;
+        boolean behind = by.subtract(middle).dot(Vec3.atLowerCornerOf(c.ahead(end.part).getNormal())) <= 0;
         if (h.facing().getAxis() == Direction.Axis.Y) {
             boolean up = end.part == PITCH ? behind : by.dot(Vec3.atLowerCornerOf(red.getNormal())) >= 0;
             if (end.part == YAW && h.axis() != null) { // a V-tail: each half is a fin too, and its trailing edge goes to a side as it is lowered
@@ -309,7 +308,7 @@ public final class Wires {
     public static double away(Level level, List<Pull> pulls, boolean held) {
         double away = 0;
         for (Pull p : pulls) {
-            away += level.getBlockEntity(p.source.pos) instanceof FittingsBlockEntity f ? p.way * (held ? f.held(p.source.part) : f.pull(p.source.part)) : 0;
+            away += Controls.at(level, p.source.pos) instanceof Controls c ? p.way * (held ? c.held(p.source.part) : c.pull(p.source.part)) : 0;
         }
         return Math.clamp(away, -15, 15);
     }

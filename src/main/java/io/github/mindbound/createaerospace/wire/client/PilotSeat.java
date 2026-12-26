@@ -6,7 +6,7 @@ import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.mixinhelpers.camera.camera_rotation.EntitySubLevelRotationHelper;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelKeys;
-import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
+import io.github.mindbound.createaerospace.wire.Controls;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import io.github.mindbound.createaerospace.wire.PilotHands;
 import io.github.mindbound.createaerospace.wire.WireNetwork;
@@ -112,8 +112,8 @@ public final class PilotSeat {
         } else {
             HANDS.rest();
         }
-        if (level.getBlockEntity(what.at()) instanceof FittingsBlockEntity f) {
-            f.take(d, player);
+        if (Controls.at(level, what.at()) instanceof Controls c) {
+            c.take(d, player);
         }
     }
 
@@ -125,8 +125,8 @@ public final class PilotSeat {
         if (tell) {
             PacketDistributor.sendToServer(new WireNetwork.Steer(at, d == Device.STICK, false, 0, 0));
         }
-        if (level != null && level.getBlockEntity(at) instanceof FittingsBlockEntity f) {
-            f.letGo(d);
+        if (level != null && Controls.at(level, at) instanceof Controls c) {
+            c.letGo(d);
         }
         LocalPlayer player = Minecraft.getInstance().player;
         if (!isFlying() && player != null && !toTell) {
@@ -149,7 +149,7 @@ public final class PilotSeat {
             return;
         }
         for (Device d : Device.values()) { // taken off its block
-            if (HELD.get(d) instanceof BlockPos at && !(level.getBlockEntity(at) instanceof FittingsBlockEntity f && f.has(d))) {
+            if (HELD.get(d) instanceof BlockPos at && !(Controls.at(level, at) instanceof Controls c && c.has(d))) {
                 drop(d, true);
             }
         }
@@ -166,7 +166,7 @@ public final class PilotSeat {
         for (Map.Entry<Device, BlockPos> e : HELD.entrySet()) {
             boolean stick = e.getKey() == Device.STICK;
             float right = stick ? HANDS.roll() : HANDS.yaw(), back = stick ? HANDS.pitch() : 0;
-            if (level.getBlockEntity(e.getValue()) instanceof FittingsBlockEntity f && (f.steer(e.getKey(), player, right, back) || due)) {
+            if (Controls.at(level, e.getValue()) instanceof Controls c && (c.steer(e.getKey(), player, right, back) || due)) {
                 PacketDistributor.sendToServer(new WireNetwork.Steer(e.getValue(), stick, true, right, back));
             }
         }
@@ -194,20 +194,20 @@ public final class PilotSeat {
         HANDS.move(mc.mouseHandler.getXVelocity() * way, mc.mouseHandler.getYVelocity() * way); // toward the pilot is back, whatever Invert Mouse says
         event.setMouseSensitivity(NO_TURN);
         event.setCinematicCameraEnabled(false);
-        if (swings && level != null && level.getBlockEntity(at) instanceof FittingsBlockEntity f && f.has(Device.STICK)) {
-            swings = swing(player, f, 1 - Math.exp(-0.5 * mc.getTimer().getRealtimeDeltaTicks()));
+        if (swings && level != null && Controls.at(level, at) instanceof Controls c && c.has(Device.STICK)) {
+            swings = swing(player, c, 1 - Math.exp(-0.5 * mc.getTimer().getRealtimeDeltaTicks()));
         }
     }
 
     // Turns the view a part of the way to where the stick points. False: it is there.
-    private static boolean swing(LocalPlayer player, FittingsBlockEntity f, double part) {
-        ClientSubLevel craft = Sable.HELPER.getContainingClient(f.getBlockPos());
-        Vec3 ahead = Vec3.atLowerCornerOf(f.ahead(Wires.ROLL).getNormal());
+    private static boolean swing(LocalPlayer player, Controls c, double part) {
+        ClientSubLevel craft = Sable.HELPER.getContainingClient(c.getBlockPos());
+        Vec3 ahead = Vec3.atLowerCornerOf(c.ahead(Wires.ROLL).getNormal());
         if (craft != null) {
             ahead = craft.renderPose().transformNormal(ahead);
         }
         // seated on a craft the view's angles are the craft's, for one who stands the world's: Sable turns the view by this
-        Quaterniond turned = EntitySubLevelRotationHelper.getEntityOrientation(player, c -> ((ClientSubLevel) c).renderPose(), 1, EntitySubLevelRotationHelper.Type.CAMERA);
+        Quaterniond turned = EntitySubLevelRotationHelper.getEntityOrientation(player, l -> ((ClientSubLevel) l).renderPose(), 1, EntitySubLevelRotationHelper.Type.CAMERA);
         if (turned != null) {
             ahead = JOMLConversion.toMojang(turned.transformInverse(JOMLConversion.toJOML(ahead)));
         }
