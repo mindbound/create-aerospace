@@ -16,6 +16,7 @@ import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aero.Readings.Attitude;
 import io.github.mindbound.createaerospace.cockpit.Instrument;
 import io.github.mindbound.createaerospace.cockpit.InstrumentPart;
+import io.github.mindbound.createaerospace.cockpit.PanelLight;
 import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.PlateItem;
 import io.github.mindbound.createaerospace.wire.client.WirePicking;
@@ -66,6 +67,7 @@ public final class CockpitClient {
             for (Instrument i : Instrument.values()) {
                 ConsoleClientApi.registerRenderer(i.type(), renderer);
             }
+            ConsoleClientApi.registerRenderer(PanelLight.kind(), new PanelLightRenderer());
             event.enqueueWork(() -> RadialWrenchMenu.registerBlacklistedBlock(AerospaceRegistry.COCKPIT_PLATE.getId())); // it would turn the first plate alone
         });
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAbove(VanillaGuiLayers.CROSSHAIR, CreateAerospace.id("instrument"), CockpitClient::draw));

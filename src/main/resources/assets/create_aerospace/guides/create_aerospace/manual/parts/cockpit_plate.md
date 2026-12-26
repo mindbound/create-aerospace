@@ -48,6 +48,19 @@ Compasses and horizons have to know where the nose is. The first plate of a bloc
 
 So begin with the floor or the front panel, and the dials on the side panels are right too. If you began with a side panel, the whole block has ahead on the wrong side, and so have the plates you went on to from there. Take them off and begin with the floor or the front. The setting "Nose" of the [instruments](instruments.md) stays at ahead.
 
+## Light at night
+
+The **Panel Light** is a part like the others, picked in the designer. It lights the whole cockpit, not only itself: the block gives as much light as the brightest Panel Light on its plates, at a full signal as much as glowstone.
+
+![The same cockpit at night, without and with a Panel Light](panel_light.png)
+
+*One light under the middle dials, off and on.*
+
+- Give it a frequency, and the same one to a switch, a lever or a knob. A lever or a knob dims it.
+- With **Invert** in the designer it is on without any signal, and a signal puts it out.
+
+On a console of Control Panels, or while it rides on a contraption of Create, it shines but lights nothing around it. If you want to see only the dials in the dark, use a glow ink sac on [them](instruments.md) instead.
+
 ## Worth knowing
 
 - Plates are solid. You can stand on them, water doesn't wash them away, and [hooks](wire_hook.md) and [servos](servo.md) hold on their backs.

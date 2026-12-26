@@ -10,6 +10,8 @@ import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.panel.PanelFaceGeometry;
 import dev.mccastle91.createcontrolling.panel.element.PanelElement;
 import dev.mccastle91.createcontrolling.util.McCompat;
+import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -24,6 +26,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -80,6 +83,20 @@ public final class PlateBlockEntity extends CreatePanelBlockEntity implements Tr
         if (level != null && !level.isClientSide) {
             level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
             getBlockState().updateNeighbourShapes(level, worldPosition, Block.UPDATE_ALL);
+            shine();
+        }
+    }
+
+    /**
+     * The block gives as much light as the brightest Panel Light on its plates, whichever of them is asked. On both sides: the game itself tells the clients of it with a whole
+     * chunk only, and Sable with none of a craft's. Not while it rides on a contraption: its place is one within that.
+     */
+    void shine() {
+        if (level != null && level.getBlockEntity(worldPosition) instanceof PlateBlockEntity block && block.consoles().contains(this) && level.getAuxLightManager(worldPosition) instanceof AuxiliaryLightManager lights) {
+            lights.setLightAt(worldPosition, block.consoles().stream().flatMap(c -> c.getLayout().elements().stream()).mapToInt(e -> e instanceof PanelLight light ? light.shownStrength() : 0).max().orElse(0));
+            if (Sable.HELPER.getContaining(level, worldPosition) instanceof SubLevel craft) {
+                craft.getPlot().getLightEngine().checkBlock(worldPosition); // the line above asks the world's own, which knows nothing of a craft
+            }
         }
     }
 
@@ -152,6 +169,9 @@ public final class PlateBlockEntity extends CreatePanelBlockEntity implements Tr
         asSaved = new HashMap<>();
         for (Tag piece : tag.getList("Pieces", Tag.TAG_COMPOUND)) {
             asSaved.put(((CompoundTag) piece).getInt("Slot"), NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), ((CompoundTag) piece).getCompound("State")));
+        }
+        if (level != null && level.isClientSide) {
+            shine();
         }
     }
 

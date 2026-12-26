@@ -27,6 +27,7 @@ import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.simulated_team.simulated.util.SimAssemblyHelper;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.cockpit.PanelLight;
 import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.PlateBlockEntity;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
@@ -46,6 +47,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
@@ -791,6 +793,67 @@ public final class PlateGameTests {
                         level.setBlock(q, Blocks.AIR.defaultBlockState(), 2);
                     }
                 })).thenSucceed();
+    }
+
+    private static PanelLight light(PanelBlockEntity c, boolean turned) {
+        PanelLight light = PanelLight.kind().create();
+        light.setPos(6, 10);
+        light.setInverted(turned);
+        if (!c.getLayout().addElement(light)) {
+            throw new IllegalStateException("no room for the light");
+        }
+        c.markLayoutChanged();
+        return light;
+    }
+
+    private static int given(ServerLevel level, BlockPos pos) {
+        return level.getBlockState(pos).getLightEmission(level, pos);
+    }
+
+    /** The brightest Panel Light of a block counts, by its signal, until it or its plate is gone; the light around follows, and a craft takes it along. */
+    @GameTest(template = FIELD)
+    public static void aPanelLightLightsTheCockpit(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(8, 3, 8)), on = pos.east(5);
+        build(level, pos, Direction.NORTH, Direction.DOWN, Direction.NORTH, Direction.EAST);
+        PlateBlockEntity block = at(level, pos);
+        assertTrue(helper, given(level, pos) == 0, "it shines without a light");
+        PanelLight one = light(block.piece(2), false), two = light(block.piece(3), true);
+        assertTrue(helper, given(level, pos) == 15, "with one that is on by itself it gives " + given(level, pos));
+        one.setReceivedStrength(7);
+        block.piece(2).elementChanged(one);
+        assertTrue(helper, given(level, pos) == 15, "with a weaker one switched on beside it it gives " + given(level, pos));
+        block.piece(3).getLayout().removeElement(two.id());
+        block.piece(3).markLayoutChanged();
+        assertTrue(helper, given(level, pos) == 7, "with the brighter one taken out it gives " + given(level, pos));
+        PanelBlock.takePiece(level, pos, block.piece(2));
+        assertTrue(helper, given(level, pos) == 0, "with its plate taken off it gives " + given(level, pos));
+
+        light(block, true);
+        block.piece(3).markLayoutChanged();
+        assertTrue(helper, given(level, pos) == 15, "with a plate without a light changed it gives " + given(level, pos));
+        block.onLoad();
+        assertTrue(helper, given(level, pos) == 15, "loaded again it gives " + given(level, pos));
+        level.setBlock(on, Blocks.STONE.defaultBlockState(), 3);
+        build(level, on.above(), Direction.NORTH, Direction.DOWN, Direction.NORTH);
+        light(at(level, on.above()), true);
+        List<BlockPos> all = List.of(on, on.above());
+        ServerSubLevel craft = SubLevelAssemblyHelper.assembleBlocks(level, on, all, BoundingBox3i.from(all));
+        BoundingBox3ic box = craft.getPlot().getBoundingBox();
+        BlockPos aboard = BlockPos.betweenClosedStream(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()).filter(q -> level.getBlockEntity(q) instanceof PlateBlockEntity).findFirst().orElseThrow().immutable();
+        assertTrue(helper, level.getBlockState(pos).hasDynamicLightEmission(), "loaded with its chunk it stays dark");
+        helper.startSequence().thenWaitUntil(() -> assertTrue(helper, level.getBrightness(LightLayer.BLOCK, pos.above()) == 14, "over it the light is " + level.getBrightness(LightLayer.BLOCK, pos.above()) + ", in it " + level.getBrightness(LightLayer.BLOCK, pos))).thenExecute(() -> {
+            assertTrue(helper, given(level, aboard) == 15 && given(level, on.above()) == 0, "aboard a craft it gives " + given(level, aboard) + ", where it was " + given(level, on.above()));
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+            level.setBlock(pos, state(Direction.DOWN, Direction.NORTH), 3);
+            assertTrue(helper, given(level, pos) == 0, "a new one in its place gives " + given(level, pos));
+        }).thenWaitUntil(() -> assertTrue(helper, level.getBrightness(LightLayer.BLOCK, aboard.above()) == 14, "over it aboard the craft the light is " + level.getBrightness(LightLayer.BLOCK, aboard.above()))).thenExecute(() -> {
+            PanelLight light = (PanelLight) at(level, aboard).getLayout().elements().stream().filter(e -> e instanceof PanelLight).findFirst().orElseThrow();
+            light.setReceivedStrength(15);
+            at(level, aboard).elementChanged(light);
+        }).thenWaitUntil(() -> assertTrue(helper, level.getBrightness(LightLayer.BLOCK, aboard.above()) == 0, "put out by a signal, aboard the craft the light is " + level.getBrightness(LightLayer.BLOCK, aboard.above()))).thenExecute(() -> {
+            SimAssemblyHelper.disassembleSubLevel(level, craft, aboard.below(), on, Rotation.NONE, false);
+        }).thenIdle(25).thenSucceed(); // Sable drops the emptied craft a few ticks later
     }
 
     /** As Sable asks: about a state, not about a block that stands somewhere. Looked up, the chunk at the world's origin would be loaded. */

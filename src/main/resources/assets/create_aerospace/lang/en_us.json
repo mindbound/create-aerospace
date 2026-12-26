@@ -418,6 +418,8 @@
   "gui.create_controlling.element.create_aerospace.heading": "Heading Indicator",
   "gui.create_controlling.add.create_aerospace.vertical_speed": "Climb",
   "gui.create_controlling.element.create_aerospace.vertical_speed": "Vertical Speed Indicator (m/s)",
+  "gui.create_controlling.add.create_aerospace.panel_light": "Panel light",
+  "gui.create_controlling.element.create_aerospace.panel_light": "Panel Light (lights the cockpit)",
   "gui.create_controlling.add.create_aerospace.lift_gauge": "Lift, stall",
   "gui.create_controlling.element.create_aerospace.lift_gauge": "Lift Gauge (warns of a stall)",
   "gui.create_controlling.add.create_aerospace.height_over_ground": "Ground",

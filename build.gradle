@@ -179,7 +179,23 @@ dependencies {
         }
         into "${dir}/mods"
     }
-    tasks.matching { it.name == "run${run}" }.configureEach { dependsOn sync }
+    tasks.matching { it.name == "run${run}" }.configureEach {
+        dependsOn sync
+        // Aeronautics doesn't ask to load after Create, though it is often the one that sets up Create's blocks. Create
+        // then fills the same list from another thread, and now and then the run dies while loading: "Found unused
+        // register callbacks", then "An uncaught parallel processing error". To go once its neoforge.mods.toml says AFTER.
+        doFirst {
+            def config = file("${dir}/config/fml.toml")
+            def text = config.exists() ? config.getText('UTF-8') : ''
+            def order = 'aeronautics = ["+create"]'
+            if (!text.contains(order)) {
+                def table = '[dependencyOverrides]\n'
+                text = text.replaceAll(/(?m)^\s*dependencyOverrides = \{\}\R?/, '').replace('\r\n', '\n')
+                config.parentFile.mkdirs()
+                config.setText(text.contains(table) ? text.replace(table, table + order + '\n') : text + '\n' + table + order + '\n', 'UTF-8')
+            }
+        }
+    }
 }
 
 // Every game test run starts from a fresh world.

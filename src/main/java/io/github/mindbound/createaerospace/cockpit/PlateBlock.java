@@ -44,6 +44,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -219,6 +220,19 @@ public class PlateBlock extends WrenchablePanelBlock implements TransformableBlo
     // Asked by the state alone, as Sable's engine does, a console says it lies on the floor.
     public static VoxelShape alone(BlockState state) {
         return ConsoleShapes.collision(state, ConsoleShape.FLAT);
+    }
+
+    // ---- light, from Panel Lights
+
+    @Override
+    public boolean hasDynamicLightEmission(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getLightEmission(BlockState state, BlockGetter level, BlockPos pos) {
+        AuxiliaryLightManager lights = level.getAuxLightManager(pos);
+        return lights == null ? 0 : lights.getLightAt(pos);
     }
 
     /** Consoles are tilted so; plates stay flat, and as they were put. Create's own answer would turn the first one. */
