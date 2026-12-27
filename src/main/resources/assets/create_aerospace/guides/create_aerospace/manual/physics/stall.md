@@ -44,4 +44,4 @@ Two [instruments](../parts/instruments.md) help. The airspeed indicator has a re
 
 ## Getting out of it
 
-Let the nose drop. The angle of attack falls, the speed grows and the wing lifts again. Pulling up holds it in the stall.
+Let the nose drop. The angle of attack falls, the speed grows and the wing lifts again. Pulling up holds it in the stall. How that goes in flight, by the dials: [Flying by instruments](../start/flying_by_instruments.md).

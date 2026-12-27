@@ -42,6 +42,8 @@ They need no power. The tilt indicator and the engine gauge are linked once with
 
 **Step on the ball.** If it lies to the right, push the right pedal; if it lies to the left, the left one.
 
+How to use them together, to hold a height, turn to a heading and land: [Flying by instruments](../start/flying_by_instruments.md).
+
 ## Keep clear of the stall
 
 ![Airspeed, lift gauge and height over ground](stall_dials.png)
@@ -63,9 +65,9 @@ The lift gauge sends a redstone signal when its hand is in the red. To hear it:
 
 1. Open the designer, pick the lift gauge and set its frequency, as you would for a switch.
 2. Place a Redstone Link on your craft, set the same frequency and make it a receiver.
-3. Put a bell beside the link.
+3. Put a bell beside the link. A bell weighs 1 kpg: on a light craft put it near the nose and look at the diagram again, or take a lamp on the panel in its place, which weighs nothing.
 
-The bell strikes once when the hand goes into the red, and once a second for as long as the wing is stalled. In between the signal is steady at 15. It ends when the hand is well back in the yellow. A lamp of Control Panels on the same frequency shows it too.
+The bell strikes once when the hand goes into the red, and once a second for as long as the wing is stalled. In between the signal is steady at 15. It ends when the hand is well back in the yellow. A lamp on the same frequency shows it too.
 
 ## Height over ground
 

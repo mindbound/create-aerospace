@@ -12,7 +12,7 @@ Nothing here needs rotation or power, except [spools](parts/spool.md), which car
 **Where to begin**
 
 - To fly something today: [A first glider](start/first_glider.md), then [Steering it](start/steering.md).
-- To take off with an engine: [A light plane](start/light_plane.md).
+- To take off with an engine: [A light plane](start/light_plane.md), then [Flying by instruments](start/flying_by_instruments.md).
 - To hover and land on a spot: [Vertical flight](start/vertical_flight.md).
 - To know why it flies: start with [Lift and drag](physics/lift_and_drag.md) and read on from there.
 - To look up a block or an item: [Parts](parts/index.md).

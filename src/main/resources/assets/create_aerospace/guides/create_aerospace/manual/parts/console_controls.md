@@ -52,6 +52,7 @@ These work well beside a stick. Each needs a Redstone Link with the same frequen
 | For | On the console | Put the Redstone Link |
 |---|---|---|
 | Throttle | T-Handle Lever, with **Invert** on | on an Analog Transmission. The engine is on its shaft, the propeller on its cogwheel. Lever forward is full speed, lever back stops the propeller |
+| Engine on and off | Toggle Switch, with **Invert** on | on a clutch between engine and propeller |
 | Landing flaps | T-Handle Lever | on the side of a centering servo that turns both flaps down |
 | Trim | two Push Buttons | one on each side of a holding servo |
 | Wheel brake | T-Handle Lever, or a switch for all or nothing | on top of the Wheel Mount |

@@ -14,6 +14,7 @@ navigation:
 | Airspeed | speed through the air, not over the ground |
 | Angle of attack | angle between the wing and the oncoming air |
 | Aspect ratio | span² / area. High: long and narrow |
+| Bank | lean to one side; also to lean |
 | Body drag | drag of everything on a craft that isn't wing, given as an area |
 | Camber | how much a section is curved |
 | Canard | a small wing ahead of the main wing |
@@ -23,6 +24,7 @@ navigation:
 | Downwash | air pushed down behind a wing |
 | Drag | force along the oncoming air |
 | Elevator | flap on the tail, for pitch |
+| Flare | pulling the nose up a little right before touching down, to land softly |
 | Heading | the way the nose points, in degrees from north, clockwise |
 | Incidence | angle at which a wing is set on the craft |
 | Indicated airspeed | what the airspeed indicator shows: less than the true speed in thin air |
@@ -44,6 +46,7 @@ navigation:
 | Skin | what airframe covers close a body with |
 | Span | from tip to tip |
 | Stall | the air breaks away and lift falls |
+| Standard turn | a turn of 12 degrees a second, a full circle in 30 seconds |
 | Static margin | how far the neutral point lies behind the center of mass |
 | Station | a place along the span where a design sets its values |
 | Strip | a slice of a wing, an eighth of a block wide |
