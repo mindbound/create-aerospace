@@ -72,6 +72,12 @@ public final class PilotPart extends PanelElement {
 
     // ---- clicks ----------------------------------------------------------------------------------------------------
 
+    /** By a name computers would find a value that is always 0: see {@link #isTransmitter}. What is steered they get from the plate. */
+    @Override
+    public boolean nameable() {
+        return false;
+    }
+
     @Override
     public boolean takesClicks() { // or one goes through it to a lever behind
         return true;
@@ -230,6 +236,7 @@ public final class PilotPart extends PanelElement {
 
     @Override
     protected void loadOptions(CompoundTag tag, HolderLookup.Provider registries) {
+        setName(""); // one from before it had none
         for (int k = 0; k < links.length; k++) {
             links[k] = tag.contains(names().get(k)) ? FrequencyPair.load(tag.getCompound(names().get(k)), registries) : FrequencyPair.EMPTY;
         }

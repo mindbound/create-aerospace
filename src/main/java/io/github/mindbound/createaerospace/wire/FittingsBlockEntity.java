@@ -38,7 +38,7 @@ import java.util.stream.IntStream;
  * What sits on a {@link FittingsBlock}'s face: hooks, and one of each {@link Device}, on a grid of 4 x 4 tiles (4 x 4 pixels each), counted
  * i + 4 j along the block's own u and v, which its state turns. The red side of a device is on the right as it points (seen from outside), the blue one on the
  * left; on a mirrored block the other way round. A servo's pull is -15 to 15: centering, the redstone into the red side less that into the blue side; holding,
- * where that difference has moved it, at a full signal by one a second.
+ * where that difference has moved it, at a full signal by one a second. A computer's pull comes on top.
  */
 public final class FittingsBlockEntity extends BlockEntity implements PartialSafeNBT, SpecialBlockEntityItemRequirement, IHaveGoggleInformation, Controls {
 
@@ -49,11 +49,18 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
     private static final float EASE = 2.25f;
     /** Parts of a step of pull, as a holding servo counts them: the strongest signal, times the ticks of a second. */
     private static final int PARTS = 15 * 20, MOST_HELD = 15 * PARTS;
+    /** Ticks that a computer's pull lasts without a new one, as a script that stops can't take it back: twice what Gadgets & Gizmos' On Interval waits if left alone. */
+    public static final int LASTS = 40;
+    /** What less of it than this has changed isn't told to the clients. */
+    private static final double SHOWN = 0.15;
 
     private int hooks; // a bit for each tile
     private final int[] devices = {-1, -1, -1}; // the first tile of each and its turn times 16; -1: there is none
     private int shown; // what comes in as the clients know it: red + 16 * blue + 256 if something comes in where the servo doesn't read it
     private @Nullable Integer held; // the pull of a holding servo, in PARTS; null: it is centring
+    private double computed; // a computer's pull, until that tick (server)
+    private long until;
+    private float computedShown; // as the clients know it
     private float arm, armBefore; // client: the pull as the arm shows it
     private final Grips grips = new Grips();
     private @Nullable VoxelShape shape;
@@ -262,6 +269,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
         setChanged();
         if (level != null && !level.isClientSide) {
             Wires.changed();
+            invalidateCapabilities(); // what a computer beside it can call
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
             if (redstone) { // dust beside it runs to it or no longer does
                 getBlockState().updateNeighbourShapes(level, worldPosition, Block.UPDATE_CLIENTS);
@@ -403,9 +411,22 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
         return level == null || !level.isLoaded(from) ? 0 : Mth.clamp(level.getSignal(from, side), 0, 15);
     }
 
-    /** The pull now (server): a centring servo's as the redstone is, a holding one's where it stands. */
+    /** The pull now (server): a centring servo's as the redstone is, a holding one's where it stands, and what a computer adds. */
     public double pull() {
-        return isHolding() ? held() : !has(Device.SERVO) ? 0 : signal(red()) - signal(red().getOpposite());
+        return !has(Device.SERVO) ? 0 : Math.clamp((isHolding() ? held() : signal(red()) - signal(red().getOpposite())) + computed(), -15, 15);
+    }
+
+    /** What a computer adds now (server). */
+    private double computed() {
+        return level != null && level.getGameTime() < until ? computed : 0;
+    }
+
+    /** A computer's pull (server), -15 to 15, for the next {@link #LASTS} ticks. Never saved. */
+    public void compute(double pull) {
+        if (level != null) {
+            computed = Double.isFinite(pull) ? Math.clamp(pull, -15, 15) : 0;
+            until = level.getGameTime() + LASTS;
+        }
     }
 
     public boolean isHolding() {
@@ -446,6 +467,11 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
             level.blockEntityChanged(worldPosition);
             told |= level.getGameTime() % 20 == 0 || Math.abs(held()) == 15; // the clients count on by themselves, but a server that lags counts slower
         }
+        double adds = computed();
+        if (Math.abs(adds - computedShown) > SHOWN || adds == 0 && computedShown != 0) {
+            computedShown = (float) adds;
+            told = true;
+        }
         if (level != null) {
             checkGrips(level);
         }
@@ -457,9 +483,14 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
     public void clientTick() {
         move();
         armBefore = arm;
-        arm += Mth.clamp((isHolding() ? (float) held() : (shown & 15) - (shown >> 4 & 15)) - arm, -EASE, EASE);
+        arm += Mth.clamp((float) shownPull() - arm, -EASE, EASE);
         grips.ease(Device.STICK);
         grips.ease(Device.PEDALS);
+    }
+
+    /** The pull as a client knows it. */
+    private double shownPull() {
+        return Math.clamp((isHolding() ? held() : (shown & 15) - (shown >> 4 & 15)) + computedShown, -15, 15);
     }
 
     /** The pull as the arm shows it, -1 to 1. */
@@ -475,10 +506,13 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
         tooltip.add(Component.literal("    ").append(Component.translatable("create_aerospace.servo.goggles")));
         int red = shown & 15, blue = shown >> 4 & 15;
         tooltip.add(line("create_aerospace.servo.goggles.signals", red, blue));
-        double pull = isHolding() ? held() : red - blue;
-        String much = isHolding() ? String.format(Locale.ROOT, "%.1f", Math.abs(pull)) : String.valueOf(Math.abs(red - blue));
+        double pull = shownPull();
+        String much = isHolding() || computedShown != 0 ? String.format(Locale.ROOT, "%.1f", Math.abs(pull)) : String.valueOf(Math.abs(red - blue));
         tooltip.add(line("create_aerospace.servo.goggles." + (isHolding() ? "holding" : "centering")));
         tooltip.add(line("create_aerospace.servo.goggles." + (pull == 0 ? "rest" : pull > 0 ? "red" : "blue"), much));
+        if (computedShown != 0) {
+            tooltip.add(line("create_aerospace.servo.goggles.computer", String.format(Locale.ROOT, "%.1f", Math.abs(computedShown)), Component.translatable("create_aerospace.servo.goggles.computer." + (computedShown > 0 ? "red" : "blue"))));
+        }
         if ((shown & 256) != 0) {
             tooltip.add(line("create_aerospace.servo.goggles.elsewhere"));
         }
@@ -521,6 +555,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
         }
         held = has(Device.SERVO) && tag.contains("Held", Tag.TAG_ANY_NUMERIC) ? (Integer) Mth.clamp(tag.getInt("Held"), -MOST_HELD, MOST_HELD) : null;
         shown = tag.getInt("Signals") & 511;
+        computedShown = tag.getFloat("Computed");
         for (Device d : Device.values()) {
             grips.told(d, has(d) && tag.hasUUID(d.key + "Pilot") ? tag.getUUID(d.key + "Pilot") : null, tag.getFloat(d.key + "X"), tag.getFloat(d.key + "Y"));
         }
@@ -536,6 +571,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
             tag.putFloat(d.key + "X", g.x);
             tag.putFloat(d.key + "Y", g.y);
         });
+        tag.putFloat("Computed", computedShown);
         return tag;
     }
 

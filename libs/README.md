@@ -20,3 +20,6 @@ Mods Aerospace has code for but runs without go to `libs/optional/` the same way
 into a dev run only with `-Poptional`:
 
 - `create_atmospherics-<version>.jar`: Create: Atmospherics, for its wind
+- `drivebysable-<version>.jar`: Drive-By-Sable, for its cables on cockpit plates
+- `gadgets-and-gizmos-bundled-<version>.jar`: Gadgets & Gizmos, for its computers. Only its library (MIT), nested inside, is compiled against
+- `cc-tweaked-1.21.1-forge-<version>.jar`: CC: Tweaked, for the scripts of those computers

@@ -8,9 +8,9 @@ navigation:
 
 # The ACC in the cockpit
 
-The mod Gadgets & Gizmos has a block that computes, the **Advanced Control Computer**, or ACC. In its editor you join small boxes, called nodes, with wires: one reads the craft, others work something out, the last ones write to a panel or send redstone. It needs no power and weighs next to nothing.
+The mod Gadgets & Gizmos has a block that computes, the **Advanced Control Computer**, or ACC. In its editor you join small boxes, called nodes, with wires: one reads the craft, others work something out, the last ones write to a panel or move a servo. It needs no power and weighs next to nothing.
 
-This page builds two things with it on [the light plane](light_plane.md): a text on the panel, and a **wing leveler**. That one holds the wings level while you have your hands elsewhere. Both were flown with version 2.2.4 of the mod.
+It reads our cockpit plates and moves our servos by itself, without redstone or links between them. This page builds two things with it on [the light plane](light_plane.md): a text on the panel, and a **wing leveler**. That one holds the wings level while you have your hands elsewhere. Both were flown with version 2.2.4 of the mod.
 
 ![The computer's text on the panel, in a turn and after the leveler brought the wings back](acc.png)
 
@@ -21,23 +21,17 @@ This page builds two things with it on [the light plane](light_plane.md): a text
 | Part | On the light plane |
 |---|---|
 | Advanced Control Computer | on the 7th block, right behind the seat |
-| Gimbal Sensor | on the 8th block. It feels how far the craft leans |
 | [Servo](../parts/servo.md) | on the 11th block |
-| 2 Redstone Links | on the 10th and the 12th block, before and behind the servo |
-| Display Link | on top of the computer, but only once the plane is assembled |
 | **Board** and **Rocker** | parts of Control Panels, on the front and the left plate |
 
-Together they weigh 2 kpg, most of it behind the wing. That's why the plane gets a stronger engine and another angle of the tail with them.
+Together they weigh 0.1 kpg, so the engine and the tail stay as they are.
 
 ## Put them in
 
 1. **Take the plane apart.** Land on flat ground. Put a Physics Assembler on the 13th block, pull its lever, and break the assembler. The skin and the Honey Glue stay.
-2. **Open the skin.** It hides the row. Stand on the row near the tail, take a wrench in your **off hand** and keep the other hand empty. Then sneak and click the **top** of the skin ahead of you: it opens from end to end. Put the wrench away.
-3. Set the motor to **200** rpm. On the diagram click the tail, go to the Chord tab, click **+** twice for an incidence of **5** degrees, and click **Apply**.
-4. Put the computer and the sensor on the row.
-5. Put the **servo** on. Click it with a wrench until its red side is toward the nose. Leave it centering.
-6. Put the two **links** before and behind it. Click each with a wrench, so that it receives.
-7. Lay a [control wire](../parts/control_wire.md) from the servo to each aileron. Lay the one to the left aileron twice, so that it is crossed. The wires from the stick stay as they are: the pulls of both add up.
+2. **Open the skin.** It hides the row. Stand on the row near the tail, take a wrench in your **off hand** and keep the other hand empty. Then sneak and click the **top** of the skin ahead of you: it opens from end to end. Put the wrench away, and leave the skin open until the graph is done.
+3. Put the computer and the servo on the row. Leave the servo centering.
+4. Lay a [control wire](../parts/control_wire.md) from the servo to each aileron. Lay the one to the **left** aileron twice, so that it is crossed. Now a pull to the red side leans the plane to the right. The wires from the stick stay as they are: the pulls of both add up.
 
 ![The open body with the parts on its row](acc_parts.png)
 
@@ -45,18 +39,14 @@ Together they weigh 2 kpg, most of it behind the wing. That's why the plane gets
 
 ## On the panel
 
-1. Sneak and click the left plate with an empty hand, and put a **Rocker** beside the engine's switch, on the side of the seat. On the other side it hides the airspeed. Turn **Invert** on for it: now it sends while it is off.
+1. Sneak and click the left plate with an empty hand, and put a **Rocker** beside the engine's switch, on the side of the seat. On the other side it hides the airspeed. Type `Leveler` as its **name**. It needs no frequency.
 2. Open the front plate the same way. Remove the three lower dials, drag the upper three down by 6 pixels, and put a **Board** above them, one pixel from the left edge. You lose turn and slip, heading and vertical speed.
-3. Give the Rocker and the two links a frequency each, three different ones, and none of them the one of the engine. For the Rocker click one of its two squares and **drag** the items from your inventory onto them.
 
-**Choose frequencies that no other craft has.** The computer's links reach any distance, so a copy of your plane obeys them too.
+The computer finds a part by its name. Name it before you go on: a new name later cuts its wires.
 
 ## Assemble it
 
-1. Put the assembler on the 13th block again, assemble the plane and break the assembler. The Honey Glue must reach over the computer and the sensor too, or they stay behind. The diagram now says about 14.5 kpg, a static margin of +7 % and 8.7 m/s hands off.
-2. Only now take a **Display Link**, click the front plate with it, and then the top of the computer.
-
-**After each later assembly** break the Display Link and put it on again, as it has lost its panel. And if the nose points another way than the last time, go through both tables of directions on this page again. With the old settings the leveler can lean the plane over instead of leveling it.
+Put the assembler on the 13th block again, assemble the plane and break the assembler. The Honey Glue must reach over the computer and the servo too, or they stay behind.
 
 ## The editor
 
@@ -66,86 +56,75 @@ Sneak and click the computer with both hands empty. The first time choose **Blan
 - **Join two nodes:** drag from a port on the right side of a node to a port on the left side of another. An input holds one wire, a new one takes the place of the old one. If you let go beside the port, a list of nodes opens: Escape closes it.
 - **White ports** tell *when* something happens, the colored ones carry *values*.
 - **Set a value:** click its row on the node, type, press Enter.
-- **Set a frequency:** have the two items in your inventory. Click one of the two squares on the node. A box opens: click an item, then **A** or **B**. You keep the item. The order counts: **A** is the square that a link calls Frequency #1, **B** is #2.
+- **Move the view:** drag with the right mouse button. The wheel zooms.
 - **Save**, at the top left, before you close the editor. Closed without that, your changes are gone, and nothing warns you.
 
-**Read the sensor.** Both graphs begin with this:
+**Pick a block.** Three of the nodes need one, and picking works only aboard:
 
-1. Add **Get Data** and click its row **Target**. A window opens.
-2. Click the small tab with the grass block. It shows your craft, and it is there only while the craft is assembled.
-3. The skin of the plane hides the sensor. Click **Filters** and turn on **Sensors**: now only the Gimbal Sensor is left. Click **Filters** again to close the list.
-4. Click any side of the sensor, then the small tick at the bottom right.
-5. On the node, click the line **> Gimbal Sensor**. It opens, and you see the ports.
+1. Click the node's row **Target**. A window opens.
+2. Click the small tab with the grass block. It shows your craft, and it is there only while the craft is assembled. Drag to turn it, the wheel zooms.
+3. Click the block. The line at the bottom says what you have hit: **Cockpit Plate** or **Wire Fittings**, which is the servo. A wrong one goes away with the red **x** on the right. The plates can be clicked through the glass of the canopy.
+4. Click the small tick at the bottom right.
+5. On the node, click the line with **>** and the block's name. It opens, and you see the ports, in no order.
 
-Which port is the lean depends on the way the nose pointed when you **assembled** the craft:
+## The graph
 
-| Nose to the | Lean | A positive number means |
-|---|---|---|
-| north | Angle Z | the right wing is low |
-| east | Angle X | the right wing is low |
-| south | Angle Z | the left wing is low |
-| west | Angle X | the left wing is low |
+| Node | Set |
+|---|---|
+| **Get Data** | Target: the plates |
+| **On Interval** | Period 8 |
+| **Compare** | nothing: it asks whether A is 0 |
+| **PID Controller** | P 0.033 |
+| **Clamp** | Min −0.33, Max 0.33 |
+| **Set Data** | Target: the servo |
+| **Round** | nothing |
+| **Join Text** | A: `Roll ` with a space |
+| **Set Data**, a second one | Target: the plates |
 
-## A text on the panel
+The leveler:
 
 | From | To |
 |---|---|
-| Get Data: the lean | Convert Angle: Angle |
-| Convert Angle: Angle | Round: Value |
-| Round: Value | Join Text: B |
-| Join Text: Value | Make List: Value 1 |
-| Make List: List | Display Link Output: Lines |
-| On Interval: white | Display Link Output: white |
-
-Type `Roll ` with a space into **A** of Join Text. The text is drawn anew once a second.
-
-**A second line, for the height:** add another Round and another Join Text. **Y** of Get Data goes to the Round, the Round to **B** of the Join Text, and `Alt ` into its **A**. Then click **Add Input** on Make List and join the text to the new input.
-
-Any number that the computer knows can go there, such as the fuel in a tank: add another Get Data and pick that block.
-
-## The wing leveler
-
-| From | To |
-|---|---|
-| Get Data: the lean | Convert Angle: Angle |
-| Convert Angle: Angle | PID Controller: Actual |
-| Redstone Link Input: Active | PID Controller: Reset |
+| Get Data: Flight Roll | PID Controller: Actual |
+| Get Data: Console Leveler Left | Compare: A |
+| Compare: Value | PID Controller: Reset |
 | PID Controller: Value | Clamp: Value |
-| Clamp: Value | On Value Change: Value |
-| Clamp: Value | first Redstone Link Output: Value |
-| Clamp: Value | -x: Value |
-| -x: Value | second Redstone Link Output: Value |
-| On Value Change: white | first Redstone Link Output: white |
-| first Redstone Link Output: white | second Redstone Link Output: white |
+| Clamp: Value | first Set Data: Command |
+| On Interval: white | first Set Data: white |
 
-1. PID Controller: **P** 0.5, the other numbers stay 0. So each two degrees of lean give one step of the servo.
-2. Clamp: **Min** −5, **Max** 5. The leveler uses only 5 of the servo's 15 steps, and you can always overpower it.
-3. Give the Redstone Link Input the frequency of the Rocker, and the two outputs those of the links beside the servo:
+And the text on the panel:
 
-| Nose at assembly | The first output goes to | The second to |
-|---|---|---|
-| north or east | the servo's red side | the blue side |
-| south or west | the servo's blue side | the red side |
+| From | To |
+|---|---|
+| Get Data: Flight Roll | Round: Value |
+| Round: Value | Join Text: B |
+| Join Text: Value | second Set Data: Console Line 1 Front |
+| first Set Data: white | second Set Data: white |
 
-**Try it on the ground:** type 20 into **Target** of the PID Controller, save, and switch the leveler on. Now it wants to lean the plane to the side that is low in the first table. The aileron on that side goes up a little, the other one down. If it is the other way round, switch the leveler off, exchange the two frequencies, save, and switch it on again. At the end switch it off, type 0 into Target and save.
+So every eight ticks the computer reads the lean and pulls the ailerons against it: two degrees of lean are one step of the servo's 15. Clamp lets it have 5 of them, and you can always overpower it. While the Rocker is off, Compare holds the PID Controller at 0.
 
-**Save only while the leveler is off.** A Save puts both outputs back to 0, and they send again only when the number changes.
+**A second line, for the height:** add another Round and another Join Text. **Flight Altitude** of Get Data goes to the Round, the Round to **B** of the Join Text with `Alt ` in its **A**, and its Value to **Console Line 2 Front**. Everything else that the plates tell is listed in [Values for computers](../reference/computers.md).
+
+**Try it on the ground:** type 20 into **Target** of the PID Controller, save, and click the Rocker. Now it wants to lean the plane to the right: the right aileron goes up a little, the left one down. If it is the other way round, the wrong wire is crossed. At the end click the Rocker again, type 0 into Target and save.
 
 ## In flight
 
-Close the skin first, with the same click that opened it: open panels cost drag. Then climb to 60 blocks. Lean the plane by 25 degrees, center the stick and switch the leveler on. After two and a half seconds the lean is 7 degrees, after six seconds it is 1, and there it stays. The plane sinks by 6 blocks meanwhile, then it climbs again by itself. Without the leveler it goes on turning.
+Close the skin first, with the same click that opened it: open panels cost drag. Then climb to 60 blocks. Lean the plane by 25 degrees, center the stick and switch the leveler on. After three seconds the lean is 4 degrees, after five it is 1, and soon it is 0. The plane sinks by 10 to 15 blocks before it climbs again by itself. Without the leveler it goes on turning.
 
 What it doesn't do:
 
-- **It doesn't bring back your heading.** With the last degree of lean the nose even wanders on, by some 40 degrees a minute.
-- **It doesn't hold the height or the nose.** You can always push harder than the leveler: four seconds of full stick lean the plane by 48 degrees. Let go then, and the wings are level again after three seconds, but the nose has dropped to 34 degrees below the horizon by then. With nobody at the stick the plane hit the ground 38 blocks lower. So pull, as told in [Flying by instruments](flying_by_instruments.md).
+- **It doesn't bring back your heading.** The plane flies on wherever the nose points once the wings are level.
+- **It doesn't hold the height or the nose.** You can always push harder than the leveler: four seconds of full stick lean the plane by 40 degrees. Let go then, and the wings are level again after three seconds, but the nose has dropped to 26 degrees below the horizon by then. With nobody at the stick the plane kept diving, and hit the ground 27 blocks lower. So pull, as told in [Flying by instruments](flying_by_instruments.md).
+
+Switch it off, and the servo lets go at once. If the computer itself is gone, it lets go after two seconds.
+
+The graph has to be made only once. Take the plane apart later and assemble it again, and it goes on working.
 
 ## If nothing happens
 
 - **You closed the editor without Save.**
-- **No white wire** goes into the output, or none goes on from the first output to the second.
+- **No white wire** goes from On Interval to the first Set Data, or none goes on to the second.
 - **Clamp stands at 0 and 0**, as every new one does.
-- **The two items of a frequency are the other way round.**
-- **X** or **Z** is wired in place of **Angle X** or **Angle Z**. Those are the block's place in the world.
-- **The text doesn't come:** a text alone doesn't fit into **Lines**, it needs Make List. Or the Display Link was put on before the craft was assembled.
+- **The Rocker got its name later** than the graph. Look into Get Data: is the wire at *Console Leveler Left* still there?
+- **The second line stays empty:** its text goes to *Line 2*, not to *Line 1*.
 - **The computer took your keys:** a plain click on it does that. Click it once more.

@@ -31,6 +31,8 @@ It goes on any solid face: floor, wall or ceiling. One servo fits on a face, bes
 | 9 | 3 | 6 |
 | 15 | 15 | 0 |
 
+A computer can add a pull of its own to that: [Values for computers](../reference/computers.md).
+
 The pull goes from −15 to 15, and each step turns the flap by a fifteenth of the way to its stop. A lever gives the full pull. An analog lever or a comparator gives the steps between.
 
 **Only these two sides count.** Redstone from above, from below, from the front, from behind or through the block it stands on does nothing. This lets you put servos close together.

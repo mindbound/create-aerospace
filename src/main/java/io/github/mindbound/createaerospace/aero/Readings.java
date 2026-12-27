@@ -39,11 +39,16 @@ public final class Readings {
         double dt = now.time - last.time;
         Vector3D velocity = now.at.subtract(last.at).scalarMultiply(1 / dt), old = last.at.subtract(before.at).scalarMultiply(1 / (last.time - before.time));
         Vector3D acceleration = velocity.subtract(old).scalarMultiply(2 / (now.time - before.time)); // each velocity is the one halfway
+        return new Motion(velocity, acceleration, spin(last, now));
+    }
+
+    /** How fast it turns from one place to the next, about the world's axes. */
+    public static Vector3D spin(Place last, Place now) {
         // the turn from last to now, now * conjugate(last), is a small one: twice its vector part, whichever of the two signs a quaternion comes with
         double x = now.x * last.w - now.w * last.x - now.y * last.z + now.z * last.y, y = now.y * last.w - now.w * last.y - now.z * last.x + now.x * last.z,
                 z = now.z * last.w - now.w * last.z - now.x * last.y + now.y * last.x, w = now.w * last.w + now.x * last.x + now.y * last.y + now.z * last.z;
         double s = FastMath.sqrt(x * x + y * y + z * z), angle = 2 * FastMath.atan2(s, FastMath.abs(w));
-        return new Motion(velocity, acceleration, s < 1e-12 ? Vector3D.ZERO : new Vector3D(FastMath.copySign(angle / s / dt, w), new Vector3D(x, y, z)));
+        return s < 1e-12 ? Vector3D.ZERO : new Vector3D(FastMath.copySign(angle / s / (now.time - last.time), w), new Vector3D(x, y, z));
     }
 
     /** How a craft's middle moves, out of how a place aboard does, and the arms from the middle to there at the last two of its places: a craft that turns on the spot goes nowhere. */

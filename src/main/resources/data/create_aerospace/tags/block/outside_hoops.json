@@ -27,6 +27,146 @@
     {
       "id": "offroad:wheel_mount",
       "required": false
+    },
+    {
+      "id": "createthrusters:thruster",
+      "required": false
+    },
+    {
+      "id": "createthrusters:celebration_thruster",
+      "required": false
+    },
+    {
+      "id": "createthrusters:rcs_thruster",
+      "required": false
+    },
+    {
+      "id": "createthrusters:creative_rcs_thruster",
+      "required": false
+    },
+    {
+      "id": "createthrusters:thruster_bearing",
+      "required": false
+    },
+    {
+      "id": "createthrusters:aileron_bearing",
+      "required": false
+    },
+    {
+      "id": "createthrusters:vector_bearing",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:thruster",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:creative_thruster",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:ion_thruster",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:vector_thruster",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:liquid_vector_thruster",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:creative_vector_thruster",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:solid_fuel_thruster",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:rcs_thruster",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:single_rcs_thruster",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:wing",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:tempered_wing",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:copycat_wing",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:copycat_wing_8",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:copycat_wing_12",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:symmetric_wing",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:symmetric_copycat_wing",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:symmetric_copycat_wing_8",
+      "required": false
+    },
+    {
+      "id": "createpropulsion:symmetric_copycat_wing_12",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:smart_vector_thruster",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:smart_vector_thruster_small",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:smart_vector_ion_thruster",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:smart_vector_ion_thruster_small",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:creative_smart_vector_thruster",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:creative_smart_vector_thruster_small",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:smart_vector_engine_extension",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:copycat_integrated_sail_i",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:copycat_integrated_sail_ii",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:copycat_integrated_sail_iii",
+      "required": false
     }
   ]
 }

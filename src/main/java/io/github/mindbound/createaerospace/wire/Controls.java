@@ -162,9 +162,14 @@ public interface Controls {
 
     /** How hard a source pulls on the red strands now (server), -15 to 15. */
     default double pull(int part) {
-        Grip g = grips().held.get(Device.of(part));
         // the red side is the pilot's left on what is mirrored: there the wires turn the flaps the mirrored way
-        return g == null ? 0 : 15 * (part == Wires.PITCH ? g.y : isMirrored(Device.of(part)) ? -g.x : g.x);
+        return 15 * (part != Wires.PITCH && isMirrored(Device.of(part)) ? -moved(part) : moved(part));
+    }
+
+    /** How far the stick is moved to the pilot's right (roll) or back (pitch), or the right pedal ahead (yaw), -1 to 1 (server). */
+    default float moved(int part) {
+        Grip g = grips().held.get(Device.of(part));
+        return g == null ? 0 : part == Wires.PITCH ? g.y : g.x;
     }
 
     /** What it pulls with no signal and no pilot. */

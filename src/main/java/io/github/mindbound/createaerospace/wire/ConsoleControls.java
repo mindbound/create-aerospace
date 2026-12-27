@@ -73,7 +73,7 @@ public final class ConsoleControls implements Controls, PanelBlockEntity.Ticked 
     // ---- where they are --------------------------------------------------------------------------------------------
 
     /** Of a block with this first console, whether or not there is a stick. */
-    static ConsoleControls of(PanelBlockEntity first) {
+    public static ConsoleControls of(PanelBlockEntity first) {
         return first.integrationData(ConsoleControls.class, ConsoleControls::new);
     }
 

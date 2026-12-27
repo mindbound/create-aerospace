@@ -8,6 +8,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
 import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.client.AirframeClient;
+import io.github.mindbound.createaerospace.cockpit.FlightReadings;
 import io.github.mindbound.createaerospace.cockpit.Instrument;
 import io.github.mindbound.createaerospace.cockpit.InstrumentPart;
 import io.github.mindbound.createaerospace.cockpit.Link;
@@ -16,6 +17,8 @@ import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.StallWatch;
 import io.github.mindbound.createaerospace.cockpit.client.CockpitClient;
 import io.github.mindbound.createaerospace.compat.AtmosphericsWind;
+import io.github.mindbound.createaerospace.compat.ComputerPeripheral;
+import io.github.mindbound.createaerospace.compat.ComputerPorts;
 import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
@@ -32,6 +35,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
@@ -77,6 +81,10 @@ public final class CreateAerospace {
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onLogout);
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onServerStopped);
         NeoForge.EVENT_BUS.addListener(WingFlaps::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(FlightReadings::onServerStopped);
+        if (ModList.get().isLoaded("gadgetsngizmos") && ModList.get().isLoaded("computercraft")) {
+            modBus.addListener((RegisterCapabilitiesEvent event) -> joins(() -> ComputerPeripheral.register(event)));
+        }
         if (FMLEnvironment.dist.isClient()) {
             AeroPanelClient.init(modBus);
             WingDiagramClient.init(modBus);
@@ -97,12 +105,24 @@ public final class CreateAerospace {
         if (ModList.get().isLoaded("aeronauticswinds")) {
             event.enqueueWork(AtmosphericsWind::register);
         }
+        if (ModList.get().isLoaded("gadgetsngizmos")) {
+            event.enqueueWork(() -> joins(ComputerPorts::register));
+        }
         // One line in the log with the versions Aerospace runs against, for reading crash reports and logs.
         String deps = HARD_DEPENDENCIES.stream()
                 .map(id -> id + " " + ModList.get().getModContainerById(id)
                         .map(c -> c.getModInfo().getVersion().toString()).orElse("missing"))
                 .collect(Collectors.joining(", "));
         LOGGER.info("Create: Aerospace {} with {}", container.getModInfo().getVersion(), deps);
+    }
+
+    /** For mods whose next version may lack what we call: the game starts without them then. */
+    private static void joins(Runnable with) {
+        try {
+            with.run();
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.error("Computers can't read Create: Aerospace's blocks", e);
+        }
     }
 
     public static ResourceLocation id(String path) {

@@ -66,5 +66,5 @@ An Analog Transmission without a signal runs at full speed. So if you break the 
 - Create's schematics print consoles without their parts. Put the stick and the pedals on again. Wires to them are printed, and they pull again.
 - If you turn a console with a stick, or break it and put it down again, its wires find out anew which way their flaps go. A crossed one is plain then: lay it once more to cross it.
 - On the consoles of Control Panels you may have to aim at the foot of the stick to take it. On a cockpit plate the whole stick will do.
-- Cables of Drive-By-Sable and computers read nothing from stick and pedals.
+- Cables of Drive-By-Sable read nothing from stick and pedals. Computers do so on a cockpit plate only, with the mod Gadgets & Gizmos: [Values for computers](../reference/computers.md).
 - While the console rides on a moving contraption of Create, they do nothing.

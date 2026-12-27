@@ -23,7 +23,7 @@ The row holds the craft together. The hoops show the shape of the body, and give
 4. Click an airframe with a wrench and pull the hoops into shape.
 5. Close them with [airframe covers](airframe_cover.md). A body with a skin has far less drag.
 
-A new hoop is large enough for what stands there, and it grows when you build something taller. Wings, sails and propellers don't count: they stick out of a body. Once you have pulled a hoop it stays as you left it. It also stays once it has been on a craft or came from a schematic.
+A new hoop is large enough for what stands there, and it grows when you build something taller. Wings, sails, propellers and thrusters don't count: they stick out of a body. To have one inside, pull the hoop around it. Once you have pulled a hoop it stays as you left it. It also stays once it has been on a craft or came from a schematic.
 
 An airframe that you put between two pulled hoops takes the shape that the body has there, or a larger one if something stands in the way.
 

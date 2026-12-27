@@ -89,4 +89,10 @@ class ManualTest {
             assertTrue(!m.find() && text.indexOf('{') < 0, page + " has a stray '<' or '{'");
         });
     }
+
+    // GuideME 21.1.22 doesn't begin a line's width anew in a code block: a longer one falls apart into single words
+    @Test
+    void codeIsWrittenLineByLine() throws IOException {
+        pages().forEach((page, text) -> assertTrue(!text.contains("```"), page + " has a code block: put each line in backticks and a backslash behind it"));
+    }
 }

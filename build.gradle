@@ -46,6 +46,8 @@ def packJars = [
 def optionalPackJars = [
         'create_atmospherics-*.jar',
         'drivebysable-*.jar',
+        'gadgets-and-gizmos-bundled-*.jar',
+        'cc-tweaked-1.21.1-forge-*.jar',
 ]
 
 tasks.register('syncPackJars', Sync) {
@@ -68,6 +70,11 @@ tasks.register('extractNestedJars', Sync) {
     dependsOn 'syncPackJars'
     from({ fileTree('libs').matching { include '*.jar' }.collect { zipTree(it) } }) {
         include 'META-INF/jarjar/*.jar'
+        eachFile { path = name }
+    }
+    // Gadgets & Gizmos' library is there to be built on (MIT); the mod beside it in the same jar isn't.
+    from({ fileTree('libs/optional').matching { include 'gadgets-and-gizmos-bundled-*.jar' }.collect { zipTree(it) } }) {
+        include 'META-INF/jarjar/gadgetsngizmos-*.jar'
         eachFile { path = name }
     }
     includeEmptyDirs = false

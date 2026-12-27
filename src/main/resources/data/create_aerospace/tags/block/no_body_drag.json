@@ -3,6 +3,18 @@
     "create_aerospace:aero_panel",
     "aeronautics:wooden_propeller",
     "aeronautics:andesite_propeller",
-    "aeronautics:smart_propeller"
+    "aeronautics:smart_propeller",
+    {
+      "id": "create_flight_control:copycat_integrated_sail_i",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:copycat_integrated_sail_ii",
+      "required": false
+    },
+    {
+      "id": "create_flight_control:copycat_integrated_sail_iii",
+      "required": false
+    }
   ]
 }

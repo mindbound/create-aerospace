@@ -68,7 +68,7 @@ On a console of Control Panels, or while it rides on a contraption of Create, it
 - A block weighs 0.25 kpg, with one plate or with four.
 - They are always flat. A wrench doesn't tilt them, nor does the designer.
 - Display Links write on all plates of a block. The cables of Drive-By-Sable reach only the parts on the first one. Give the others a Redstone Link's frequency.
-- Computers of CC: Tweaked don't find plates yet, though the designer speaks of them. Put a Redstone Link beside the computer and give the part its frequency.
+- Computers find plates only with the mod Gadgets & Gizmos: [Values for computers](../reference/computers.md). Without it put a Redstone Link beside the computer and give the part its frequency.
 - On a moving contraption of Create all plates come along and their switches work, but only the first one is solid.
 - If such a contraption turns over, as a drawbridge does, each plate ends up on the side it was turned to. There it lies as a new plate would, so what was at its top may be at its bottom.
 - Create's schematics print the plates without their parts, as they do other consoles.

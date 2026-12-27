@@ -128,6 +128,12 @@ public class PlateBlock extends WrenchablePanelBlock implements TransformableBlo
 
     // ---- placing -----------------------------------------------------------------------------------------------------
 
+    /** Which plate of its block one is, as a pilot sees it. */
+    public static String name(BlockState plate) {
+        Direction side = side(plate), ahead = plate.getValue(AHEAD);
+        return side == Direction.DOWN ? "floor" : side == Direction.UP ? "ceiling" : side == ahead ? "front" : side == ahead.getClockWise() ? "right" : side == ahead.getCounterClockWise() ? "left" : "back";
+    }
+
     /** Where a plate goes. @param covers whether a part lies where it meets another one, so that it can't */
     public record Place(BlockPos pos, BlockState state, boolean covers) {}
 
