@@ -19,6 +19,8 @@ import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
 import io.github.mindbound.createaerospace.wing.WingForces;
+import io.github.mindbound.createaerospace.wire.ConsoleControls;
+import io.github.mindbound.createaerospace.wire.PilotPart;
 import io.github.mindbound.createaerospace.wire.WireNetwork;
 import io.github.mindbound.createaerospace.wire.client.WireClient;
 import net.minecraft.resources.ResourceLocation;
@@ -64,6 +66,10 @@ public final class CreateAerospace {
         NeoForge.EVENT_BUS.addListener(WingFlaps::onPrePhysicsTick); // before the wings': they fly on the flaps as turned
         NeoForge.EVENT_BUS.addListener(WingForces::onPrePhysicsTick);
         NeoForge.EVENT_BUS.addListener(InstrumentPart::onRightClick);
+        NeoForge.EVENT_BUS.addListener(PilotPart::onRightClick);
+        NeoForge.EVENT_BUS.addListener(ConsoleControls::onPlace);
+        NeoForge.EVENT_BUS.addListener(ConsoleControls::onLevelTick);
+        NeoForge.EVENT_BUS.addListener(ConsoleControls::onServerStopped);
         NeoForge.EVENT_BUS.addListener(WingDiagramNetwork::onLogout);
         NeoForge.EVENT_BUS.addListener(AeroPanelCommands::register);
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onLogout);
@@ -81,6 +87,7 @@ public final class CreateAerospace {
     private void commonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(Instrument::register);
         event.enqueueWork(PanelLight::register);
+        event.enqueueWork(PilotPart::register);
         // hooks and servos go with the block they stand on, on contraptions and crafts
         event.enqueueWork(() -> BlockMovementChecks.registerAttachedCheck((state, level, pos, toward) -> !state.is(AerospaceRegistry.FITTINGS)
                 ? BlockMovementChecks.CheckResult.PASS : BlockMovementChecks.CheckResult.of(toward == state.getValue(AeroPanelBlock.FACING).getOpposite())));

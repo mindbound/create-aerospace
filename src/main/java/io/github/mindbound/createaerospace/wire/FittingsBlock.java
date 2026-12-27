@@ -212,7 +212,7 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
                 && !isForWires(player.getOffhandItem());
     }
 
-    private static boolean isForWires(ItemStack stack) {
+    static boolean isForWires(ItemStack stack) {
         return stack.getItem() instanceof FittingItem || stack.getItem() instanceof ControlWireItem || stack.is(AerospaceRegistry.WIRE_BEARING) || stack.is(Tags.Items.TOOLS_WRENCH);
     }
 

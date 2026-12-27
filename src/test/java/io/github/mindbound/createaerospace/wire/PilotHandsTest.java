@@ -27,6 +27,23 @@ class PilotHandsTest {
     }
 
     @Test
+    void theViewStaysAsThePilotLeavesItButNotAfterAGlance() {
+        PilotHands h = new PilotHands();
+        assertEquals(0, h.tilt());
+        h.looked(20, -10);
+        assertEquals(20, h.tilt());
+        for (double[] glance : new double[][] {{26, 0}, {-26, 0}, {0, 31}, {5, -60}}) {
+            h.looked(glance[0], glance[1]);
+            assertEquals(20, h.tilt(), "after a glance " + glance[0] + " down and " + glance[1] + " aside");
+        }
+        h.looked(-25, 30);
+        assertEquals(-25, h.tilt());
+        h.center();
+        h.rest();
+        assertEquals(-25, h.tilt(), "it is the head's, not the hand's");
+    }
+
+    @Test
     void thePedalsGoWithTheKeysAndComeBack() {
         PilotHands h = new PilotHands();
         for (int i = 0; i < 9; i++) {

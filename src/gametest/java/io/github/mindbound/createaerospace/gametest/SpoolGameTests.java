@@ -67,6 +67,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -163,6 +164,29 @@ public final class SpoolGameTests {
 
     // ---- the rotation --------------------------------------------------------------------------------------------------
 
+    /** For {@code thenWaitUntil}: over after this many ticks in which no spool of the level, another test's too, has let go of its engine. All that is newly wired there waits a tick for that. */
+    private static Runnable quiet(GameTestHelper helper, int ticks) {
+        int[] left = {ticks + 1}; // the first call comes in the tick of what was before it
+        return () -> {
+            if (left[0] > ticks || !hasLetGo(helper.getLevel())) {
+                left[0]--;
+            }
+            if (left[0] > 0) {
+                helper.fail("still waiting for " + left[0] + " quiet ticks");
+            }
+        };
+    }
+
+    private static boolean hasLetGo(ServerLevel level) {
+        try {
+            Class<?> type = Class.forName(SpoolBlockEntity.class.getPackageName() + ".SpoolNet");
+            Object net = WingForcesGameTests.field(type, "NETS", f -> (Map<?, ?>) f.get(null)).get(level);
+            return net != null && WingForcesGameTests.field(type, "looked", f -> f.getLong(net)) == level.getGameTime() && WingForcesGameTests.field(type, "stamp", f -> f.getInt(net)) == -1;
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Every way two shafts can stand to each other, plain and crossed. */
     @GameTest(template = FIELD)
     public static void aSpoolTurnsTheOther(GameTestHelper helper) {
@@ -189,7 +213,7 @@ public final class SpoolGameTests {
                 }
             }
         }
-        helper.startSequence().thenIdle(5).thenExecute(() -> checks.forEach(Runnable::run)).thenSucceed();
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> checks.forEach(Runnable::run)).thenSucceed();
     }
 
     /** What the tests below run: a motor, spool a, over a hook to b with a shaft and a millstone on it, and on to c. */
@@ -236,7 +260,7 @@ public final class SpoolGameTests {
         var run = helper.startSequence();
         class Step {
             void of(String when, Consumer<Line> what, float far) {
-                run.thenExecute(() -> lines.forEach(what)).thenIdle(4).thenExecute(() -> lines.forEach(l -> l.turns(when, far)));
+                run.thenExecute(() -> lines.forEach(what)).thenWaitUntil(quiet(helper, 4)).thenExecute(() -> lines.forEach(l -> l.turns(when, far)));
             }
 
             SpoolBlockEntity keeper(Line l) {
@@ -268,14 +292,14 @@ public final class SpoolGameTests {
         for (int speed : new int[] {-32, 0, 16, 32}) {
             step.of("the motor set to " + speed, l -> set(level, l.motor, l.engine = speed), speed);
         }
-        run.thenExecute(() -> lines.forEach(l -> level.destroyBlock(l.b, true))).thenIdle(3).thenExecute(() -> lines.forEach(l -> {
+        run.thenExecute(() -> lines.forEach(l -> level.destroyBlock(l.b, true))).thenWaitUntil(quiet(helper, 3)).thenExecute(() -> lines.forEach(l -> {
             boolean back = l == lines.getLast();
             assertTrue(helper, speed(level, l.a) == 32 && speed(level, l.c) == 0 && speed(level, l.shaft) == 0, "without the middle spool the rest turns at " + speed(level, l.c) + ", " + speed(level, l.shaft));
             assertTrue(helper, dropped(level, l.b, AerospaceRegistry.SPOOL_ITEM.get()) == 1 && dropped(level, l.b, AerospaceRegistry.CONTROL_WIRE.get()) == 1, "it drops itself and the wire it keeps, " + back);
             SpoolBlockEntity left = at(level, back ? l.c : l.a);
             assertTrue(helper, Wires.isCut(level, left, left.wires().getFirst()), "its neighbor's wire isn't cut");
             spool(level, l.b, Direction.UP);
-        })).thenIdle(5).thenExecute(() -> { // a new spool counts from its third tick on, one later if another test's spool lets go just then
+        })).thenWaitUntil(quiet(helper, 5)).thenExecute(() -> { // a new spool counts from its third tick on, one later if another test's spool lets go just then
             // the wire kept by the neighbor works again, the one that dropped is gone
             assertTrue(helper, speed(level, lines.getFirst().b) == 32 && speed(level, lines.getFirst().c) == 0, "a new spool where a's wire leads: " + speed(level, lines.getFirst().b));
             assertTrue(helper, speed(level, lines.getLast().b) == 0 && speed(level, lines.getLast().c) == 0, "a new spool without a wire to a: " + speed(level, lines.getLast().b));
@@ -296,10 +320,10 @@ public final class SpoolGameTests {
             drive(level, a[k], 32);
             drive(level, b[k], k == 0 ? -32 : 64);
         }
-        helper.startSequence().thenIdle(3).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 3)).thenExecute(() -> {
             wire(a[0], b[0].getBlockPos(), true);
             wire(a[1], b[1].getBlockPos(), true);
-        }).thenIdle(5).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             long left = Stream.of(a[0], b[0]).filter(s -> !s.isRemoved()).count();
             int spools = dropped(level, a[0].getBlockPos(), AerospaceRegistry.SPOOL_ITEM.get()) + dropped(level, b[0].getBlockPos(), AerospaceRegistry.SPOOL_ITEM.get());
             assertTrue(helper, left == 1 && spools == 1, left + " spools left, " + spools + " dropped");
@@ -340,10 +364,10 @@ public final class SpoolGameTests {
             wire(first, second.getBlockPos(), true);
             pairs.add(List.of(first, second));
         }
-        helper.startSequence().thenIdle(5).thenExecute(() -> pairs.forEach(p -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> pairs.forEach(p -> {
             assertTrue(helper, p.stream().allMatch(s -> !s.isRemoved() && s.getSpeed() == 32), "the same way round they turn at " + p.stream().map(KineticBlockEntity::getSpeed).toList());
             cross(p.getFirst());
-        })).thenIdle(5).thenExecute(() -> {
+        })).thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             pairs.forEach(p -> assertTrue(helper, p.stream().filter(s -> !s.isRemoved()).count() == 1, "crossed, spools left: " + p.stream().filter(s -> !s.isRemoved()).count()));
             motors.forEach(m -> assertTrue(helper, speed(level, m) == 32, "a motor turns at " + speed(level, m)));
         }).thenSucceed();
@@ -354,7 +378,7 @@ public final class SpoolGameTests {
     public static void loadedItTurnsOnlyIfStillWired(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         Line cut = new Line(helper, 4, false), whole = new Line(helper, 14, true), near = new Line(helper, 20, true), off = new Line(helper, 9, true);
-        helper.startSequence().thenIdle(6).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             cut.turns("wired", 32);
             whole.turns("wired", 32);
             near.turns("wired", 32);
@@ -401,7 +425,7 @@ public final class SpoolGameTests {
         List<Line> lines = List.of(new Line(helper, 3, false), new Line(helper, 7, true), new Line(helper, 11, false), new Line(helper, 15, true), new Line(helper, 19, false), new Line(helper, 22, true), new Line(helper, 1, false));
         int[] speeds = {-32, -32, 16, 16, 64, 0, 0};
         helper.onEachTick(Wires::changed); // so the wires are looked at between the first and the second tick of what is loaded too
-        helper.startSequence().thenIdle(5).thenExecute(() -> lines.forEach(l -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> lines.forEach(l -> {
             l.turns("wired", 32);
             boolean last = lines.indexOf(l) % 2 != 0; // the spool may tick before what it turns or after it
             List<Runnable> load = (last ? Stream.of(l.shaft, l.mill, l.c, l.b) : Stream.of(l.b, l.shaft, l.mill, l.c)).map(p -> unload(level, p)).toList();
@@ -413,7 +437,7 @@ public final class SpoolGameTests {
                 net.sources.clear();
             }
             load.forEach(Runnable::run);
-        })).thenIdle(6).thenExecute(() -> lines.forEach(l -> {
+        })).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> lines.forEach(l -> {
             int now = speeds[lines.indexOf(l)];
             for (BlockPos p : List.of(l.a, l.b, l.shaft, l.mill, l.c)) {
                 assertTrue(helper, turns(level, p) == now, lines.indexOf(l) + ": at " + now + " " + (p == l.a ? "the driven spool" : p == l.b ? "the one loaded" : p == l.c ? "the one after it" : "its shaft") + " turns at " + turns(level, p));
@@ -422,7 +446,7 @@ public final class SpoolGameTests {
                 assertStress(helper, l, 5, Math.abs(now));
             }
             set(level, l.motor, 32);
-        })).thenIdle(6).thenExecute(() -> lines.forEach(l -> {
+        })).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> lines.forEach(l -> {
             l.turns(lines.indexOf(l) + ": started again", 32);
             assertStress(helper, l, 5, 32);
         })).thenSucceed();
@@ -437,7 +461,7 @@ public final class SpoolGameTests {
         level.setBlock(beside, AllBlocks.SHAFT.getDefaultState().setValue(BlockStateProperties.AXIS, Direction.Axis.X), 3);
         level.setBlock(beside.east(), AllBlocks.CREATIVE_MOTOR.getDefaultState().setValue(CreativeMotorBlock.FACING, Direction.WEST), 3);
         set(level, beside.east(), -48);
-        helper.startSequence().thenIdle(5).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             l.turns("wired", 32);
             SpoolBlockEntity a = at(level, l.a), b = at(level, l.b);
             b.tick(); // the wires are looked at once a tick: not again below
@@ -450,7 +474,7 @@ public final class SpoolGameTests {
             }
             assertTrue(helper, speed(level, beside) == 48, "what it never turned turns at " + speed(level, beside));
             a.updateSpeed = true;
-        }).thenIdle(4).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 4)).thenExecute(() -> {
             l.turns("turned again", 32);
             assertStress(helper, l, 5, 32);
         }).thenSucceed();
@@ -490,12 +514,12 @@ public final class SpoolGameTests {
         for (int k = 0; k < 4; k++) {
             rings.add(ring(level, helper.absolutePos(new BlockPos(3, 2, 3 + 5 * k)), helper.absolutePos(new BlockPos(12, 2, 3 + 5 * k))));
         }
-        helper.startSequence().thenIdle(6).thenExecute(() -> rings.forEach(all -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 6)).thenExecute(() -> rings.forEach(all -> {
             assertRing(helper, all, 32, "wired");
             List<Runnable> load = all.stream().skip(1).map(q -> unload(level, q)).toList();
             set(level, all.getFirst().below(), speeds[rings.indexOf(all)]);
             load.forEach(Runnable::run);
-        })).thenIdle(8).thenExecute(() -> rings.forEach(all -> assertRing(helper, all, speeds[rings.indexOf(all)], "loaded"))).thenSucceed();
+        })).thenWaitUntil(quiet(helper, 8)).thenExecute(() -> rings.forEach(all -> assertRing(helper, all, speeds[rings.indexOf(all)], "loaded"))).thenSucceed();
     }
 
     /** Simulated's blocks with a second part that turns inside them, right on the far spool: loaded with its engine stopped neither part turns the other on, nor the spool. */
@@ -515,12 +539,12 @@ public final class SpoolGameTests {
             KineticBlockEntity part = level.getBlockEntity(q) instanceof ExtraKinetics two ? two.getExtraKinetics() : null;
             return part == null ? List.of(turns(level, q)) : List.of(turns(level, q), part.getTheoreticalSpeed());
         };
-        helper.startSequence().thenIdle(5).thenExecute(() -> rigs.forEach(all -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> rigs.forEach(all -> {
             assertTrue(helper, all.stream().allMatch(q -> turn.apply(q).contains(32F)), rigs.indexOf(all) + ": wired they turn at " + all.stream().map(turn).toList());
             List<Runnable> load = all.stream().limit(2).map(q -> unload(level, q)).toList();
             set(level, all.get(3), 0);
             load.forEach(Runnable::run);
-        })).thenIdle(6).thenExecute(() -> rigs.forEach(all -> assertTrue(helper, all.stream().allMatch(q -> turn.apply(q).stream().allMatch(v -> v == 0)),
+        })).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> rigs.forEach(all -> assertTrue(helper, all.stream().allMatch(q -> turn.apply(q).stream().allMatch(v -> v == 0)),
                 rigs.indexOf(all) + ": with the engine stopped they turn at " + all.stream().map(turn).toList()))).thenSucceed();
     }
 
@@ -537,13 +561,13 @@ public final class SpoolGameTests {
         wire(a, b.getBlockPos(), true);
         wire(a2, b2.getBlockPos(), true);
         List<BlockPos> ring = List.of(a.getBlockPos(), wheel, a2.getBlockPos(), b.getBlockPos(), b.getBlockPos().above(), b2.getBlockPos());
-        helper.startSequence().thenIdle(6).thenExecute(() -> level.setBlock(wheel, AllBlocks.WATER_WHEEL.getDefaultState().setValue(BlockStateProperties.FACING, Direction.UP), 3)).thenIdle(4).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 6)).thenExecute(() -> level.setBlock(wheel, AllBlocks.WATER_WHEEL.getDefaultState().setValue(BlockStateProperties.FACING, Direction.UP), 3)).thenWaitUntil(quiet(helper, 4)).thenExecute(() -> {
             ((WaterWheelBlockEntity) level.getBlockEntity(wheel)).setFlowScoreAndUpdate(1); // as with water running over it
             assertTrue(helper, ring.stream().allMatch(q -> speed(level, q) == 32), "wired they turn at " + ring.stream().map(q -> speed(level, q)).toList());
-        }).thenIdle(3).thenExecute(() -> engine.setWires(List.of())).thenIdle(6).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 3)).thenExecute(() -> engine.setWires(List.of())).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             assertTrue(helper, engine.getSpeed() == 32 && ring.stream().allMatch(q -> speed(level, q) == 8), "cut off they turn at " + ring.stream().map(q -> speed(level, q)).toList());
             ((WaterWheelBlockEntity) level.getBlockEntity(wheel)).setFlowScoreAndUpdate(0);
-        }).thenIdle(3).thenExecute(() -> assertTrue(helper, ring.stream().allMatch(q -> turns(level, q) == 0), "with the wheel at rest too they turn at " + ring.stream().map(q -> turns(level, q)).toList())).thenSucceed();
+        }).thenWaitUntil(quiet(helper, 3)).thenExecute(() -> assertTrue(helper, ring.stream().allMatch(q -> turns(level, q) == 0), "with the wheel at rest too they turn at " + ring.stream().map(q -> turns(level, q)).toList())).thenSucceed();
     }
 
     /** A ring through an engine with a shaft at both ends, one wire of it cut: the engine turns what still hangs on either end. */
@@ -566,11 +590,11 @@ public final class SpoolGameTests {
             });
             checks.add(() -> assertTrue(helper, ring.stream().allMatch(q -> speed(level, q) == 8), (cut == below ? "the lower" : "the upper") + " wire cut they turn at " + ring.stream().map(q -> speed(level, q)).toList()));
         }
-        helper.startSequence().thenIdle(6).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             for (int k = 0; k < 2; k++) {
                 ((WaterWheelBlockEntity) level.getBlockEntity(helper.absolutePos(new BlockPos(5, 3, 6 + 10 * k)))).setFlowScoreAndUpdate(1); // as with water running over it
             }
-        }).thenIdle(6).thenExecute(() -> cuts.forEach(Runnable::run)).thenIdle(8).thenExecute(() -> checks.forEach(Runnable::run)).thenSucceed();
+        }).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> cuts.forEach(Runnable::run)).thenWaitUntil(quiet(helper, 8)).thenExecute(() -> checks.forEach(Runnable::run)).thenSucceed();
     }
 
     /** Another engine took over at the same speed while the far spool was away: it is joined to that one, and stops with it. */
@@ -585,17 +609,17 @@ public final class SpoolGameTests {
         set(level, motor, -32);
         wire(a, b.getBlockPos(), true);
         List<BlockPos> all = List.of(a.getBlockPos(), b.getBlockPos(), on, under);
-        helper.startSequence().thenIdle(5).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             assertTrue(helper, all.stream().allMatch(p -> speed(level, p) == 32), "wired they turn at " + all.stream().map(p -> speed(level, p)).toList());
             for (BlockPos p : List.of(b.getBlockPos(), on)) {
                 ((KineticBlockEntity) level.getBlockEntity(p)).network = 5L; // the old engine's
             }
             Stream.of(b.getBlockPos(), on, a.getBlockPos()).map(p -> unload(level, p)).toList().forEach(Runnable::run);
-        }).thenIdle(6).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             assertTrue(helper, all.stream().allMatch(p -> speed(level, p) == 32), "loaded they turn at " + all.stream().map(p -> speed(level, p)).toList());
             assertTrue(helper, all.stream().map(p -> ((KineticBlockEntity) level.getBlockEntity(p)).network).allMatch(n -> n != null && n.equals(((KineticBlockEntity) level.getBlockEntity(motor)).network)), "they aren't in the engine's network");
             set(level, motor, 0);
-        }).thenIdle(4).thenExecute(() -> assertTrue(helper, all.stream().allMatch(p -> speed(level, p) == 0), "with the engine stopped they turn at " + all.stream().map(p -> speed(level, p)).toList())).thenSucceed();
+        }).thenWaitUntil(quiet(helper, 4)).thenExecute(() -> assertTrue(helper, all.stream().allMatch(p -> speed(level, p) == 0), "with the engine stopped they turn at " + all.stream().map(p -> speed(level, p)).toList())).thenSucceed();
     }
 
     /** Its engine isn't loaded after the game was started again, and it was wired to a machine meanwhile: what the engine can bear still counts, as over a shaft. By itself:
@@ -609,7 +633,7 @@ public final class SpoolGameTests {
         level.setBlock(mill, AllBlocks.MILLSTONE.getDefaultState(), 3);
         wire(a, b.getBlockPos(), true);
         float[] can = new float[1];
-        helper.startSequence().thenIdle(5).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             KineticNetwork net = b.getOrCreateNetwork();
             can[0] = net.calculateCapacity();
             assertTrue(helper, b.getSpeed() == 32 && can[0] > 0 && speed(level, mill) == 0, "wired it turns at " + b.getSpeed() + ", its engine can bear " + can[0]);
@@ -620,7 +644,7 @@ public final class SpoolGameTests {
             wire(first, b.getBlockPos(), true);
             load.run();
             at(level, b.getBlockPos()).source = a.getBlockPos().offset(100000, 0, 0); // in a chunk that isn't loaded
-        }).thenIdle(6).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             KineticNetwork net = at(level, b.getBlockPos()).getOrCreateNetwork();
             float now = net == null ? 0 : net.calculateCapacity();
             assertTrue(helper, now == can[0], "loaded, its engine can bear " + now + ", not " + can[0]);
@@ -636,14 +660,14 @@ public final class SpoolGameTests {
         drive(level, over, 32);
         wire(over, under.getBlockPos(), true);
         float[] was = new float[1];
-        helper.startSequence().thenIdle(5).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             was[0] = under.getSpeed();
             assertTrue(helper, Math.abs(was[0]) == 32, "wired it turns at " + was[0]);
             cross(over);
-        }).thenIdle(5).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             assertTrue(helper, !under.isRemoved() && !over.isRemoved() && under.getSpeed() == -was[0] && over.getSpeed() == 32, "crossed they turn at " + under.getSpeed() + " and " + over.getSpeed());
             over.setWires(List.of());
-        }).thenIdle(5).thenExecute(() -> assertTrue(helper, under.getSpeed() == 0 && over.getSpeed() == 32, "without the wire it turns at " + under.getSpeed())).thenSucceed();
+        }).thenWaitUntil(quiet(helper, 5)).thenExecute(() -> assertTrue(helper, under.getSpeed() == 0 && over.getSpeed() == 32, "without the wire it turns at " + under.getSpeed())).thenSucceed();
     }
 
     /** A new spool in the place of one just broken has nothing of its wires, not for a tick. */
@@ -653,7 +677,7 @@ public final class SpoolGameTests {
         SpoolBlockEntity a = spool(level, helper.absolutePos(new BlockPos(5, 3, 5)), Direction.UP), b = spool(level, helper.absolutePos(new BlockPos(14, 3, 5)), Direction.UP);
         drive(level, a, 32);
         wire(b, a.getBlockPos(), true);
-        helper.startSequence().thenIdle(5).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             assertTrue(helper, b.getSpeed() == 32, "wired it turns at " + b.getSpeed());
             level.setBlock(b.getBlockPos(), Blocks.AIR.defaultBlockState(), 3);
             SpoolBlockEntity anew = spool(level, b.getBlockPos(), Direction.UP);
@@ -679,7 +703,7 @@ public final class SpoolGameTests {
             all.add(s);
             wire(s[0], end, true);
         }
-        helper.startSequence().thenIdle(6).thenExecute(() -> all.forEach(s -> wire(s[1], s[3].getBlockPos(), true))).thenIdle(4).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 6)).thenExecute(() -> all.forEach(s -> wire(s[1], s[3].getBlockPos(), true))).thenWaitUntil(quiet(helper, 4)).thenExecute(() -> {
             for (int k = 0; k < 8; k++) {
                 SpoolBlockEntity[] s = all.get(k);
                 assertTrue(helper, s[3].getSpeed() == 32 && s[2].getBlockPos().equals(s[3].source), "wired it turns at " + s[3].getSpeed() + " from " + s[3].source);
@@ -687,7 +711,7 @@ public final class SpoolGameTests {
                 set(level, motors.get(k), speeds[k % 4]);
                 load.forEach(Runnable::run);
             }
-        }).thenIdle(6).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             for (int k = 0; k < 8; k++) {
                 for (SpoolBlockEntity s : all.get(k)) {
                     assertTrue(helper, speed(level, s.getBlockPos()) == speeds[k % 4], k + ": one of them turns at " + speed(level, s.getBlockPos()) + ", not " + speeds[k % 4]);
@@ -738,15 +762,15 @@ public final class SpoolGameTests {
                 a.add(near);
                 b.add(far);
             }
-        }).thenIdle(5).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             for (int k = 0; k < 2; k++) {
                 wire(twice.get(4 * k + 2 + k), twice.get(4 * k + k).getBlockPos(), true);
             }
-        }).thenIdle(5).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             b.forEach(s -> assertTrue(helper, s.getSpeed() == (b.indexOf(s) == 6 ? 0 : 32), "wired it turns at " + s.getSpeed()));
             level.setChunkForced(away.x, away.z, false);
             a.getFirst().tellWires(); // so that the wires are looked at in the tick after its last one
-        }).thenWaitUntil(() -> assertTrue(helper, !level.isLoaded(b.getFirst().getBlockPos()), "it is still loaded")).thenIdle(2).thenExecute(() -> {
+        }).thenWaitUntil(() -> assertTrue(helper, !level.isLoaded(b.getFirst().getBlockPos()), "it is still loaded")).thenWaitUntil(quiet(helper, 2)).thenExecute(() -> {
             assertTrue(helper, b.stream().noneMatch(SpoolBlockEntity::isRemoved), "it isn't in memory any more");
             for (int k = 0; k < then.length; k++) {
                 if (then[k] != 0) {
@@ -761,11 +785,11 @@ public final class SpoolGameTests {
                 assertRing(helper, all, 32, "wired far off");
                 set(level, all.getFirst().below(), ringed[rings.indexOf(all)]);
             });
-        }).thenIdle(2).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 2)).thenExecute(() -> {
             b.get(3).setWires(List.of());
             level.destroyBlock(a.get(4).getBlockPos(), false);
-        }).thenIdle(3).thenExecute(() -> level.setChunkForced(away.x, away.z, true))
-                .thenWaitUntil(there).thenIdle(6).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 3)).thenExecute(() -> level.setChunkForced(away.x, away.z, true))
+                .thenWaitUntil(there).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             for (int k = 0; k < then.length; k++) {
                 BlockPos shaft = b.get(k).getBlockPos().above();
                 assertTrue(helper, !b.get(k).isRemoved() && b.get(k).getSpeed() == then[k] && speed(level, shaft) == then[k], k + ": back it turns at " + b.get(k).getSpeed() + ", its shaft at " + speed(level, shaft) + ", not " + then[k]);
@@ -784,13 +808,13 @@ public final class SpoolGameTests {
         SpoolBlockEntity a = spool(level, helper.absolutePos(new BlockPos(4, 3, 5)), Direction.UP), b = spool(level, helper.absolutePos(new BlockPos(14, 3, 5)), Direction.UP), c = spool(level, helper.absolutePos(new BlockPos(9, 3, 12)), Direction.UP);
         drive(level, a, 32);
         wire(a, b.getBlockPos(), true);
-        helper.startSequence().thenIdle(6).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             wire(c, a.getBlockPos(), true);
             wire(c, b.getBlockPos(), true);
-        }).thenIdle(6).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             assertTrue(helper, b.getSpeed() == 32 && c.getSpeed() == 32 && a.getBlockPos().equals(b.source), "all wired: " + b.getSpeed() + ", " + c.getSpeed() + " from " + b.source);
             a.setWires(List.of());
-        }).thenIdle(6).thenExecute(() -> assertTrue(helper, b.getSpeed() == 32 && c.getBlockPos().equals(b.source), "by the other way: " + b.getSpeed() + " from " + b.source)).thenSucceed();
+        }).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> assertTrue(helper, b.getSpeed() == 32 && c.getBlockPos().equals(b.source), "by the other way: " + b.getSpeed() + " from " + b.source)).thenSucceed();
     }
 
     /** Two wires over one hook and a third between their far ends: with the hook gone none of them keeps another turning. */
@@ -822,10 +846,10 @@ public final class SpoolGameTests {
             rings.add(s);
             hooks.add(hook);
         }
-        helper.startSequence().thenIdle(6).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             rings.forEach(s -> assertTrue(helper, s[1].getSpeed() == 32 && s[2].getSpeed() == 32, "wired they turn at " + s[1].getSpeed() + ", " + s[2].getSpeed()));
             hooks.forEach(h -> fittings(level, h.pos()).take(5));
-        }).thenIdle(4).thenExecute(() -> rings.forEach(s -> assertTrue(helper, s[0].getSpeed() == 32 && s[1].getSpeed() == 0 && s[2].getSpeed() == 0, "without the hook they turn at " + s[1].getSpeed() + ", " + s[2].getSpeed()))).thenSucceed();
+        }).thenWaitUntil(quiet(helper, 4)).thenExecute(() -> rings.forEach(s -> assertTrue(helper, s[0].getSpeed() == 32 && s[1].getSpeed() == 0 && s[2].getSpeed() == 0, "without the hook they turn at " + s[1].getSpeed() + ", " + s[2].getSpeed()))).thenSucceed();
     }
 
     /** Beside each other on one shaft a wire between them changes nothing; one turned end for end in place still runs with its wire; and what only stands beside one is let alone.
@@ -842,7 +866,7 @@ public final class SpoolGameTests {
         BlockPos other = helper.absolutePos(new BlockPos(8, 3, 14));
         level.setBlock(other, AllBlocks.SHAFT.getDefaultState(), 3);
         drive(level, spool(level, other.below(), Direction.UP), 48);
-        helper.startSequence().thenIdle(5).thenExecute(() -> spool(level, other.east(), Direction.UP))
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> spool(level, other.east(), Direction.UP))
                 .thenExecuteFor(4, () -> assertTrue(helper, speed(level, other) == 48 && speed(level, other.east()) == 0, "a shaft beside a new spool turns at " + speed(level, other))).thenExecute(() -> {
             assertTrue(helper, speed(level, side) == 0, "a shaft on the drum's side turns");
             assertTrue(helper, a.getSpeed() == 32 && b.getSpeed() == 32, "on one shaft, wired crossed: " + a.getSpeed() + ", " + b.getSpeed());
@@ -850,7 +874,7 @@ public final class SpoolGameTests {
             float was = c.getSpeed();
             level.setBlock(c.getBlockPos(), c.getBlockState().setValue(AeroPanelBlock.FACING, Direction.SOUTH), 3);
             assertTrue(helper, was != 0 && at(level, c.getBlockPos()) == c, "it is another one");
-        }).thenIdle(4).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 4)).thenExecute(() -> {
             assertRunsWithTheDrums(helper, a, a.wires().getLast(), "turned end for end");
             assertTrue(helper, dropped(level, c.getBlockPos(), AerospaceRegistry.SPOOL_ITEM.get()) == 0, "one broke");
         }).thenSucceed();
@@ -877,7 +901,7 @@ public final class SpoolGameTests {
             }
         };
         NeoForge.EVENT_BUS.addListener(heard);
-        helper.startSequence().thenIdle(5).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             assertTrue(helper, a.getSpeed() == 32 && b.getSpeed() == -32, "in line and crossed they turn at " + a.getSpeed() + " and " + b.getSpeed());
             assertTrue(helper, Math.abs(over.getSpeed()) == 32, "over a hook out of the loaded range it turns at " + over.getSpeed());
             saved.source = far; // as loaded with its engine far off
@@ -886,12 +910,12 @@ public final class SpoolGameTests {
             saved.setWires(List.of()); // so that it is asked
             level.setBlock(b.getBlockPos(), AllBlocks.SHAFT.getDefaultState().setValue(BlockStateProperties.AXIS, Direction.Axis.X), 3);
             assertTrue(helper, !a.addPropagationLocations((IRotate) a.getBlockState().getBlock(), a.getBlockState(), new ArrayList<>()).contains(b.getBlockPos()), "what stands in a far spool's place now is taken for a shaft joined to it");
-        }).thenIdle(5).thenExecute(() -> {
+        }).thenWaitUntil(quiet(helper, 5)).thenExecute(() -> {
             assertTrue(helper, saved.getSpeed() == 32 && speed(level, b.getBlockPos()) == 0, "with its engine out of the loaded range it turns at " + saved.getSpeed());
             assertTrue(helper, !loaded.contains(new ChunkPos(far)) && !loaded.contains(there), "it loaded a far chunk");
             NeoForge.EVENT_BUS.unregister(heard);
             level.setChunkForced(there.x, there.z, true);
-        }).thenWaitUntil(() -> assertTrue(helper, level.isLoaded(hook.pos()), "the hook's chunk isn't loaded")).thenIdle(4).thenExecute(() -> {
+        }).thenWaitUntil(() -> assertTrue(helper, level.isLoaded(hook.pos()), "the hook's chunk isn't loaded")).thenWaitUntil(quiet(helper, 4)).thenExecute(() -> {
             assertTrue(helper, a.getSpeed() == 32 && over.getSpeed() == 0, "its chunk loaded without the hook it turns at " + over.getSpeed());
             level.setChunkForced(there.x, there.z, false);
         }).thenSucceed();
@@ -994,11 +1018,11 @@ public final class SpoolGameTests {
             assertTrue(helper, at(level, on) == a && a.axes().facing().getAxis() == turn[1].getAxis(), "turned about " + turn[0] + " it lies along " + a.axes().facing());
             assertTrue(helper, a.wires().size() == 1 && Wires.spots(a, a.wires().getFirst()).equals(way) && a.wires().getFirst().away(), "its wire runs over " + Wires.spots(a, a.wires().getFirst()));
         }
-        helper.startSequence().thenIdle(1).thenExecute(() -> drive(level, b, 16)).thenIdle(4).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 1)).thenExecute(() -> drive(level, b, 16)).thenWaitUntil(quiet(helper, 4)).thenExecute(() -> {
             assertTrue(helper, Math.abs(a.getSpeed()) == 16 && speed(level, on.above()) == a.getSpeed(), "turned upright again it drives the shaft: " + a.getSpeed() + ", " + speed(level, on.above()));
             player.click(on, Direction.NORTH, Vec3.atCenterOf(on).relative(Direction.NORTH, 0.3), true);
             assertTrue(helper, level.getBlockState(on).isAir() && player.has(AerospaceRegistry.SPOOL_ITEM.get()) == 1 && player.has(AerospaceRegistry.CONTROL_WIRE.get()) == 1, "picked up: " + player.getInventory().items);
-        }).thenIdle(3).thenExecute(() -> assertTrue(helper, speed(level, on.above()) == 0, "the shaft still turns")).thenSucceed();
+        }).thenWaitUntil(quiet(helper, 3)).thenExecute(() -> assertTrue(helper, speed(level, on.above()) == 0, "the shaft still turns")).thenSucceed();
     }
 
     // ---- turned, printed, flown ------------------------------------------------------------------------------------------
@@ -1041,7 +1065,7 @@ public final class SpoolGameTests {
         Clicker player = new Clicker(level, on.above(5));
         player.setGameMode(GameType.CREATIVE);
         List<Runnable> checks = new ArrayList<>();
-        helper.startSequence().thenIdle(6).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 6)).thenExecute(() -> {
             assertCopied(helper, on::offset, "the original");
             StructureTemplate template = new StructureTemplate();
             template.fillFromWorld(level, on, SIZE, false, null);
@@ -1061,7 +1085,7 @@ public final class SpoolGameTests {
                     }
                 }
             }
-        }).thenIdle(6).thenExecute(() -> checks.forEach(Runnable::run)).thenSucceed();
+        }).thenWaitUntil(quiet(helper, 6)).thenExecute(() -> checks.forEach(Runnable::run)).thenSucceed();
     }
 
     static ItemStack export(ServerLevel level, String name, BlockPos on, Vec3i size, BlockPos anchor, Rotation rotation, Mirror mirror) {
@@ -1096,7 +1120,7 @@ public final class SpoolGameTests {
         SpoolBlockEntity from = there.stream().filter(SpoolBlockEntity::keeps).findFirst().orElseThrow(), to = there.stream().filter(s -> s != from).findFirst().orElseThrow();
         List<Spot> way = Wires.spots(from, from.wires().getFirst());
         assertTrue(helper, way.size() == 3 && way.getLast().equals(to.spot()) && !Wires.isCut(level, from, from.wires().getFirst()), "its wire runs over " + way);
-        helper.startSequence().thenIdle(3).thenExecute(() -> drive(level, from, 32)).thenIdle(3).thenExecute(() -> {
+        helper.startSequence().thenWaitUntil(quiet(helper, 3)).thenExecute(() -> drive(level, from, 32)).thenWaitUntil(quiet(helper, 3)).thenExecute(() -> {
             assertTrue(helper, from.getSpeed() == 32 && to.getSpeed() == 32, "put down they turn at " + from.getSpeed() + ", " + to.getSpeed());
             assertTrue(helper, level.getEntitiesOfClass(ItemEntity.class, new AABB(row).inflate(12)).isEmpty(), "something dropped");
         }).thenSucceed();

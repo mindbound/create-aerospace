@@ -61,6 +61,8 @@ Click the stick or the pedals, with no wrench and no part for the wires in your 
 
 The stick stays where the mouse leaves it. The pedals come back by themselves.
 
+**See the dials while you fly.** Hold Left Shift, look down at them and let go: the view stays tilted like that, up to 25 degrees. Look straight ahead with Left Shift to undo it. If you looked farther down or to a side, the view swings back to where it was.
+
 A small display beside the hotbar shows both. A line in it turns green when the stick is in the middle that way. The first tenth of the way still counts as the middle, so you find it easily.
 
 Pulling back is always nose up, whatever "Invert Mouse" says in your options. You can choose another key for looking around in the game's controls, under "Look Around (while flying)".
@@ -74,4 +76,5 @@ While you have the controls, Left Shift doesn't get you off the seat. Let go of 
 - The stick has no steps. A servo has 15 each way.
 - They work on the ground too, but the flaps move only on an assembled craft.
 - To see how fast, how high and which way you fly, put [flight instruments](instruments.md) on a console before the seat.
+- Both come as parts of a console too, with Redstone Links: see [Stick and Pedals on a Console](console_controls.md).
 - Other mods have good controls as well: see [Controls from other mods](../start/other_controls.md).

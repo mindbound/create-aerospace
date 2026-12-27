@@ -356,7 +356,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
     }
 
     @Override
-    public boolean isMirrored() {
+    public boolean isMirrored(Device d) {
         return getBlockState().getValue(AeroPanelBlock.MIRRORED);
     }
 
@@ -381,8 +381,8 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
 
     /** Its arm. */
     @Override
-    public Direction pointer(int part) {
-        return part == Wires.SERVO ? ahead(part) : Controls.super.pointer(part);
+    public Vec3 pointer(int part) {
+        return part == Wires.SERVO ? Vec3.atLowerCornerOf(ahead(part).getNormal()) : Controls.super.pointer(part);
     }
 
     // ---- the servo -------------------------------------------------------------------------------------------------
@@ -458,7 +458,8 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
         move();
         armBefore = arm;
         arm += Mth.clamp((isHolding() ? (float) held() : (shown & 15) - (shown >> 4 & 15)) - arm, -EASE, EASE);
-        grips.ease();
+        grips.ease(Device.STICK);
+        grips.ease(Device.PEDALS);
     }
 
     /** The pull as the arm shows it, -1 to 1. */

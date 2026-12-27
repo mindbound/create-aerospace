@@ -1,5 +1,6 @@
 package io.github.mindbound.createaerospace.wire;
 
+import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.ryanhcode.sable.Sable;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import net.minecraft.core.BlockPos;
@@ -22,7 +23,11 @@ public interface Controls {
 
     /** The controls at a place; null: there are none, or it isn't loaded. */
     static @Nullable Controls at(Level level, BlockPos pos) {
-        return level.isLoaded(pos) && level.getBlockEntity(pos) instanceof Controls c ? c : null; // asked alone it would load the chunk
+        return !level.isLoaded(pos) ? null : switch (level.getBlockEntity(pos)) { // asked alone it would load the chunk
+            case Controls c -> c;
+            case PanelBlockEntity first when ConsoleControls.of(first) instanceof ConsoleControls c && (c.has(Device.STICK) || c.has(Device.PEDALS)) -> c;
+            case null, default -> null;
+        };
     }
 
     // ---- their owner's ---------------------------------------------------------------------------------------------
@@ -38,7 +43,7 @@ public interface Controls {
     /** The way the face they stand on looks. */
     Direction up();
 
-    boolean isMirrored();
+    boolean isMirrored(Device d);
 
     /** The way a device points: a stick's and the pedals' is the nose, as the pilot means it. */
     Direction ahead(int part);
@@ -159,7 +164,7 @@ public interface Controls {
     default double pull(int part) {
         Grip g = grips().held.get(Device.of(part));
         // the red side is the pilot's left on what is mirrored: there the wires turn the flaps the mirrored way
-        return g == null ? 0 : 15 * (part == Wires.PITCH ? g.y : isMirrored() ? -g.x : g.x);
+        return g == null ? 0 : 15 * (part == Wires.PITCH ? g.y : isMirrored(Device.of(part)) ? -g.x : g.x);
     }
 
     /** What it pulls with no signal and no pilot. */
@@ -168,13 +173,13 @@ public interface Controls {
     }
 
     /** What of a source moves with its pull: the stick, the end of the pedals' bar on the red side. */
-    default Direction pointer(int part) {
-        return part == Wires.YAW ? red(Device.PEDALS) : up();
+    default Vec3 pointer(int part) {
+        return Vec3.atLowerCornerOf((part == Wires.YAW ? red(Device.PEDALS) : up()).getNormal());
     }
 
     /** Where that goes with a pull on the red strands: to the red side; the stick for pitch back; the bar's end ahead. */
-    default Direction swing(int part) {
-        return part == Wires.PITCH ? ahead(part).getOpposite() : part == Wires.YAW ? ahead(part) : red(Device.of(part));
+    default Vec3 swing(int part) {
+        return Vec3.atLowerCornerOf((part == Wires.PITCH ? ahead(part).getOpposite() : part == Wires.YAW ? ahead(part) : red(Device.of(part))).getNormal());
     }
 
     /** How far the stick leans to the pilot's right (roll) or back (pitch) or the right pedal is ahead (yaw), as drawn, -1 to 1. */
@@ -221,9 +226,9 @@ public interface Controls {
         }
 
         /** Client: once a tick. */
-        void ease() {
-            for (int k = 0; k < 3; k++) {
-                Grip g = held.get(k == 2 ? Device.PEDALS : Device.STICK);
+        void ease(Device d) {
+            Grip g = held.get(d);
+            for (int k = d == Device.PEDALS ? 2 : 0; k < (d == Device.PEDALS ? 3 : 2); k++) {
                 leanBefore[k] = lean[k];
                 lean[k] += Mth.clamp((g == null ? 0 : k == 1 ? g.y : g.x) - lean[k], -LEAN, LEAN);
             }

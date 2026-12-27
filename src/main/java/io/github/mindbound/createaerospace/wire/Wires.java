@@ -283,15 +283,24 @@ public final class Wires {
         return WingHinges.at(level, bearing) instanceof WingHinges.Hinge h && (part != YAW || h.axis() != null);
     }
 
+    // The wires of a stick or pedals there, as far as it is known which way they are to pull.
+    private static List<Kept> pilots(Level level, BlockPos pos, FittingsBlockEntity.Device d) {
+        List<Kept> there = new ArrayList<>();
+        for (AeroPanelBlockEntity p : WingPanels.near(level, pos)) {
+            p.wires().stream().filter(w -> p.fromHere(w.end).pos.equals(pos) && FittingsBlockEntity.Device.of(w.end.part) == d && canJudge(level, p.getBlockPos(), w.end.part)).map(w -> new Kept(p, w)).forEach(there::add);
+        }
+        return there;
+    }
+
+    /** A stick or pedals have come to a console that stands: their wires pull as plain ones do there. */
+    static void judge(Level level, BlockPos pos, FittingsBlockEntity.Device d) {
+        pilots(level, pos, d).forEach(k -> k.keeper.replaceWire(k.wire, k.wire.going(plain(level, k.keeper.getBlockPos(), k.keeper.fromHere(k.wire.end)))));
+    }
+
     /** Puts on or turns a device. A stick's or pedals' wires then pull the way they are to again: a wire keeps how it turns its flap, not where the pilot's right is. */
     static boolean placed(Level level, BlockPos pos, FittingsBlockEntity.Device d, BooleanSupplier how) {
-        List<Kept> there = new ArrayList<>(), crossed = new ArrayList<>();
-        if (d != FittingsBlockEntity.Device.SERVO) {
-            for (AeroPanelBlockEntity p : WingPanels.near(level, pos)) {
-                p.wires().stream().filter(w -> p.fromHere(w.end).pos.equals(pos) && FittingsBlockEntity.Device.of(w.end.part) == d && canJudge(level, p.getBlockPos(), w.end.part)).map(w -> new Kept(p, w)).forEach(there::add);
-            }
-            there.stream().filter(k -> place(level, k.keeper.fromHere(k.wire.end)) != null && isCrossed(level, k.keeper, k.wire)).forEach(crossed::add);
-        }
+        List<Kept> there = d == FittingsBlockEntity.Device.SERVO ? List.of() : pilots(level, pos, d), crossed = new ArrayList<>();
+        there.stream().filter(k -> place(level, k.keeper.fromHere(k.wire.end)) != null && isCrossed(level, k.keeper, k.wire)).forEach(crossed::add);
         if (!how.getAsBoolean()) {
             return false;
         }

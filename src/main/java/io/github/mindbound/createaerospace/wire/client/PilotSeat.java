@@ -1,6 +1,9 @@
 package io.github.mindbound.createaerospace.wire.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.mccastle91.createcontrolling.client.AnalogDragScreen;
+import dev.mccastle91.createcontrolling.client.HeldDrag;
+import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.mixinhelpers.camera.camera_rotation.EntitySubLevelRotationHelper;
@@ -21,6 +24,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -78,7 +82,7 @@ public final class PilotSeat {
 
     // The key as it is: a mapping whose context is off isn't told when its key comes up, and stays down after a screen was closed with it.
     private static boolean looks() {
-        return AeroPanelKeys.held(LOOK) || LOOK.getKey().getType() != InputConstants.Type.KEYSYM && LOOK.isDown();
+        return HeldDrag.active() || AeroPanelKeys.held(LOOK) || LOOK.getKey().getType() != InputConstants.Type.KEYSYM && LOOK.isDown();
     }
 
     // ---- taking and letting go ------------------------------------------------------------------------------------
@@ -139,7 +143,11 @@ public final class PilotSeat {
         useDown = mc.options.keyUse.isDown();
         attackDown = mc.options.keyAttack.isDown();
         useOver &= useDown;
-        if (!isFlying() || mc.isPaused()) {
+        if (!isFlying()) {
+            level = null; // or a world that was left stays in memory
+            return;
+        }
+        if (mc.isPaused()) {
             return;
         }
         LocalPlayer player = mc.player;
@@ -159,13 +167,18 @@ public final class PilotSeat {
                     mc.options.keyAttack.getTranslatedKeyMessage(), mc.options.keyUse.getTranslatedKeyMessage(), mc.options.keyLeft.getTranslatedKeyMessage(), mc.options.keyRight.getTranslatedKeyMessage()), true);
         }
         toTell = false;
-        if (mc.screen != null || ++still > 10) { // the hands are elsewhere: a screen, another window, another mod's controls that took the mouse
+        if (mc.screen instanceof AnalogDragScreen) { // a lever's, in a window of its own
+            still = 0;
+        } else if (mc.screen != null || ++still > 10) { // the hands are elsewhere: a screen, another window, another mod's controls that took the mouse
             HANDS.center();
         }
         boolean due = ++ticks % 10 == 0;
         for (Map.Entry<Device, BlockPos> e : HELD.entrySet()) {
             boolean stick = e.getKey() == Device.STICK;
             float right = stick ? HANDS.roll() : HANDS.yaw(), back = stick ? HANDS.pitch() : 0;
+            if (Controls.at(level, e.getValue()) instanceof Controls c && !player.getUUID().equals(c.pilot(e.getKey()))) {
+                c.take(e.getKey(), player); // its block was sent anew
+            }
             if (Controls.at(level, e.getValue()) instanceof Controls c && (c.steer(e.getKey(), player, right, back) || due)) {
                 PacketDistributor.sendToServer(new WireNetwork.Steer(e.getValue(), stick, true, right, back));
             }
@@ -184,8 +197,8 @@ public final class PilotSeat {
             return;
         }
         still = 0;
-        boolean looks = looks();
-        swings = !looks && (swings || looked && mc.options.getCameraType().isFirstPerson());
+        boolean looks = looks(), back = !looks && looked && mc.options.getCameraType().isFirstPerson();
+        swings = !looks && swings || back;
         looked = looks;
         if (looks) {
             return;
@@ -195,12 +208,12 @@ public final class PilotSeat {
         event.setMouseSensitivity(NO_TURN);
         event.setCinematicCameraEnabled(false);
         if (swings && level != null && Controls.at(level, at) instanceof Controls c && c.has(Device.STICK)) {
-            swings = swing(player, c, 1 - Math.exp(-0.5 * mc.getTimer().getRealtimeDeltaTicks()));
+            swings = swing(player, c, back, 1 - Math.exp(-0.5 * mc.getTimer().getRealtimeDeltaTicks()));
         }
     }
 
-    // Turns the view a part of the way to where the stick points. False: it is there.
-    private static boolean swing(LocalPlayer player, Controls c, double part) {
+    // Turns the view a part of the way to where the stick points, as far up or down from it as the pilot left it ({@code back}: just now). False: it is there.
+    private static boolean swing(LocalPlayer player, Controls c, boolean back, double part) {
         ClientSubLevel craft = Sable.HELPER.getContainingClient(c.getBlockPos());
         Vec3 ahead = Vec3.atLowerCornerOf(c.ahead(Wires.ROLL).getNormal());
         if (craft != null) {
@@ -211,7 +224,11 @@ public final class PilotSeat {
         if (turned != null) {
             ahead = JOMLConversion.toMojang(turned.transformInverse(JOMLConversion.toJOML(ahead)));
         }
-        double yaw = Mth.wrapDegrees(Math.toDegrees(Mth.atan2(-ahead.x, ahead.z)) - player.getYRot()), pitch = Math.toDegrees(-Math.asin(Mth.clamp(ahead.y, -1, 1))) - player.getXRot();
+        double yaw = Mth.wrapDegrees(Math.toDegrees(Mth.atan2(-ahead.x, ahead.z)) - player.getYRot()), level = Math.toDegrees(-Math.asin(Mth.clamp(ahead.y, -1, 1))), now = player.getXRot() - level;
+        if (back) {
+            HANDS.looked(now, yaw);
+        }
+        double pitch = Mth.clamp(level + HANDS.tilt(), -90, 90) - player.getXRot(); // no view goes beyond
         boolean there = Math.abs(yaw) + Math.abs(pitch) < 0.5;
         player.turn(yaw * (there ? 1 : part) / 0.15, pitch * (there ? 1 : part) / 0.15);
         return !there;
@@ -253,6 +270,14 @@ public final class PilotSeat {
         }
         event.setCanceled(true);
         event.setSwingHand(false);
+    }
+
+    /** When nobody else wanted the click: a blow at a console, which in creative takes the whole block out of a craft in flight. */
+    static void onBlow(InputEvent.InteractionKeyMappingTriggered event) {
+        if (event.isAttack() && isFlying() && level != null && Minecraft.getInstance().hitResult instanceof BlockHitResult hit && level.getBlockState(hit.getBlockPos()).getBlock() instanceof PanelBlock) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+        }
     }
 
     // ---- what is shown ---------------------------------------------------------------------------------------------

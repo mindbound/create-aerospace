@@ -2,7 +2,11 @@ package io.github.mindbound.createaerospace.wire.client;
 
 import com.simibubi.create.content.contraptions.wrench.RadialWrenchMenu;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
+import dev.mccastle91.createcontrolling.api.client.ConsoleClientApi;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.wire.ConsoleControls;
+import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
+import io.github.mindbound.createaerospace.wire.PilotPart;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
@@ -28,6 +32,16 @@ public final class WireClient {
     public static void init(IEventBus modBus) {
         modBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> event.registerBlockEntityRenderer(AerospaceRegistry.FITTINGS_ENTITY.get(), context -> new FittingsRenderer()));
         SpoolRenderer.init(modBus);
+        modBus.addListener((FMLClientSetupEvent event) -> { // the parts themselves come in common setup
+            for (Device d : new Device[] {Device.STICK, Device.PEDALS}) {
+                ConsoleClientApi.registerRenderer(PilotPart.kind(d), new PilotPartRenderer());
+                ConsoleClientApi.registerTicker(PilotPart.kind(d), (console, part) -> {
+                    if (ConsoleControls.on(console) instanceof ConsoleControls c && c.isIt(part)) { // once a tick for each kind, however many there are
+                        c.ease(d);
+                    }
+                });
+            }
+        });
         modBus.addListener((ModelEvent.RegisterAdditional event) -> FittingsRenderer.MODELS.forEach(event::register));
         // Create's wheel turns a block by its state, and the parts with it off their face, a spool's wires off their ends
         modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> List.of("fittings", "spool").forEach(b -> RadialWrenchMenu.registerBlacklistedBlock(CreateAerospace.id(b)))));
@@ -39,6 +53,7 @@ public final class WireClient {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(PilotSeat.LOOK));
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerAbove(VanillaGuiLayers.HOTBAR, CreateAerospace.id("controls"), PilotSeat::draw));
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PilotSeat::onInteraction);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, PilotSeat::onBlow);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, PilotSeat::onMovementInput);
         NeoForge.EVENT_BUS.addListener(PilotSeat::onTurn);
         NeoForge.EVENT_BUS.addListener(PilotSeat::onClientTick);

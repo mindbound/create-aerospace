@@ -14,6 +14,7 @@ import io.github.mindbound.createaerospace.wing.WingHinges;
 import io.github.mindbound.createaerospace.wing.WingHinges.Angles;
 import io.github.mindbound.createaerospace.wing.WingHinges.Box;
 import io.github.mindbound.createaerospace.wing.WingPanels;
+import io.github.mindbound.createaerospace.wire.Controls;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import io.github.mindbound.createaerospace.wire.WireNetwork;
@@ -307,9 +308,9 @@ public final class PilotGameTests {
     // ---- what the craft does ------------------------------------------------------------------------------------------------
 
     /** A flap: what pulls it, and how far its trailing edge goes up (a fin's: to the pilot's right) with the stick at 0.6 right and 0.4 back and the right pedal at 0.8. */
-    private record Flap(Box box, BlockPos bearing, int part, double goes) {}
+    record Flap(Box box, BlockPos bearing, int part, double goes) {}
 
-    private static Map<String, Flap> flaps() {
+    static Map<String, Flap> flaps() {
         Map<String, Flap> flaps = new LinkedHashMap<>();
         flaps.put("right aileron", new Flap(new Box(new BlockPos(7, 0, 0), new BlockPos(7, 0, 2)), new BlockPos(7, 0, 1), Wires.ROLL, 0.6));
         flaps.put("left aileron", new Flap(new Box(new BlockPos(7, 0, 10), new BlockPos(7, 0, 12)), new BlockPos(7, 0, 11), Wires.ROLL, -0.6));
@@ -318,6 +319,36 @@ public final class PilotGameTests {
         flaps.put("rudder", new Flap(new Box(new BlockPos(15, 1, 6), new BlockPos(15, 2, 6)), new BlockPos(15, 1, 6), Wires.YAW, 0.8));
         flaps.put("rudder ahead", new Flap(new Box(new BlockPos(3, 1, 6), new BlockPos(3, 2, 6)), new BlockPos(3, 1, 6), Wires.YAW, -0.8));
         return flaps;
+    }
+
+    /** Steers what stands there and looks where each flap goes. */
+    record Pilot(WingForcesGameTests.Sky sky, Clicker player, BlockPos stick, Map<String, Flap> flaps) {
+        void flies(String when, StructurePlaceSettings turned, double sign) {
+            ServerLevel level = sky.level;
+            BlockPos at = HOME.offset(StructureTemplate.calculateRelativePosition(turned, stick));
+            Controls c = Controls.at(level, at);
+            for (Device d : List.of(Device.STICK, Device.PEDALS)) {
+                sky.check(c.take(d, player), "%s: no %s", when, d);
+            }
+            c.steer(Device.STICK, player, 0.6f, 0.4f);
+            c.steer(Device.PEDALS, player, 0.8f, 0);
+            Vec3 right = way(c.ahead(Wires.ROLL).getClockWise());
+            var net = Wires.net(level, WingPanels.near(level, at));
+            flaps.forEach((name, flap) -> {
+                BlockPos b = HOME.offset(StructureTemplate.calculateRelativePosition(turned, flap.bearing));
+                WingHinges.Hinge h = WingHinges.at(level, b);
+                var pulls = net.getOrDefault(h.first(), List.of());
+                Vec3 edge = way(h.facing()).scale(-Wires.away(level, pulls, false) / 15);
+                double goes = h.facing().getAxis() == Direction.Axis.Y ? edge.y : edge.dot(right);
+                AeroPanelBlockEntity p = panel(level, b);
+                double wanted = flap.part == Wires.ROLL && turned.getMirror() != Mirror.NONE ? -flap.goes : sign * flap.goes; // mirrored the ailerons have changed sides
+                sky.check(pulls.size() == 1 && Math.abs(goes - wanted) < 1e-6, "%s: the %s goes %.2f, not %.2f", when, name, goes, wanted);
+                sky.check(!Wires.isCrossed(level, p, p.wires().getFirst()), "%s: the %s's wire is crossed", when, name);
+                sky.check(Wires.away(level, pulls, true) == 0, "%s: held by nobody", when);
+            });
+            c.letGo(Device.STICK);
+            c.letGo(Device.PEDALS);
+        }
     }
 
     /** Wired by a click on the stick and one on the flap the craft does as the pilot does, whichever way it points and mirrored too, and also after the stick was turned or put on anew. */
@@ -357,35 +388,7 @@ public final class PilotGameTests {
         });
         StructureTemplate craft = new StructureTemplate();
         craft.fillFromWorld(level, HOME, new BlockPos(16, 3, 13), false, Blocks.AIR);
-        class Pilot {
-            // steers what stands there and looks where each flap goes
-            void flies(String when, StructurePlaceSettings turned, double sign) {
-                BlockPos at = HOME.offset(StructureTemplate.calculateRelativePosition(turned, stick));
-                FittingsBlockEntity c = (FittingsBlockEntity) level.getBlockEntity(at);
-                for (Device d : List.of(Device.STICK, Device.PEDALS)) {
-                    sky.check(c.take(d, player), "%s: no %s", when, d);
-                }
-                c.steer(Device.STICK, player, 0.6f, 0.4f);
-                c.steer(Device.PEDALS, player, 0.8f, 0);
-                Vec3 right = way(c.ahead(Wires.ROLL).getClockWise());
-                var net = Wires.net(level, WingPanels.near(level, at));
-                flaps.forEach((name, flap) -> {
-                    BlockPos b = HOME.offset(StructureTemplate.calculateRelativePosition(turned, flap.bearing));
-                    WingHinges.Hinge h = WingHinges.at(level, b);
-                    var pulls = net.getOrDefault(h.first(), List.of());
-                    Vec3 edge = way(h.facing()).scale(-Wires.away(level, pulls, false) / 15);
-                    double goes = h.facing().getAxis() == Direction.Axis.Y ? edge.y : edge.dot(right);
-                    AeroPanelBlockEntity p = panel(level, b);
-                    double wanted = flap.part == Wires.ROLL && turned.getMirror() != Mirror.NONE ? -flap.goes : sign * flap.goes; // mirrored the ailerons have changed sides
-                    sky.check(pulls.size() == 1 && Math.abs(goes - wanted) < 1e-6, "%s: the %s goes %.2f, not %.2f", when, name, goes, wanted);
-                    sky.check(!Wires.isCrossed(level, p, p.wires().getFirst()), "%s: the %s's wire is crossed", when, name);
-                    sky.check(Wires.away(level, pulls, true) == 0, "%s: held by nobody", when);
-                });
-                c.letGo(Device.STICK);
-                c.letGo(Device.PEDALS);
-            }
-        }
-        Pilot pilot = new Pilot();
+        Pilot pilot = new Pilot(sky, player, stick, flaps);
         StructurePlaceSettings asBuilt = new StructurePlaceSettings();
         pilot.flies("as built", asBuilt, 1);
 
@@ -559,7 +562,7 @@ public final class PilotGameTests {
         });
     }
 
-    private static void clear(ServerLevel level) {
+    static void clear(ServerLevel level) {
         for (BlockPos q : BlockPos.betweenClosed(HOME.offset(-20, -1, -20), HOME.offset(20, 4, 20))) {
             if (!level.getBlockState(q).isAir()) {
                 level.setBlock(q.immutable(), Blocks.AIR.defaultBlockState(), 2 | Block.UPDATE_KNOWN_SHAPE);

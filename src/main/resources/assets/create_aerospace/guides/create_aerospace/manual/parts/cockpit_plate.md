@@ -16,7 +16,7 @@ A thin console, two pixels thick. Up to four of them share one block, each on an
 
 *Eight plates in three blocks. The outer blocks hold a floor, a front and a side.*
 
-Each plate is a console of Control Panels. It takes the same parts, and it has a Console Designer of its own: sneak and click that plate with an empty hand.
+Each plate is a console of Control Panels. It takes the same parts, also [dials](instruments.md) and [stick and pedals](console_controls.md), and it has a Console Designer of its own: sneak and click that plate with an empty hand.
 
 ## Build a cockpit
 

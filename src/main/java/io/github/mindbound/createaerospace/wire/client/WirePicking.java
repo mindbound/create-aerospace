@@ -9,6 +9,7 @@ import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelKeys;
 import io.github.mindbound.createaerospace.wire.FittingItem;
+import io.github.mindbound.createaerospace.wire.Controls;
 import io.github.mindbound.createaerospace.wire.FittingsBlock;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
 import io.github.mindbound.createaerospace.wire.SpoolBlockEntity;
@@ -128,7 +129,7 @@ public final class WirePicking {
                 return null; // or the strands on its drum would keep the wrench off it
             }
             front = Math.sqrt(Sable.HELPER.distanceSquaredWithSubLevels(level, hit.getLocation(), eye));
-            through = at instanceof FittingsBlockEntity || at instanceof AeroPanelBlockEntity;
+            through = at instanceof AeroPanelBlockEntity || Controls.at(level, hit.getBlockPos()) != null;
         } else if (Minecraft.getInstance().hitResult instanceof HitResult h && h.getType() == HitResult.Type.ENTITY) {
             return null;
         }
@@ -197,7 +198,7 @@ public final class WirePicking {
         ItemStack stack = player.getItemInHand(event.getHand());
         // only where the wire's click does something, or a miss would stop what the main hand does while the key is down
         boolean lays = stack.is(AerospaceRegistry.CONTROL_WIRE) && (player.isShiftKeyDown() ? stack.has(AerospaceRegistry.LAYING)
-                : blockHit() instanceof BlockHitResult hit && (player.level().getBlockEntity(hit.getBlockPos()) instanceof FittingsBlockEntity
+                : blockHit() instanceof BlockHitResult hit && (Controls.at(player.level(), hit.getBlockPos()) != null
                 || player.level().getBlockEntity(hit.getBlockPos()) instanceof WireKeeper));
         if (lit != null || held && event.getHand() == InteractionHand.MAIN_HAND) { // held, the off hand is asked only within the click that set it
             if (!held && event.getHand() == InteractionHand.MAIN_HAND) {

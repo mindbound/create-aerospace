@@ -13,6 +13,7 @@ import dev.mccastle91.createcontrolling.util.McCompat;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
+import io.github.mindbound.createaerospace.wire.PilotPart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.common.world.AuxiliaryLightManager;
 import org.jetbrains.annotations.Nullable;
@@ -40,6 +42,10 @@ public final class PlateBlockEntity extends CreatePanelBlockEntity implements Tr
 
     /** The other plates by their slots, as they stood when saved: a block turned about a level axis has to start from there. */
     private Map<Integer, BlockState> asSaved = Map.of();
+    private volatile @Nullable Seen seen;
+
+    /** What a crosshair meets, and Control Panels' own part of it that it was made from. */
+    private record Seen(VoxelShape without, VoxelShape all) {}
 
     @SuppressWarnings("this-escape") // a console on a floor starts tilted
     public PlateBlockEntity(BlockPos pos, BlockState state) {
@@ -100,12 +106,23 @@ public final class PlateBlockEntity extends CreatePanelBlockEntity implements Tr
         }
     }
 
+    /** With what a stick has over its foot. */
+    @Override
+    public VoxelShape selectionShape() {
+        VoxelShape without = super.selectionShape();
+        Seen s = seen;
+        if (s == null || s.without != without) {
+            seen = s = new Seen(without, Shapes.or(without, PilotPart.above(this)));
+        }
+        return s.all;
+    }
+
     /** The plate at a place in the block: whose body or part is there, else the one whose side is nearest. */
     @Override
     public PanelBlockEntity consoleAt(Vec3 inBlock) {
         List<PanelBlockEntity> all = consoles();
         return all.size() == 1 ? this : all.stream().min(Comparator.<PanelBlockEntity>comparingInt(c ->
-                holds(ConsoleShapes.selection(c.getBlockState(), c.shape(), c.getLayout()), inBlock) ? 0 : 1).thenComparingDouble(c -> depth(c, inBlock))).orElseThrow();
+                holds(ConsoleShapes.selection(c.getBlockState(), c.shape(), c.getLayout()), inBlock) || holds(PilotPart.above(c), inBlock) ? 0 : 1).thenComparingDouble(c -> depth(c, inBlock))).orElseThrow();
     }
 
     private static boolean holds(VoxelShape shape, Vec3 inBlock) {

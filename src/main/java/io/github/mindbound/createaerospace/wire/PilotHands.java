@@ -8,8 +8,12 @@ public final class PilotHands {
     /** What the pedals do of their way in a tick, pushed and let go. */
     private static final float PUSH = 1 / 10f, BACK = 1 / 7f;
 
+    /** How far from straight ahead, up or down, the view stays when the look key comes up, and how far to a side it may be for that, in degrees: beyond it the pilot only looked at something. */
+    private static final double TILT = 25, ASIDE = 30;
+
     private double x, y; // the stick to the right and back, -1 to 1
     private float pedals; // the right one ahead, -1 to 1
+    private double tilt;
 
     /** The hand goes so far to the right and toward the pilot, in whole ways of the stick. */
     public void move(double right, double back) {
@@ -31,6 +35,18 @@ public final class PilotHands {
     /** The feet off, at once. */
     public void rest() {
         pedals = 0;
+    }
+
+    /** The look key came up with the view this far below straight ahead and this far to a side, in degrees. */
+    public void looked(double below, double aside) {
+        if (Math.abs(below) <= TILT && Math.abs(aside) <= ASIDE) {
+            tilt = below;
+        }
+    }
+
+    /** How far below straight ahead the view is held, in degrees. */
+    public double tilt() {
+        return tilt;
     }
 
     /** Where the hand is, the middle not taken out. */

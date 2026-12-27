@@ -1,5 +1,6 @@
 package io.github.mindbound.createaerospace.wire;
 
+import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.CreateAerospace;
@@ -8,6 +9,7 @@ import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import io.github.mindbound.createaerospace.wire.client.PilotSeat;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -22,6 +24,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * What a player does to the wire or bearing lit under the crosshair, which may be inside a wing where no block click reaches it, and with a stick and pedals in
@@ -31,7 +34,7 @@ public final class WireNetwork {
 
     private WireNetwork() {}
 
-    public static final String VERSION = "2";
+    public static final String VERSION = "3";
     /** Beyond the player's own reach, in blocks: what is lit lies beside the line of sight, and a craft moves on meanwhile. */
     static final double SLOP = 3;
 
@@ -71,11 +74,28 @@ public final class WireNetwork {
         }
     }
 
+    /** Tells who has a console's stick and pedals and how far they are moved. Those of a block of fittings come with its data. */
+    public record Told(BlockPos at, Optional<UUID> stick, float roll, float pitch, Optional<UUID> pedals, float yaw) implements CustomPacketPayload {
+        public static final Type<Told> TYPE = new Type<>(CreateAerospace.id("controls"));
+        public static final StreamCodec<ByteBuf, Told> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Told::at, ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), Told::stick, ByteBufCodecs.FLOAT, Told::roll,
+                ByteBufCodecs.FLOAT, Told::pitch, ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), Told::pedals, ByteBufCodecs.FLOAT, Told::yaw, Told::new);
+
+        @Override
+        public Type<Told> type() {
+            return TYPE;
+        }
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         event.registrar(VERSION).playToServer(Edit.TYPE, Edit.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload))
                 .playToServer(Steer.TYPE, Steer.STREAM_CODEC, (payload, context) -> steer((ServerPlayer) context.player(), payload))
                 // a lambda: a method reference would load the client class on a dedicated server
-                .playToClient(Hold.TYPE, Hold.STREAM_CODEC, (payload, context) -> PilotSeat.hold(payload));
+                .playToClient(Hold.TYPE, Hold.STREAM_CODEC, (payload, context) -> PilotSeat.hold(payload))
+                .playToClient(Told.TYPE, Told.STREAM_CODEC, (payload, context) -> {
+                    if (context.player().level().getBlockEntity(payload.at) instanceof PanelBlockEntity first) {
+                        ConsoleControls.of(first).told(payload);
+                    }
+                });
     }
 
     /** False: it isn't this player's. */

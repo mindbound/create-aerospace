@@ -31,6 +31,7 @@ import io.github.mindbound.createaerospace.cockpit.PanelLight;
 import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.PlateBlockEntity;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
+import io.github.mindbound.createaerospace.wire.PilotPart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -269,6 +270,17 @@ public final class PlateGameTests {
             floor.markLayoutChanged();
             Vec3 top = PanelFaceGeometry.of(floor.getBlockState(), floor.shape()).point(13.9, 8, lever.reach() - 0.1);
             assertTrue(helper, block.consoleAt(top) == floor, "the top of a lever beside another plate, ahead " + ahead);
+            // a stick and pedals, which a crosshair meets above the box they are in for Control Panels
+            floor.getLayout().removeElement(lever.id());
+            PanelElement stick = PilotPart.kind(FittingsBlockEntity.Device.STICK).create(), pedals = PilotPart.kind(FittingsBlockEntity.Device.PEDALS).create();
+            stick.setPos(6, 8);
+            pedals.setPos(3, 2);
+            floor.getLayout().addElement(stick);
+            floor.getLayout().addElement(pedals);
+            floor.markLayoutChanged();
+            PanelFaceGeometry face = PanelFaceGeometry.of(floor.getBlockState(), floor.shape());
+            assertTrue(helper, block.consoleAt(face.point(8, 11, 7)) == floor && block.consoleAt(face.point(8, 10, 8)) == floor, "a stick's grip, ahead " + ahead);
+            assertTrue(helper, block.consoleAt(face.point(4, 4.5F, 4.5F)) == floor && block.consoleAt(face.point(12, 4.5F, 4.5F)) == floor, "a pedal, ahead " + ahead);
         }
         helper.succeed();
     }
@@ -639,12 +651,12 @@ public final class PlateGameTests {
         helper.succeed();
     }
 
-    private static void clear(ServerLevel level, BlockPos middle) {
+    static void clear(ServerLevel level, BlockPos middle) {
         BlockPos.betweenClosed(middle.offset(-4, -4, -4), middle.offset(4, 4, 4)).forEach(q -> level.setBlock(q, Blocks.AIR.defaultBlockState(), 2 | Block.UPDATE_KNOWN_SHAPE));
         level.getEntitiesOfClass(ItemEntity.class, new AABB(middle).inflate(6)).forEach(ItemEntity::discard);
     }
 
-    private static MechanicalBearingBlockEntity assemble(GameTestHelper helper, ServerLevel level, BlockPos base) {
+    static MechanicalBearingBlockEntity assemble(GameTestHelper helper, ServerLevel level, BlockPos base) {
         MechanicalBearingBlockEntity bearing = (MechanicalBearingBlockEntity) level.getBlockEntity(base);
         bearing.assemble();
         assertTrue(helper, bearing.getMovedContraption() != null, "the bearing takes nothing");

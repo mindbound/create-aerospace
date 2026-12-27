@@ -93,6 +93,14 @@ What the diagram, the airframes, the cockpit plates and the wires say, and what 
 |---|---|
 | A part is in the way, on a plate here or on the one in your hand | open the [designer](../parts/cockpit_plate.md) and move the part two pixels away from that edge. If it is on the plate in your hand, put that one down by itself first |
 
+## About stick and pedals on a console
+
+| It says | Do this |
+|---|---|
+| A stick and pedals work only on a floor plate or a console on the floor, not in a cabinet | take them off in the [designer](../parts/console_controls.md) and put them on a floor plate |
+| A block has one stick and one set of pedals: the first ones put there | use the other one, or take that one off |
+| A wire holds on the stick's foot: its front half for pitch, its rear half for roll | aim lower, at the foot |
+
 ## About wires
 
 | It says | Do this |

@@ -46,6 +46,9 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 - A plate that such a contraption tips onto another side lies there as a new one would, not as it was turned.
 - The cables of Drive-By-Sable reach only the first plate of a block.
 - Computers of CC: Tweaked don't find cockpit plates.
+- A [stick on a console](../parts/console_controls.md) sends 15 steps each way over Redstone Links. Its wires have no steps.
+- Two crafts with the same frequencies steer each other while they are near.
+- A receiver that leaves the range while you hold the stick may keep its last signal until it is back.
 
 ## Flaps and wires
 
