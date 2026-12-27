@@ -38,10 +38,10 @@ It weighs about 24 kpg. The planks are its deck.
 1. Put the seat and the cockpit block on the deck. The block has [plates](../parts/cockpit_plate.md) on the floor, in front and on the right.
 2. **The rotor.** A creative motor points up into an Analog Transmission, and that turns a cogwheel beside it. The bearing stands on the cogwheel and carries five sails. Set the motor to 140 rpm.
 3. **Two small propellers** push the craft over the ground, one behind and one on the right. Each has its own creative motor at 32 rpm and a Directional Gearshift between the two, with a Redstone Link on each side. Look level when you put the gearshift, not down at it: its two marked sides must face the links.
-4. **The console:** stick and pedals on the floor plate, and in front the hover indicator, the engine gauge, height over ground and vertical speed. On the side plate a T-Handle Lever with **Invert** on: up is full speed, down is stop.
-5. **The links.** Give the stick's four ways and the lever a frequency each, as told on [Stick and Pedals on a Console](../parts/console_controls.md). Set links 1 to 5 to receive them: forward, back, left, right and the lever.
-6. Click the bearing with a [control wire](../parts/control_wire.md), then the engine gauge. In the designer set its scale to 256 and the red line to 128.
-7. Pull the lever all the way down, so that the rotor stands.
+4. **The console.** Sneak and click each plate with its [blueprint](../parts/cockpit_blueprints.md) from our creative tab: Stick and Pedals on the floor, Hover Instruments in front, Engine Controls at the side.
+5. **The links.** Give the stick's four ways a frequency each, as told on [Stick and Pedals on a Console](../parts/console_controls.md), and the switch and the lever one together. Set links 1 to 5 to receive them: forward, back, left, right and the engine.
+6. Click the bearing with a [control wire](../parts/control_wire.md), then the engine gauge. In the designer set its red line to 128.
+7. Switch and lever are still down, so the rotor stands. Now try each one alone: with only the switch up it must still stand, and with only the lever up, too. If it turns, the one that is down has another frequency than link 5. Put both down again.
 8. Join everything with Honey Glue, from the deck to the sails and out to both propellers. Put the Physics Assembler on a free corner of the deck, assemble the craft and break the assembler: it weighs 1 kpg.
 
 If the craft goes the wrong way, click the front half of that propeller with a wrench. If the rotor pushes down, change the direction in the box on the side of its bearing.
@@ -50,12 +50,12 @@ If the craft goes the wrong way, click the front half of that propeller with a w
 
 ## Fly it
 
-1. Sit down and push the lever all the way up. The craft lifts off and climbs. Click the [stick](../parts/control_stick.md) to take it. From now on hold **Left Shift** to use the lever.
+1. Sit down, click the switch up, and push the lever all the way up. The craft lifts off and climbs. Click the [stick](../parts/control_stick.md) to take it. From now on hold **Left Shift** to use lever and switch.
 2. At 8 blocks pull the lever down by one step, to 123 rpm. The craft goes on a little, sinks back and stays at about 9 blocks by itself. That takes half a minute.
 3. Push the stick forward for a moment, then click the **left mouse button**: it goes back to the middle. The dot on the hover indicator has moved up: you drift ahead. Nothing stops you but a little drag.
 4. **To stop, push away from the dot**, and center the stick again when the dot is nearly in the middle.
 5. To land, stop over the spot first. Then pull the lever down by **one more step**. The craft sinks at two to three blocks a second. With two steps it would come down hard.
-6. Once down, pull the lever all the way down.
+6. Once down, click the switch down.
 
 The lifter turns a little to one side when a small propeller pushes past its middle. That does no harm: the dial's up is always ahead of your seat.
 

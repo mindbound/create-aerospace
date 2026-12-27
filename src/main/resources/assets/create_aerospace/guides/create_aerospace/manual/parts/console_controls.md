@@ -19,10 +19,10 @@ You fly with them in the same way. This page tells what is different.
 ## Put them on
 
 1. Look the way the craft will fly and put a [cockpit plate](cockpit_plate.md) on the floor. A Control Console on the floor will do as well, but not a cabinet.
-2. Sneak and click it with an empty hand. The Console Designer opens.
-3. Put the **Rudder Pedals** two pixels from the far edge, so that a front plate still fits, and the **Control Stick** behind them. In survival each costs one of the item with this name.
+2. Sneak and click it with the blueprint [Stick and Pedals](cockpit_blueprints.md), and you are done. Or do it with an empty hand: the Console Designer opens.
+3. Put the **Rudder Pedals** two pixels from the far edge, so that a front plate still fits, and the **Control Stick** behind them.
 
-They point where the plate points. They work only on a floor, and a block has one stick and one set of pedals.
+In survival each costs one of the item with this name. They point where the plate points. They work only on a floor, and a block has one stick and one set of pedals.
 
 Leave the lowest part of the front plate free, or the pedals hide what is there.
 

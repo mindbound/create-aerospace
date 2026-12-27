@@ -20,6 +20,7 @@ import dev.mccastle91.createcontrolling.registry.CCContent;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
+import io.github.mindbound.createaerospace.cockpit.Blueprints;
 import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.PlateBlockEntity;
 import io.github.mindbound.createaerospace.gametest.PilotGameTests.Flap;
@@ -537,6 +538,15 @@ public final class PanelControlsGameTests {
         tick(c);
         tick(c);
         sky.check(controls(c).has(Device.STICK) && Wires.isCrossed(level, p, p.wires().getFirst()), "the crossed wire is plain");
+        player.setGameMode(GameType.CREATIVE);
+        player.setShiftKeyDown(true);
+        player.setItemInHand(InteractionHand.MAIN_HAND, Blueprints.all(level.registryAccess()).get(3));
+        click(player, c, Device.STICK);
+        player.setShiftKeyDown(false);
+        player.setGameMode(GameType.SURVIVAL);
+        tick(c);
+        tick(c);
+        sky.check(player.told.endsWith("blueprint_pasted") && Wires.isCrossed(level, p, p.wires().getFirst()), "the stick drawn over again, its crossed wire is plain: %s", player.told);
         // turned by hand to look the other way: the stick put on again, its wires pull as they should there
         sky.check(edit(c, "delete", "Id", part(c, Device.STICK).id()), "not deleted");
         tick(c);
@@ -884,6 +894,14 @@ public final class PanelControlsGameTests {
             c.getLayout().addElement(lever);
             c.markLayoutChanged();
             now.is("with a switch put on", 0, 10, 10, 8, true);
+            // a blueprint on the plate ahead, clicked from the seat
+            PanelBlockEntity front = Objects.requireNonNull(((PlateBlockEntity) c).addPiece(PlateGameTests.state(Direction.WEST, Direction.WEST)));
+            pilot.setGameMode(GameType.CREATIVE);
+            pilot.setShiftKeyDown(true);
+            pilot.setItemInHand(InteractionHand.MAIN_HAND, Blueprints.all(sky.level.registryAccess()).getFirst());
+            click(pilot, new BlockHitResult(Vec3.atLowerCornerOf(on).add(PanelFaceGeometry.of(front.getBlockState(), front.shape()).point(8, 8, 0)), Direction.EAST, on, false), InteractionHand.MAIN_HAND);
+            sky.check(front.getLayout().elementCount() == 6 && c.getLayout().elementCount() == 3, "pasted in flight: %s, %d and %d parts", pilot.told, front.getLayout().elementCount(), c.getLayout().elementCount());
+            now.is("with six dials", 0, 10, 10, 8, true);
             now.is("gone", 12, 0, 0, 0, false);
             port.remove();
         });

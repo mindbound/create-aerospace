@@ -2,6 +2,7 @@ package io.github.mindbound.createaerospace.gametest;
 
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.cockpit.Blueprints;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -62,6 +63,8 @@ public final class SetupGameTests {
             boolean own = tab == AerospaceRegistry.TAB.get();
             helper.assertTrue(own ? shown.size() == ours.size() && shown.containsAll(ours) && !ours.isEmpty() : shown.isEmpty(), tab.getDisplayName().getString() + " shows " + shown);
         }
+        List<ItemStack> drawn = Blueprints.all(level.registryAccess());
+        helper.assertTrue(drawn.size() == 5 && drawn.stream().allMatch(AerospaceRegistry.TAB.get()::contains), "a console drawn beforehand isn't in our tab");
         helper.succeed();
     }
 

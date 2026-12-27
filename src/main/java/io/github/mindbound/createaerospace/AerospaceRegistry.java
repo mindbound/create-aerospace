@@ -7,6 +7,7 @@ import io.github.mindbound.createaerospace.airframe.AirframeBlock;
 import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
 import io.github.mindbound.createaerospace.airframe.AirframeCoverItem;
 import io.github.mindbound.createaerospace.airframe.AirframeItem;
+import io.github.mindbound.createaerospace.cockpit.Blueprints;
 import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.PlateBlockEntity;
 import io.github.mindbound.createaerospace.cockpit.PlateItem;
@@ -104,7 +105,7 @@ public final class AerospaceRegistry {
 
     /** The manual: GuideME's book, its pages in assets/create_aerospace/guides. */
     public static final ResourceLocation MANUAL = ResourceLocation.fromNamespaceAndPath(CreateAerospace.MOD_ID, "manual");
-    /** The manual, then every item of ours in the order they are registered; beside Create Simulated's tab. */
+    /** The manual, every item of ours in the order they are registered, then the consoles drawn beforehand; beside Create Simulated's tab. */
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.create_aerospace"))
             .icon(() -> WING_DIAGRAM.toStack())
@@ -112,6 +113,7 @@ public final class AerospaceRegistry {
             .displayItems((parameters, out) -> {
                 out.accept(Guides.createGuideItem(MANUAL));
                 ITEMS.getEntries().forEach(i -> out.accept(i.get()));
+                Blueprints.all(parameters.holders()).forEach(out::accept);
             })
             .build());
 

@@ -270,7 +270,7 @@ public final class InstrumentGameTests {
 
     // ----
 
-    private static BlockState console(AttachFace face, Direction facing) {
+    static BlockState console(AttachFace face, Direction facing) {
         Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create_controlling:control_panel"));
         return block.defaultBlockState().setValue(PanelBlock.FACE, face).setValue(PanelBlock.FACING, facing);
     }
