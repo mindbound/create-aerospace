@@ -7,7 +7,6 @@ import dev.mccastle91.createcontrolling.client.ConsoleItemDecorator;
 import dev.mccastle91.createcontrolling.client.PanelBlockEntityRenderer;
 import dev.mccastle91.createcontrolling.client.model.ConsoleBakedModel;
 import dev.mccastle91.createcontrolling.panel.ConsoleCasing;
-import dev.mccastle91.createcontrolling.panel.ConsolePicker;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.util.BlockSpace;
@@ -16,6 +15,7 @@ import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aero.Readings.Attitude;
 import io.github.mindbound.createaerospace.cockpit.Instrument;
 import io.github.mindbound.createaerospace.cockpit.InstrumentPart;
+import io.github.mindbound.createaerospace.cockpit.Link;
 import io.github.mindbound.createaerospace.cockpit.PanelLight;
 import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.PlateItem;
@@ -28,6 +28,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -140,14 +141,27 @@ public final class CockpitClient {
             return;
         }
         PanelBlock.aim(mc.level, hit.getBlockPos(), mc.player, hit, p -> true).filter(a -> a.pick().element() instanceof InstrumentPart).ifPresent(a -> {
-            Component says = says(a, delta.getGameTimeDeltaPartialTick(false));
-            gui.drawCenteredString(mc.font, says, gui.guiWidth() / 2, gui.guiHeight() / 2 + 12, 0xFFFFFFFF);
+            InstrumentPart part = (InstrumentPart) a.pick().element();
+            Flight.Shown now = Flight.of(a.console(), part, delta.getGameTimeDeltaPartialTick(false));
+            gui.drawCenteredString(mc.font, says(part, now), gui.guiWidth() / 2, gui.guiHeight() / 2 + 12, 0xFFFFFFFF);
+            if (now.linked() != null && now.linked().at() != null) { // or a dial moved with its console could read another engine and nobody would notice
+                gui.drawCenteredString(mc.font, where(mc.level.getBlockState(now.linked().at()).getBlock().getName(), Link.seen(a.console(), part, now.linked().at())), gui.guiWidth() / 2, gui.guiHeight() / 2 + 23, 0xFFB8B8B8);
+            }
         });
     }
 
-    private static Component says(ConsolePicker.Aimed aimed, float partialTick) {
-        InstrumentPart part = (InstrumentPart) aimed.pick().element();
-        Flight.Shown now = Flight.of(aimed.console(), part, partialTick);
+    private static Component where(MutableComponent block, Link seen) {
+        int[] steps = {seen.ahead(), seen.right(), seen.up()};
+        String[][] ways = {{"ahead", "behind"}, {"right", "left"}, {"above", "below"}};
+        for (int i = 0; i < 3; i++) {
+            if (steps[i] != 0) {
+                block.append(", ").append(Component.translatable("create_aerospace.link." + ways[i][steps[i] > 0 ? 0 : 1], Math.abs(steps[i])));
+            }
+        }
+        return block;
+    }
+
+    private static Component says(InstrumentPart part, Flight.Shown now) {
         Attitude at = now.attitude();
         return switch (part.instrument) {
             case AIRSPEED -> now.stall() > 0 ? line("airspeed_stall", tenths(now.airspeed()), tenths(now.stall())) : line("airspeed", tenths(now.airspeed()));
@@ -158,6 +172,10 @@ public final class CockpitClient {
             case VERTICAL_SPEED -> line(Math.abs(now.climb()) < 0.05 ? "level" : now.climb() > 0 ? "climb" : "sink", tenths(Math.abs(now.climb())));
             case ATTITUDE -> line("attitude", line(at.pitch() < 0 ? "nose_down" : "nose_up", Math.round(Math.abs(at.pitch()))), line(at.roll() < 0 ? "bank_left" : "bank_right", Math.round(Math.abs(at.roll()))));
             case TURN_AND_SLIP -> line("turn", line(Math.round(now.turn()) == 0 ? "straight" : now.turn() < 0 ? "turn_left" : "turn_right", Math.round(Math.abs(now.turn()))), line(Math.abs(now.ball()) < 2 ? "ball_middle" : now.ball() < 0 ? "ball_left" : "ball_right"));
+            case HOVER -> !now.knows(part.instrument) ? line("on_edge") : now.drift().speed() < 0.05 ? line("standing") : line("drift", tenths(now.drift().speed()),
+                    line(now.drift().ahead() < 0 ? "drift_back" : "drift_ahead", tenths(Math.abs(now.drift().ahead()))), line(now.drift().right() < 0 ? "drift_left" : "drift_right", tenths(Math.abs(now.drift().right()))));
+            case TILT -> now.linked().why() != null ? line(now.linked().why()) : line("tilt", Math.round(now.linked().value()));
+            case ENGINE_GAUGE -> now.linked().why() != null ? line(now.linked().why()) : line(part.redLine() > 0 ? "rpm_red_line" : "rpm", Math.round(now.linked().value()), part.redLine());
         };
     }
 

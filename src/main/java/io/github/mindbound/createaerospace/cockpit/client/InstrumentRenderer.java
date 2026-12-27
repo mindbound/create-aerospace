@@ -82,6 +82,11 @@ final class InstrumentRenderer implements ComponentRenderer<InstrumentPart> {
                 ball(now.attitude());
             } else {
                 whole(sprite(is.picture(part.scale(), large, part.face())), FACE, shine);
+                if (is == Instrument.ENGINE_GAUGE) { // set by the player, there without an engine too
+                    double red = Instrument.redLine(part.redLine(), part.scale());
+                    arc(red, is.angle(part.scale(), part.scale()), RED);
+                    bar(red);
+                }
                 if (is == Instrument.HEADING && now.known()) {
                     card(now.attitude().heading());
                 } else if (now.knows(is)) {
@@ -99,7 +104,9 @@ final class InstrumentRenderer implements ComponentRenderer<InstrumentPart> {
         private void hands(Instrument is, Flight.Shown now) {
             switch (is) {
                 case AIRSPEED -> {
-                    stall(Instrument.stall(now.stall(), part.scale()));
+                    double[] at = Instrument.stall(now.stall(), part.scale());
+                    arc(at[1], is.angle(part.scale(), part.scale()), GREEN);
+                    bar(at[0]);
                     hand(is.angle(now.airspeed(), part.scale()), hole - 2);
                 }
                 case LIFT_GAUGE -> hand(is.angle(now.share(), 0), hole - 2);
@@ -109,16 +116,19 @@ final class InstrumentRenderer implements ComponentRenderer<InstrumentPart> {
                     turned(is.angle(now.height(), 0), () -> box(-1, 2 - hole, 1, large ? -11 : -8, HAND, HAND + 0.6f, look.hand));
                     window(String.valueOf(Mth.floor(now.height())));
                 }
-                default -> {
+                case TILT -> hand(is.angle(now.linked().value(), 0), hole - 2);
+                case ENGINE_GAUGE -> hand(is.angle(now.linked().value(), part.scale()), hole - 2);
+                case HOVER -> {
+                    double way = Math.atan2(now.drift().right(), now.drift().ahead());
+                    float out = (float) Instrument.hover(now.drift().speed(), large);
+                    turned(Math.toDegrees(way), () -> box(large ? -1 : -0.5f, -out, large ? 1 : 0.5f, 0, PRINT, HAND, look.hand));
+                    dot(round(out, way), HAND, HAND + 0.6f, look.hand);
+                }
+                case ATTITUDE, HEADING -> {} // drawn whole
+                case TURN_AND_SLIP -> {
                     // the ball in its tube, bent as it is painted
                     double half = (large ? 17 : 11) - (large ? 3.5 : 2.5), bend = large ? 30 : 20, x = half * Mth.clamp(now.ball() / 10, -1, 1);
-                    float cx = middle + (float) x, cy = middle + (float) ((large ? 12.5 : 8.5) - (bend - Math.sqrt(bend * bend - x * x)));
-                    if (large) {
-                        box(cx - 2.5f, cy - 1.5f, cx + 2.5f, cy + 1.5f, PRINT, HAND, LINE);
-                        box(cx - 1.5f, cy - 2.5f, cx + 1.5f, cy + 2.5f, PRINT, HAND, LINE);
-                    } else {
-                        box(cx - 1.5f, cy - 1.5f, cx + 1.5f, cy + 1.5f, PRINT, HAND, LINE);
-                    }
+                    dot(new float[] {middle + (float) x, middle + (float) ((large ? 12.5 : 8.5) - (bend - Math.sqrt(bend * bend - x * x)))}, PRINT, HAND, LINE);
                     hand(is.angle(now.turn(), part.scale()), hole - (large ? 6 : 5));
                 }
             }
@@ -130,17 +140,29 @@ final class InstrumentRenderer implements ComponentRenderer<InstrumentPart> {
             box(middle - hub, middle - hub, middle + hub, middle + hub, HAND, HUB, look.hub);
         }
 
-        /** On the airspeed's scale: a bar across it where the wing stalls, and an arc over the speeds that are safe. */
-        private void stall(double[] at) {
-            double from = at[1], to = Instrument.AIRSPEED.angle(part.scale(), part.scale());
+        private void dot(float[] at, float z0, float z1, int color) {
+            if (large) {
+                box(at[0] - 2.5f, at[1] - 1.5f, at[0] + 2.5f, at[1] + 1.5f, z0, z1, color);
+                box(at[0] - 1.5f, at[1] - 2.5f, at[0] + 1.5f, at[1] + 2.5f, z0, z1, color);
+            } else {
+                box(at[0] - 1.5f, at[1] - 1.5f, at[0] + 1.5f, at[1] + 1.5f, z0, z1, color);
+            }
+        }
+
+        /** Over a part of a round scale. */
+        private void arc(double from, double to, int color) {
             int steps = (int) Math.ceil((to - from) / 9); // none for what isn't a number
             float in = hole - (large ? 2 : 1), out = hole + 0.5f;
             for (int i = 0; i < steps; i++) {
                 double a = Math.toRadians(from + (to - from) * i / steps), b = Math.toRadians(from + (to - from) * (i + 1) / steps);
-                polygon(List.of(round(in, a), round(out, a), round(out, b), round(in, b)), PRINT, GREEN);
+                polygon(List.of(round(in, a), round(out, a), round(out, b), round(in, b)), PRINT, color);
             }
-            if (!Double.isNaN(at[0])) {
-                turned(at[0], () -> box(large ? -1.5f : -1, -hole, large ? 1.5f : 1, (large ? 6 : 4) - hole, PRINT, PRINT + 0.2f, RED));
+        }
+
+        /** Across a round scale: where a wing stalls, or an engine's red line. */
+        private void bar(double at) {
+            if (!Double.isNaN(at)) {
+                turned(at, () -> box(large ? -1.5f : -1, -hole, large ? 1.5f : 1, (large ? 6 : 4) - hole, PRINT, PRINT + 0.2f, RED));
             }
         }
 

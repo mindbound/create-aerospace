@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.aero;
 
 import io.github.mindbound.createaerospace.aero.Readings.Attitude;
+import io.github.mindbound.createaerospace.aero.Readings.Drift;
 import io.github.mindbound.createaerospace.aero.Readings.Motion;
 import io.github.mindbound.createaerospace.aero.Readings.Place;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -103,6 +104,23 @@ class ReadingsTest {
         assertEquals(Vector3D.ZERO, Readings.motion(p[0], p[1], new Place(1, p[1].at(), p[1].x(), p[1].y(), p[1].z(), p[1].w())).spin());
     }
 
+    /** A console 6 m out on a craft that turns fast: on the spot its middle stands still, else it goes the middle's way. */
+    @Test
+    void theMiddleGoesItsOwnWay() {
+        for (Vector3D way : new Vector3D[] {Vector3D.ZERO, new Vector3D(3, -1, 2)}) {
+            Place[] p = new Place[3];
+            Vector3D[] arm = new Vector3D[3];
+            for (int i = 0; i < 3; i++) {
+                double h = Math.toRadians(120) * 0.05 * i;
+                arm[i] = new Vector3D(6 * Math.cos(h), 2, 6 * Math.sin(h));
+                p[i] = place(0.05 * i, arm[i].add(0.05 * i, way), UP, -Math.toDegrees(h));
+            }
+            Motion m = Readings.motion(p[0], p[1], p[2]);
+            assertTrue(m.velocity().subtract(way).getNorm() > 12, "the console itself");
+            assertEquals(0, Readings.ofMiddle(m, arm[1], arm[2]).subtract(way).getNorm(), 0.02);
+        }
+    }
+
     @Test
     void whatCannotBeIsKnown() {
         Place[] p = new Place[4];
@@ -149,5 +167,41 @@ class ReadingsTest {
         assertEquals(10, Readings.throughTheAir(north, toTheSouth, 0.25).dotProduct(NORTH), 1e-12, "in thin air");
         assertEquals(0, Readings.throughTheAir(north, toTheSouth, 0).getNorm(), "no air");
         assertEquals(0, Readings.throughTheAir(north, toTheSouth, -0.01).getNorm());
+    }
+
+    /** Ahead and right of the pilot, whichever way the craft looks; climbing isn't drifting, and a bank changes the way but never the speed. */
+    @Test
+    void theDrift() {
+        Random random = new Random(7);
+        for (int i = 0; i < 20_000; i++) {
+            double heading = random.nextDouble() * 360, pitch = random.nextDouble() * 265 - 85, roll = random.nextDouble() * 160 - 80, ahead = random.nextDouble() * 20 - 10, right = random.nextDouble() * 20 - 10;
+            Vector3D way = turned(NORTH, UP, -heading), velocity = new Vector3D(ahead, way, right, way.crossProduct(UP), random.nextDouble() * 20 - 10, UP);
+            Vector3D[] level = craft(heading, pitch, 0), banked = craft(heading, pitch, roll);
+            Drift d = Readings.drift(velocity, level[0], level[1]); // the nose from 85 degrees down up to the tail and over to 180: always the same
+            assertEquals(ahead, d.ahead(), 1e-9);
+            assertEquals(right, d.right(), 1e-9);
+            if (Math.abs(banked[0].crossProduct(banked[1]).getY()) < 0.99) {
+                assertEquals(Math.hypot(ahead, right), Readings.drift(velocity, banked[0], banked[1]).speed(), 1e-9);
+            }
+        }
+    }
+
+    /** With a wing straight up or down no way is ahead, and there is no reading; up to there the speed is whole, and beyond it, upside down, the pilot looks back. */
+    @Test
+    void noDriftOnEdge() {
+        Vector3D velocity = new Vector3D(6, NORTH);
+        for (double roll = 0; roll <= 180; roll += 0.5) {
+            Vector3D[] c = craft(0, 0, roll);
+            double ahead = Readings.drift(velocity, c[0], c[1]).ahead(), wanted = roll <= 84 ? 6 : roll >= 96 ? -6 : Double.NaN;
+            assertEquals(wanted, ahead, 1e-9, "at " + roll);
+        }
+    }
+
+    /** Up a quarter turn and more without a jump; where it goes over to the other side no dial shows anything. */
+    @Test
+    void theTilt() {
+        for (double tilt = -134.9; tilt < 225; tilt += 0.1) {
+            assertEquals(tilt, Readings.tilt(3 * Math.sin(Math.toRadians(tilt)), 3 * Math.cos(Math.toRadians(tilt))), 1e-9);
+        }
     }
 }

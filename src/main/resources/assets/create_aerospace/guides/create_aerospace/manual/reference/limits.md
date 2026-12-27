@@ -50,6 +50,15 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 - Two crafts with the same frequencies steer each other while they are near.
 - A receiver that leaves the range while you hold the stick may keep its last signal until it is back.
 
+## Dials
+
+- The engine gauge reads what turns: no thrusters, no burners.
+- It can't read an engine that a Swivel Bearing holds. Linked to the bearing, it shows that engine's speed only if a shaft goes from the engine into the bearing.
+- The tilt indicator reads bearings that face left or right. An engine that was taken off its bearing while tilted, and put on again so, counts from there: set **Built pointing** to up if it points up at 0.
+- A dial on a corner console, or on a full-depth console of Control Panels, reads the wrong side in a mirrored copy. Link it anew.
+- The hover indicator shows the way over the ground, not over the deck of a ship. When a craft lies on its back, it reads as you see the ground from there.
+- A craft that was built standing on its tail gets no lift from its wings. Build it lying down.
+
 ## Flaps and wires
 
 - Flaps of the same craft don't bump into each other.

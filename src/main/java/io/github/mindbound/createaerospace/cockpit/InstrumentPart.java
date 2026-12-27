@@ -33,7 +33,7 @@ import java.util.Locale;
 
 /**
  * One flight instrument on a console. It holds its settings only: what it shows each client works out for itself, but for how near the wing is to its stall
- * ({@link StallWatch}), and a lift gauge's signal. The names under which the settings are saved are final; one that isn't there or not known is the usual one.
+ * ({@link StallWatch}), and a lift gauge's signal. Two of them read a block they are linked to ({@link Link}). The names under which the settings are saved are final; one that isn't there or not known is the usual one.
  */
 public final class InstrumentPart extends PanelElement {
 
@@ -62,6 +62,10 @@ public final class InstrumentPart extends PanelElement {
     private Face face = Face.BLACK;
     private Nose nose = Nose.AHEAD;
     private int scale;
+    private @Nullable Link link;
+    private boolean builtUp;
+    private int redLine;
+    private static final int FASTEST = 256, STEP = 8; // Create's limit
     // a lift gauge's signal (server): on from WARN until the share is under CALM, but no less than LEAST ticks, or a wing that shakes at the edge would rattle whatever hears it
     private static final double WARN = 0.83, CALM = 0.75;
     private static final int LEAST = 10;
@@ -96,6 +100,25 @@ public final class InstrumentPart extends PanelElement {
     /** The value at the end of its scale, 0 if it has but one. */
     public int scale() {
         return scale;
+    }
+
+    /** The block it reads; null: none yet. */
+    public @Nullable Link link() {
+        return link;
+    }
+
+    void setLink(Link link) {
+        this.link = link;
+    }
+
+    /** Whether the engine on its bearing was built pointing up, not ahead. */
+    public boolean isBuiltUp() {
+        return builtUp;
+    }
+
+    /** The speed its engine is to stay under, 0: none. */
+    public int redLine() {
+        return redLine;
     }
 
     @Override
@@ -188,6 +211,12 @@ public final class InstrumentPart extends PanelElement {
         if (instrument.needsNose) {
             all.add(choice("nose", words("nose", Nose.values()), nose.ordinal()));
         }
+        if (instrument == Instrument.TILT) {
+            all.add(choice("built", List.of(word("built.ahead"), word("built.up")), builtUp ? 1 : 0));
+        }
+        if (instrument == Instrument.ENGINE_GAUGE) {
+            all.add(PartOption.stepper("red_line", redLine == 0 ? word("red_line.none") : Component.translatable("create_aerospace.instrument.red_line", redLine), redLine, 0, FASTEST, STEP));
+        }
         return all;
     }
 
@@ -219,7 +248,10 @@ public final class InstrumentPart extends PanelElement {
             case "size" -> large = value == 1;
             case "face" -> face = Face.values()[value];
             case "scale" -> scale = instrument.scales.get(value);
-            default -> nose = Nose.values()[value];
+            case "nose" -> nose = Nose.values()[value];
+            case "built" -> builtUp = value == 1;
+            case "red_line" -> redLine = value;
+            default -> throw new IllegalStateException(key);
         }
         return true;
     }
@@ -237,6 +269,15 @@ public final class InstrumentPart extends PanelElement {
         if (instrument.needsNose) {
             tag.putString("Nose", saved(nose));
         }
+        if (link != null) {
+            tag.putIntArray("Reads", new int[] {link.ahead(), link.right(), link.up()});
+        }
+        if (instrument == Instrument.TILT) {
+            tag.putString("Built", builtUp ? "up" : "ahead");
+        }
+        if (redLine > 0) {
+            tag.putInt("RedLine", redLine);
+        }
     }
 
     @Override
@@ -246,6 +287,10 @@ public final class InstrumentPart extends PanelElement {
         painted = tag.getInt("Glow") > 0;
         scale = instrument.scales.contains(tag.getInt("Scale")) ? tag.getInt("Scale") : instrument.usualScale;
         nose = named(tag.getString("Nose"), Nose.AHEAD);
+        int[] reads = tag.getIntArray("Reads");
+        link = instrument.readsBlock() && reads.length == 3 && new Link(reads[0], reads[1], reads[2]) instanceof Link l && l.isNear() ? l : null;
+        builtUp = tag.getString("Built").equals("up");
+        redLine = Math.clamp(tag.getInt("RedLine"), 0, FASTEST);
     }
 
     private static String saved(Enum<?> value) {

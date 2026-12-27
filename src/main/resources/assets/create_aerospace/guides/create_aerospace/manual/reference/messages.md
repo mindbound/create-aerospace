@@ -7,7 +7,7 @@ navigation:
 
 # Messages
 
-What the diagram, the airframes, the cockpit plates and the wires say, and what to do about it.
+What the diagram, the airframes, the cockpit plates, the dials and the wires say, and what to do about it.
 
 ## On the diagram
 
@@ -92,6 +92,30 @@ What the diagram, the airframes, the cockpit plates and the wires say, and what 
 | It says | Do this |
 |---|---|
 | A part is in the way, on a plate here or on the one in your hand | open the [designer](../parts/cockpit_plate.md) and move the part two pixels away from that edge. If it is on the plate in your hand, put that one down by itself first |
+
+## About dials that read a block
+
+The [tilt indicator and the engine gauge](../parts/instruments.md). While you link them:
+
+| It says | Do this |
+|---|---|
+| Now the dial that is to read it | click the dial with the same wire |
+| First click a swivel bearing with this wire, then the dial | the dial has nothing to read yet: click the block first |
+| First click something that turns with this wire | the same. Thrusters and burners don't turn. At a steam engine click its shaft |
+| Its two sides can turn at different speeds | this is a clutch, a gearshift, a speed controller or an Analog Transmission. Click the propeller |
+| This dial reads swivel bearings only | click a Swivel Bearing, or take the engine gauge |
+| That block is on another craft | what a Swivel Bearing holds is a craft of its own. Click the bearing |
+| A wire is begun already | end it, or sneak and click until it is forgotten |
+
+Under the crosshair, when the dial shows OFF:
+
+| It says | Do this |
+|---|---|
+| Not linked | link it: click the block with a control wire, then the dial |
+| The linked block is gone: link another | the dial finds nothing that turns in that place. Put it back, or link the dial anew |
+| Nothing to read: this bearing isn't assembled, or what it holds is too far away | turn the bearing's cogwheel a little, or click it with an empty hand |
+| This bearing doesn't face left or right of the nose | it reads only bearings on the sides of the craft. If yours is there, correct **Nose** in the designer |
+| No reading with a wing straight up or down | the hover indicator needs the craft less steeply banked |
 
 ## About stick and pedals on a console
 

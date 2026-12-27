@@ -10,6 +10,7 @@ import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.client.AirframeClient;
 import io.github.mindbound.createaerospace.cockpit.Instrument;
 import io.github.mindbound.createaerospace.cockpit.InstrumentPart;
+import io.github.mindbound.createaerospace.cockpit.Link;
 import io.github.mindbound.createaerospace.cockpit.PanelLight;
 import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.StallWatch;
@@ -66,6 +67,7 @@ public final class CreateAerospace {
         NeoForge.EVENT_BUS.addListener(WingFlaps::onPrePhysicsTick); // before the wings': they fly on the flaps as turned
         NeoForge.EVENT_BUS.addListener(WingForces::onPrePhysicsTick);
         NeoForge.EVENT_BUS.addListener(InstrumentPart::onRightClick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, Link::onRightClick); // before Create's number boxes
         NeoForge.EVENT_BUS.addListener(PilotPart::onRightClick);
         NeoForge.EVENT_BUS.addListener(ConsoleControls::onPlace);
         NeoForge.EVENT_BUS.addListener(ConsoleControls::onLevelTick);

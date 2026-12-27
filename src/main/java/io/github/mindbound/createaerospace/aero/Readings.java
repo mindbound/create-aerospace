@@ -46,6 +46,11 @@ public final class Readings {
         return new Motion(velocity, acceleration, s < 1e-12 ? Vector3D.ZERO : new Vector3D(FastMath.copySign(angle / s / dt, w), new Vector3D(x, y, z)));
     }
 
+    /** How a craft's middle moves, out of how a place aboard does, and the arms from the middle to there at the last two of its places: a craft that turns on the spot goes nowhere. */
+    public static Vector3D ofMiddle(Motion motion, Vector3D last, Vector3D now) {
+        return motion.velocity.subtract(motion.spin.crossProduct(last.add(now).scalarMultiply(0.5))); // halfway, as the speed is
+    }
+
     /** With the nose nearly straight up or down heading and roll have no meaning, and keep what they were. */
     public static Attitude attitude(Vector3D ahead, Vector3D up, Attitude last) {
         double pitch = FastMath.toDegrees(FastMath.asin(FastMath.max(-1, FastMath.min(1, ahead.getY()))));
@@ -54,6 +59,29 @@ public final class Readings {
         }
         double heading = FastMath.toDegrees(FastMath.atan2(ahead.getX(), -ahead.getZ()));
         return new Attitude(heading < 0 ? heading + 360 : heading, pitch, FastMath.toDegrees(FastMath.atan2(-ahead.crossProduct(up).getY(), up.getY())));
+    }
+
+    /** The way over the ground as seen from above, along the pilot's ahead and right; meters a second. */
+    public record Drift(double ahead, double right) {
+        public double speed() {
+            return FastMath.hypot(ahead, right);
+        }
+    }
+
+    /**
+     * Right is where the right wing points, laid flat, and ahead is square to that: where the nose points, and the belly once the craft stands on its tail, the way it flew before it pulled
+     * up. So there is nothing to switch between the two. With a wing within 6 degrees of straight up or down there is no such way: not a number.
+     */
+    public static Drift drift(Vector3D velocity, Vector3D ahead, Vector3D up) {
+        Vector3D right = ahead.crossProduct(up);
+        double x = right.getX(), z = right.getZ(), flat = FastMath.hypot(x, z);
+        return flat < STEEP ? new Drift(Double.NaN, Double.NaN) : new Drift((velocity.getX() * z - velocity.getZ() * x) / flat, (velocity.getX() * x + velocity.getZ() * z) / flat);
+    }
+
+    /** How far an engine is turned up that pushes so much up and so much ahead, in degrees: 90 straight up. From -135 to 225, or one turned on past 180 would jump to the far end of its dial. */
+    public static double tilt(double up, double ahead) {
+        double tilt = FastMath.toDegrees(FastMath.atan2(up, ahead));
+        return tilt < -135 ? tilt + 360 : tilt;
     }
 
     /** What a scale aboard would feel, as an acceleration: up at rest. */

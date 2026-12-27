@@ -219,7 +219,7 @@ public final class WireRenderer {
             before = at;
         }
         Vec3 to = hit == null ? minecraft.player.getLookAngle().scale(minecraft.player.blockInteractionRange()) : seen(view, hit.getBlockPos(), hit.getLocation());
-        ribbon(view, before, to, HALF, before.distanceTo(to) > Wires.LEG ? CUT : 0xFFFFFFFF, LightTexture.FULL_BRIGHT);
+        ribbon(view, before, to, HALF, !laying.isMark() && before.distanceTo(to) > Wires.LEG ? CUT : 0xFFFFFFFF, LightTexture.FULL_BRIGHT);
     }
 
     private static Vec3 seen(View view, BlockPos on, Vec3 at) {

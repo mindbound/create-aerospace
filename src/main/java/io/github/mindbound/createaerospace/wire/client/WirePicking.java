@@ -8,6 +8,7 @@ import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelKeys;
+import io.github.mindbound.createaerospace.cockpit.Link;
 import io.github.mindbound.createaerospace.wire.FittingItem;
 import io.github.mindbound.createaerospace.wire.Controls;
 import io.github.mindbound.createaerospace.wire.FittingsBlock;
@@ -199,7 +200,7 @@ public final class WirePicking {
         // only where the wire's click does something, or a miss would stop what the main hand does while the key is down
         boolean lays = stack.is(AerospaceRegistry.CONTROL_WIRE) && (player.isShiftKeyDown() ? stack.has(AerospaceRegistry.LAYING)
                 : blockHit() instanceof BlockHitResult hit && (Controls.at(player.level(), hit.getBlockPos()) != null
-                || player.level().getBlockEntity(hit.getBlockPos()) instanceof WireKeeper));
+                || player.level().getBlockEntity(hit.getBlockPos()) instanceof WireKeeper || event.getHand() == InteractionHand.MAIN_HAND && Link.takes(player, hit)));
         if (lit != null || held && event.getHand() == InteractionHand.MAIN_HAND) { // held, the off hand is asked only within the click that set it
             if (!held && event.getHand() == InteractionHand.MAIN_HAND) {
                 boolean take = player.isShiftKeyDown();

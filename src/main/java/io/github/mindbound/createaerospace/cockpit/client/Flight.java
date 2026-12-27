@@ -12,16 +12,20 @@ import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.aero.Readings;
 import io.github.mindbound.createaerospace.aero.Readings.Attitude;
+import io.github.mindbound.createaerospace.aero.Readings.Drift;
 import io.github.mindbound.createaerospace.aero.Readings.Motion;
 import io.github.mindbound.createaerospace.aero.Readings.Place;
 import io.github.mindbound.createaerospace.cockpit.Clearance;
 import io.github.mindbound.createaerospace.cockpit.Instrument;
 import io.github.mindbound.createaerospace.cockpit.InstrumentPart;
+import io.github.mindbound.createaerospace.cockpit.Link;
+import io.github.mindbound.createaerospace.cockpit.Link.Reading;
 import io.github.mindbound.createaerospace.cockpit.StallWatch;
 import io.github.mindbound.createaerospace.cockpit.StallWatch.Told;
 import io.github.mindbound.createaerospace.wing.WingForces;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -45,17 +49,25 @@ public final class Flight {
      * @param share  of the lift the wing can give, and {@code stall}, the speed it stalls at; not a number: no wing, or no word of it
      * @param ground the height over it; not a number: nothing can be said
      * @param known  whether there is a reading at all
+     * @param drift  of its middle of mass, or a turn on the spot would count
+     * @param linked what the dial reads of the block it is linked to; null: it isn't one of those
      */
-    record Shown(double airspeed, double climb, double turn, double ball, double height, Attitude attitude, double share, double stall, double ground, boolean known) {
+    record Shown(double airspeed, double climb, double turn, double ball, double height, Attitude attitude, double share, double stall, double ground, boolean known, Drift drift, @Nullable Reading linked) {
         boolean knows(Instrument is) {
-            return known && !(is == Instrument.LIFT_GAUGE && Double.isNaN(share)) && !(is == Instrument.HEIGHT_OVER_GROUND && Double.isNaN(ground));
+            return known && !Double.isNaN(switch (is) {
+                case LIFT_GAUGE -> share;
+                case HEIGHT_OVER_GROUND -> ground;
+                case HOVER -> drift.ahead();
+                case TILT, ENGINE_GAUGE -> linked.value();
+                default -> 0;
+            });
         }
     }
 
     /** In a blueprint, a list, Ponder: something to look at. */
-    private static final Shown PICTURE = new Shown(21, 1.6, 14, 2.5, 146, new Attitude(43, 5, 18), 0.58, 12, 7, true);
+    private static final Shown PICTURE = new Shown(21, 1.6, 14, 2.5, 146, new Attitude(43, 5, 18), 0.58, 12, 7, true, new Drift(2.4, 1.4), new Reading(45, null, null));
     /** On a contraption of Create, which turns and moves without its blocks knowing. */
-    private static final Shown NOTHING = new Shown(0, 0, 0, 0, 0, new Attitude(0, 0, 0), Double.NaN, Double.NaN, Double.NaN, false);
+    private static final Shown NOTHING = new Shown(0, 0, 0, 0, 0, new Attitude(0, 0, 0), Double.NaN, Double.NaN, Double.NaN, false, new Drift(0, 0), new Reading(Double.NaN, null, null));
     private static final Vector3D UP = Vector3D.PLUS_J;
     /** How long a needle takes for most of the way, in seconds. */
     private static final double SPEED = 0.15, CLIMB = 0.35, TURN = 0.25, BALL = 0.4, SHARE = 0.1, GROUND = 0.15;
@@ -77,6 +89,10 @@ public final class Flight {
     private double gravity;
     private Vector3D air = Vector3D.ZERO, felt = UP, shownAir, shownFelt; // through the air as an airspeed indicator has it, and what is felt; the craft's axes
     private double climb, turn, shownClimb, shownTurn;
+    private Vector3D over = Vector3D.ZERO, shownOver = Vector3D.ZERO; // the ground, the middle of mass; the world's axes
+    private record Speed(double shown, long nanos) {}
+    /** Of the blocks that engine gauges here read. Not in the parts, which are made anew whenever one is set; and each with its own time, as each is asked for by its own dial. */
+    private final Map<BlockPos, Speed> speeds = new HashMap<>();
     private double share, stall, ground = Double.NaN, // the ground's own height: eased, a treetop doesn't jerk the hand, and the craft's own sink shows at once
             shownShare = Double.NaN, shownStall = Double.NaN, shownGround = Double.NaN;
     private long measured = Long.MIN_VALUE; // when the ground was last looked for: only while an instrument shows it
@@ -107,10 +123,10 @@ public final class Flight {
         }
         Vec3 here = console.getBlockPos().getCenter();
         ClientSubLevel craft = Sable.HELPER.getContainingClient(console.getBlockPos());
-        return ALL.computeIfAbsent(console, c -> new Flight(here)).show(level, craft, part, part.nose().ahead(console.getBlockState(), part.side()), partialTick);
+        return ALL.computeIfAbsent(console, c -> new Flight(here)).show(level, craft, console, part, part.nose().ahead(console.getBlockState(), part.side()), partialTick);
     }
 
-    private Shown show(ClientLevel level, @Nullable ClientSubLevel craft, InstrumentPart part, Direction ahead, float partialTick) {
+    private Shown show(ClientLevel level, @Nullable ClientSubLevel craft, PanelBlockEntity console, InstrumentPart part, Direction ahead, float partialTick) {
         if (level.getGameTime() != tick) {
             tick = level.getGameTime();
             look(level, craft);
@@ -130,9 +146,13 @@ public final class Flight {
             up = of(pose.transformNormal(new Vector3d(0, 1, 0)));
             height = pose.transformPosition(new Vector3d(point)).y;
         }
+        Reading linked = part.instrument.readsBlock() ? Link.read(level, console, part, c -> ((ClientSubLevel) c).renderPose(partialTick)) : null;
+        if (part.instrument == Instrument.ENGINE_GAUGE && linked.at() != null) {
+            linked = new Reading(eased(linked.at(), linked.value()), linked.why(), linked.at());
+        }
         int way = ahead.get2DDataValue();
         last[way] = Readings.attitude(aheadInWorld, up, last[way] == null ? new Attitude(0, 0, 0) : last[way]);
-        return new Shown(shownAir.dotProduct(nose), shownClimb, shownTurn, Readings.ball(shownFelt, nose, UP, gravity), height, last[way], shownShare, shownStall, Math.max(0, height - shownGround), true);
+        return new Shown(shownAir.dotProduct(nose), shownClimb, shownTurn, Readings.ball(shownFelt, nose, UP, gravity), height, last[way], shownShare, shownStall, Math.max(0, height - shownGround), true, Readings.drift(shownOver, aheadInWorld, up), linked);
     }
 
     private void look(ClientLevel level, @Nullable ClientSubLevel craft) {
@@ -140,7 +160,7 @@ public final class Flight {
         gravity = down.getNorm();
         Vector3d place = new Vector3d(point);
         if (craft == null) {
-            motion = Motion.REST;
+            rest();
         } else {
             move(level, craft);
             craft.logicalPose().transformPosition(place);
@@ -168,14 +188,27 @@ public final class Flight {
         synchronized (buffer) {
             int n = buffer.size();
             if (n < 3 || state.isStopped() || state.getTickPointer() > buffer.get(n - 1).gameTick() + 2) {
-                motion = Motion.REST;
-                newest = Integer.MIN_VALUE;
+                rest();
             } else if (buffer.get(n - 1).gameTick() != newest) {
                 newest = buffer.get(n - 1).gameTick();
                 Motion now = Readings.motion(place(buffer.get(n - 3)), place(buffer.get(n - 2)), place(buffer.get(n - 1)));
-                motion = now.isPossible() ? now : motion;
+                if (now.isPossible()) {
+                    motion = now;
+                    over = Readings.ofMiddle(now, arm(buffer.get(n - 2)), arm(buffer.get(n - 1)));
+                }
             }
         }
+    }
+
+    private void rest() {
+        motion = Motion.REST;
+        over = Vector3D.ZERO;
+        newest = Integer.MIN_VALUE;
+    }
+
+    // From its middle to here.
+    private Vector3D arm(Snapshot s) {
+        return of(s.pose().transformPosition(new Vector3d(point)).sub(s.pose().position()));
     }
 
     private Place place(Snapshot s) {
@@ -189,11 +222,20 @@ public final class Flight {
         nanos = now;
         shownAir = eased(shownAir == null ? air : shownAir, air, dt / SPEED);
         shownFelt = eased(shownFelt == null ? felt : shownFelt, felt, dt / BALL);
+        shownOver = eased(shownOver, over, dt / SPEED);
         shownClimb += (climb - shownClimb) * -Math.expm1(-dt / CLIMB);
         shownTurn += (turn - shownTurn) * -Math.expm1(-dt / TURN);
         shownShare = eased(shownShare, share, dt / SHARE);
         shownStall = eased(shownStall, stall, dt / SHARE);
         shownGround = eased(shownGround, ground, dt / GROUND);
+    }
+
+    private double eased(BlockPos of, double speed) {
+        long now = System.nanoTime();
+        Speed last = speeds.get(of);
+        double shown = last == null ? speed : eased(last.shown, speed, (now - last.nanos) / 1e9 / SPEED);
+        speeds.put(of, new Speed(shown, now));
+        return shown;
     }
 
     // at once from no reading to one, and back

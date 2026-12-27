@@ -118,20 +118,20 @@ public final class PanelControlsGameTests {
     // ---- consoles ----------------------------------------------------------------------------------------------------
 
     /** Every console of Control Panels that stands open on a floor, and our plate; each looks this way. */
-    private static List<BlockState> consoles(Direction ahead) {
+    static List<BlockState> consoles(Direction ahead) {
         List<BlockState> all = new ArrayList<>(List.of(PlateGameTests.state(Direction.DOWN, ahead)));
         BuiltInRegistries.BLOCK.entrySet().stream().filter(e -> e.getKey().location().getNamespace().equals("create_controlling") && e.getValue() instanceof PanelBlock && PanelBlock.cabinetOf(e.getValue().defaultBlockState()) == null)
                 .map(e -> e.getValue().defaultBlockState().setValue(PanelBlock.FACE, AttachFace.FLOOR).setValue(PanelBlock.FACING, ahead)).forEach(all::add);
         return all;
     }
 
-    private static PanelBlockEntity set(ServerLevel level, BlockPos pos, BlockState state) {
+    static PanelBlockEntity set(ServerLevel level, BlockPos pos, BlockState state) {
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
         level.setBlock(pos, state, 3);
         return (PanelBlockEntity) Objects.requireNonNull(level.getBlockEntity(pos));
     }
 
-    private static boolean edit(PanelBlockEntity c, String op, Object... more) {
+    static boolean edit(PanelBlockEntity c, String op, Object... more) {
         CompoundTag tag = new CompoundTag();
         tag.putString("Op", op);
         for (int i = 0; i < more.length; i += 2) {
@@ -172,7 +172,7 @@ public final class PanelControlsGameTests {
     }
 
     /** What the crosshair of a player is on who looks at this place of a part, from above it and a little toward its reader. */
-    private static BlockHitResult look(Clicker player, PanelBlockEntity c, PanelElement e, double x, double y, double lift) {
+    static BlockHitResult look(Clicker player, PanelBlockEntity c, PanelElement e, double x, double y, double lift) {
         PanelFaceGeometry face = PanelFaceGeometry.of(c.getBlockState(), c.shape(), e.side());
         Vec3 at = Vec3.atLowerCornerOf(c.getBlockPos()).add(face.point(e.x() + x, e.y() + y, lift)), eye = at.add(face.normal().scale(1.5)).add(face.v().scale(0.4));
         player.moveTo(eye.x, eye.y - player.getEyeHeight(), eye.z);

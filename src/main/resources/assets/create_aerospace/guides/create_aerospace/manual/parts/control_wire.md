@@ -12,6 +12,8 @@ item_ids:
 
 Carries the pull of a [control stick, pedals](control_stick.md) or a [servo](servo.md) to a flap, or from one flap to the next. Between two [spools](spool.md) it carries rotation.
 
+It also links a tilt indicator or an engine gauge to the block it is to read: click the block, then [the dial](instruments.md).
+
 ## Laying one
 
 1. Click a servo, a stick, pedals, a flap with a [wire bearing](wire_bearing.md), or a spool.

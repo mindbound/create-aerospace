@@ -1,5 +1,6 @@
 package io.github.mindbound.createaerospace.wire;
 
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
@@ -55,9 +56,9 @@ public final class Wires {
 
     /**
      * {@link Spot#part}: a hook is the tile it is on (0 to 15); a block has one servo, a panel one bearing; a stick pulls for roll and for pitch, pedals for
-     * yaw; a spool is a block of its own. Saved with every wire.
+     * yaw; a spool is a block of its own. Saved with every wire. {@link #READ} is on no wire: the mark that a click on a block leaves for the dial that is to read it.
      */
-    public static final int NONE = -1, SERVO = 16, BEARING = 17, ROLL = 18, PITCH = 19, YAW = 20, SPOOL = 21;
+    public static final int NONE = -1, SERVO = 16, BEARING = 17, ROLL = 18, PITCH = 19, YAW = 20, SPOOL = 21, READ = 22;
 
     /** A part that wires run to: its block, or the steps to that along a keeper's u, v and FACING; and which part there. */
     public record Spot(BlockPos pos, int part) {
@@ -188,7 +189,8 @@ public final class Wires {
         return switch (at(level, s.pos)) {
             case AeroPanelBlockEntity panel when s.part == BEARING && panel.hasBearing() -> panel.collar().at();
             case SpoolBlockEntity x when s.part == SPOOL -> Vec3.atCenterOf(s.pos);
-            case null, default -> s.part != BEARING && Controls.at(level, s.pos) instanceof Controls c && c.place(s.part) instanceof Vec3 in ? in.add(Vec3.atLowerCornerOf(s.pos)) : null;
+            case KineticBlockEntity x when s.part == READ -> Vec3.atCenterOf(s.pos);
+            case null, default -> s.part != BEARING && s.part != READ && Controls.at(level, s.pos) instanceof Controls c && c.place(s.part) instanceof Vec3 in ? in.add(Vec3.atLowerCornerOf(s.pos)) : null;
         };
     }
 
@@ -377,6 +379,11 @@ public final class Wires {
         public static final StreamCodec<ByteBuf, Laying> STREAM_CODEC = StreamCodec.composite(ResourceKey.streamCodec(Registries.DIMENSION), Laying::dimension,
                 Spot.STREAM_CODEC.apply(ByteBufCodecs.list(HOOKS + 1)), Laying::spots, Laying::new);
 
+        /** Whether it is no wire yet but a block marked for a dial. */
+        public boolean isMark() {
+            return spots.size() == 1 && spots.getFirst().part == READ;
+        }
+
         /** Whether all of them are still there and on the craft (or all on the ground) of {@code pos}. */
         public boolean goesOnTo(Level level, BlockPos pos) {
             SubLevel craft = Sable.HELPER.getContaining(level, pos);
@@ -443,7 +450,7 @@ public final class Wires {
 
     // What to tell the player; null: nothing.
     private static @Nullable String lay(ItemStack stack, Level level, Player player, Spot spot) {
-        Laying laying = stack.get(AerospaceRegistry.LAYING);
+        Laying laying = stack.get(AerospaceRegistry.LAYING) instanceof Laying begun && !begun.isMark() ? begun : null;
         if (!canBeWired(level, spot)) {
             return !(level.getBlockEntity(spot.pos) instanceof AeroPanelBlockEntity) ? "nothing_there" : laying != null && laying.spots.getFirst().part == SPOOL ? "spool_to_spool" : WingHinges.at(level, spot.pos) == null ? "bearing.no_flap" : "no_bearing";
         }

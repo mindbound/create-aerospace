@@ -93,23 +93,25 @@ public final class InstrumentGameTests {
             PanelLayout layout = new PanelLayout();
             InstrumentPart part = i.type().create();
             for (PartOption o : part.options()) {
-                assertTrue(helper, part.setOption(o.key(), o.max()) && !part.setOption(o.key(), o.max()) && !part.setOption(o.key(), o.max() + 1) && !part.setOption(o.key(), -1), i + ": " + o.key());
+                assertTrue(helper, (o.value() < o.max() || part.setOption(o.key(), o.min())) && part.setOption(o.key(), o.max()) && !part.setOption(o.key(), o.max()) && !part.setOption(o.key(), o.max() + 1) && !part.setOption(o.key(), -1), i + ": " + o.key());
             }
             assertTrue(helper, !part.setOption("none", 0), "an unknown setting");
             part.setPos(1, 1);
             layout.addElement(part);
             CompoundTag tag = layout.save(registries);
             InstrumentPart back = only(PanelLayout.load(tag, registries));
-            assertTrue(helper, back.isLarge() && back.face() == Face.CREAM && back.nose() == (i.needsNose ? Nose.LEFT : Nose.AHEAD) && back.scale() == part.scale() && back.width() == 6 && back.depth() == 6,
+            assertTrue(helper, back.isLarge() && back.face() == Face.CREAM && back.nose() == (i.needsNose ? Nose.LEFT : Nose.AHEAD) && back.scale() == part.scale() && back.width() == 6 && back.depth() == 6
+                            && back.isBuiltUp() == (i == Instrument.TILT) && back.redLine() == (i == Instrument.ENGINE_GAUGE ? 256 : 0),
                     i + " came back otherwise: " + tag);
             assertTrue(helper, i.scales.isEmpty() ? back.scale() == 0 : back.scale() == i.scales.getLast(), i + " has the scale " + back.scale());
             CompoundTag odd = tag.getList(PanelLayout.TAG_ELEMENTS, Tag.TAG_COMPOUND).getCompound(0);
-            for (String key : List.of("Size", "Face", "Nose")) {
+            for (String key : List.of("Size", "Face", "Nose", "Built")) {
                 replace(odd, key, "from the future");
             }
             replace(odd, "Scale", null);
+            replace(odd, "RedLine", null);
             InstrumentPart usual = only(PanelLayout.load(tag, registries));
-            assertTrue(helper, !usual.isLarge() && usual.face() == Face.BLACK && usual.nose() == Nose.AHEAD && usual.scale() == i.usualScale, i + " took what it can't know");
+            assertTrue(helper, !usual.isLarge() && usual.face() == Face.BLACK && usual.nose() == Nose.AHEAD && usual.scale() == i.usualScale && !usual.isBuiltUp() && usual.redLine() == (i == Instrument.ENGINE_GAUGE ? 77 : 0), i + " took what it can't know");
             PartSize large = part.footprintFor("size", 1), small = part.footprintFor("size", 0);
             assertTrue(helper, large != null && large.width() == 6 && large.depth() == 6 && small != null && small.width() == 4 && part.footprintFor("face", 1) == null, i + " asks for other room");
         }
@@ -196,6 +198,27 @@ public final class InstrumentGameTests {
                 }
                 marks(helper, Instrument.ALTIMETER, look, 0, large, 0, 50, 100, -50);
                 marks(helper, Instrument.HEIGHT_OVER_GROUND, look, 0, large, 0, 5, 10, 30, 50);
+                for (int scale : Instrument.ENGINE_GAUGE.scales) {
+                    marks(helper, Instrument.ENGINE_GAUGE, look, scale, large, 0, scale / 4.0, scale / 2.0, 3 * scale / 4.0, scale);
+                }
+                marks(helper, Instrument.TILT, look, 0, large, 0, 45, 90);
+                // the rings under the dot's middle at 2 and 5 m/s, all round; between them and beyond there is nothing
+                BufferedImage rings = picture(Instrument.HOVER.picture(0, large, look));
+                int ground = rings.getRGB(size / 2, size / 2);
+                for (double[] at : new double[][] {{0.7, 0}, {2, 1}, {3.5, 0}, {5, 1}, {14, 0}}) {
+                    for (int a = 22; a < 360; a += 45) { // between the marks
+                        boolean ring = false; // a circle in whole pixels: the middle of one of them is near
+                        double x = size / 2 + Instrument.hover(at[0], large) * Math.sin(Math.toRadians(a)), y = size / 2 - Instrument.hover(at[0], large) * Math.cos(Math.toRadians(a));
+                        for (int k = 0; k < 9; k++) {
+                            int px = (int) x + k % 3 - 1, py = (int) y + k / 3 - 1;
+                            ring |= Math.hypot(px + 0.5 - x, py + 0.5 - y) < 0.75 && rings.getRGB(px, py) != ground;
+                        }
+                        assertTrue(helper, ring == at[1] > 0, "the hover indicator, large " + large + ", at " + at[0] + " m/s, " + a + " degrees: " + (ring ? "a" : "no") + " ring");
+                    }
+                }
+                double half = large ? 2.5 : 1.5;
+                assertTrue(helper, Instrument.hover(20, large) + half <= (large ? 21 : 14) && Instrument.hover(300, large) == Instrument.hover(20, large) && Math.abs(Instrument.hover(5 + 1e-9, large) - Instrument.hover(5, large)) < 1e-6
+                        && Instrument.hover(0, large) == 0 && Instrument.hover(20, large) > Instrument.hover(15, large), "the dot leaves its dial, or jumps");
                 BufferedImage lift = picture(Instrument.LIFT_GAUGE.picture(0, large, look));
                 int line = look == Face.BLACK ? 0xFFF2F0E6 : 0xFFE9DFC8;
                 for (double[] at : new double[][] {{0.02, 0x4A9C3E}, {0.68, 0x4A9C3E}, {0.72, 0xE2B22C}, {0.81, 0xE2B22C}, {0.85, 0xC8281E}, {0.95, 0xC8281E}, {1, line}, {1.08, 0xC8281E}}) {
@@ -216,7 +239,11 @@ public final class InstrumentGameTests {
             }
             assertTrue(helper, Double.isNaN(Instrument.stall(Double.NaN, scale)[0]) && Double.isNaN(Instrument.stall(Double.NaN, scale)[1]), "marks without a wing");
         }
+        for (int scale : Instrument.ENGINE_GAUGE.scales) {
+            assertTrue(helper, Double.isNaN(Instrument.redLine(0, scale)) && Instrument.redLine(scale, scale) == 135 && Double.isNaN(Instrument.redLine(scale + 8, scale)) && Instrument.redLine(scale / 2, scale) == 0, "the red line on " + scale);
+        }
         // past its scale a hand stops a little beyond the end
+        assertTrue(helper, Instrument.ENGINE_GAUGE.angle(200, 128) == 139 && Instrument.ENGINE_GAUGE.angle(0, 128) == -135 && Instrument.TILT.angle(190, 0) == -19 && Instrument.TILT.angle(-130, 0) == 109, "no stop at the linked ones");
         assertTrue(helper, Instrument.AIRSPEED.angle(400, 40) == 139 && Instrument.AIRSPEED.angle(-3, 40) == -139 && Instrument.VERTICAL_SPEED.angle(50, 5) == 64 && Instrument.VERTICAL_SPEED.angle(-50, 5) == -244
                 && Instrument.TURN_AND_SLIP.angle(1000, 36) == 64, "no stop");
         assertTrue(helper, Instrument.LIFT_GAUGE.angle(3, 0) == 124 && Instrument.LIFT_GAUGE.angle(0, 0) == -120 && Instrument.HEIGHT_OVER_GROUND.angle(300, 0) == 139
