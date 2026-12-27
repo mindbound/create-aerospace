@@ -100,7 +100,7 @@ You need about 60 blocks of flat ground ahead of the nose, and nothing high beyo
 
 Switched off with the nose up, it stalls within two seconds and dives: 45 blocks lower it was still going down.
 
-How to hold a height, turn to a heading and land with the help of the dials is told on [Flying by instruments](flying_by_instruments.md).
+How to hold a height, turn to a heading and land with the help of the dials is told on [Flying by instruments](flying_by_instruments.md). To let go of the stick for longer, build a [wing leveler](acc.md).
 
 ## With another engine
 

@@ -12,6 +12,8 @@ The [control stick and the rudder pedals](../parts/control_stick.md) are all you
 
 They have 15 steps each way, which is one degree a step for a flap that turns 15 degrees. A flap can hang on a servo and on the stick at the same time.
 
+A computer can pull the servos too: [The ACC in the cockpit](acc.md).
+
 ## The servos
 
 You need one servo for each axis. Put them on the fuselage with their arms toward the nose. Red is then on the right.
