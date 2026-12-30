@@ -7,7 +7,7 @@ import io.github.mindbound.createaerospace.airframe.Look;
 import io.github.mindbound.createaerospace.airframe.Outline;
 import io.github.mindbound.createaerospace.airframe.Sheet;
 import io.github.mindbound.createaerospace.airframe.Skins;
-import net.minecraft.client.Minecraft;
+import io.github.mindbound.createaerospace.cell.client.SheetPainter;
 import net.minecraft.client.color.block.BlockColors;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -22,8 +22,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.ChunkRenderTypeSet;
 import net.neoforged.neoforge.client.model.BakedModelWrapper;
 import net.neoforged.neoforge.client.model.data.ModelData;
-import net.neoforged.neoforge.client.model.pipeline.QuadBakingVertexConsumer;
-import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.common.util.TriState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -31,7 +29,6 @@ import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -43,11 +40,7 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
 
     /** A hoop's thickness, that of a bar, and of one along the edge of a window or an opening; a sill's is another, or it flickers where it meets the one above it. */
     private static final double HOOP = Skins.HOOP, BAR = 0.125, RIM = 0.1, SILL = 0.09;
-    /** A material may tint in this many colors. */
-    private static final int TINTS = 8;
-    /** The side of its block that a skin shows, of whatever panel: north is where a furnace has its front. */
-    private static final Direction SHOWN = Direction.EAST;
-    private static final float INSIDE = 0.8f;
+    private static final int TINTS = SheetPainter.TINTS;
 
     private final TextureAtlasSprite wood, canvas;
 
@@ -83,37 +76,11 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
         if (drawn.quads instanceof Made made && made.by == this) { // by another model: the textures were loaded anew
             return made;
         }
-        Map<RenderType, List<BakedQuad>> quads = new Painter(drawn.look).draw();
+        Map<RenderType, List<BakedQuad>> quads = new Painter(drawn.look).draw(drawn.look.walled() && drawn.look.solid());
         quads.computeIfAbsent(RenderType.solid(), t -> List.of()); // the cube's
         Made made = new Made(this, quads, ChunkRenderTypeSet.of(quads.keySet()));
         drawn.quads = made;
         return made;
-    }
-
-    /** One layer of a material: a sprite laid over the whole panel. {@code tint}: which color of the material's own, -1: none. */
-    private record Layer(TextureAtlasSprite sprite, RenderType type, int tint, boolean shade) {}
-
-    private static boolean isGlass(@Nullable Block material) {
-        return material != null && material.defaultBlockState().is(Tags.Blocks.GLASS_BLOCKS);
-    }
-
-    // shortcut: every quad is taken for a whole sprite the right way up, as those of full blocks are but for a few; crop and turn by the quad's own uv if one looks wrong
-    private List<Layer> layers(@Nullable Block block) {
-        if (block == null) {
-            return List.of(new Layer(canvas, RenderType.solid(), -1, true));
-        }
-        BlockState material = block.defaultBlockState();
-        BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(material);
-        RandomSource rand = RandomSource.create(42);
-        List<Layer> out = new ArrayList<>();
-        ChunkRenderTypeSet types = model.getRenderTypes(material, rand, ModelData.EMPTY);
-        boolean glass = isGlass(block);
-        for (RenderType type : types) {
-            for (BakedQuad q : model.getQuads(material, SHOWN, rand, ModelData.EMPTY, type)) {
-                out.add(new Layer(q.getSprite(), type, Math.min(q.getTintIndex(), TINTS - 1), !glass && q.isShade()));
-            }
-        }
-        return out.isEmpty() ? List.of(new Layer(model.getParticleIcon(ModelData.EMPTY), types.isEmpty() ? RenderType.solid() : types.iterator().next(), -1, !glass)) : out;
     }
 
     /** The color of a panel's material, whose own index is in the lowest digits of {@code index}. */
@@ -137,9 +104,8 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
         private final double plane;
         private final Vector3d u, up, v;
         private final Kind[] one = new Kind[STRIPS], other = new Kind[STRIPS]; // of each strip of a side; null: it has no width
-        private final List<Layer> frame = List.of(new Layer(wood, RenderType.solid(), -1, true));
-        private final Map<Block, List<Layer>> materials = new HashMap<>();
-        private final Map<RenderType, List<BakedQuad>> out = new HashMap<>();
+        private final List<SheetPainter.Layer> frame = SheetPainter.plain(wood);
+        private final SheetPainter painter = new SheetPainter(canvas, this::turn, this::place, p -> light(p.z));
 
         Painter(Look look) {
             this.look = look;
@@ -162,10 +128,11 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
             return new Vector3d(d.getStepX(), d.getStepY(), d.getStepZ());
         }
 
-        Map<RenderType, List<BakedQuad>> draw() {
+        /** {@code bare}: without hoops and bars. */
+        Map<RenderType, List<BakedQuad>> draw(boolean bare) {
             Outline hoop = data.hoop();
             boolean alone = look.one().distance() == 0 && look.other().distance() == 0, middle = look.one().distance() > 0 && look.other().distance() > 0;
-            for (boolean one : new boolean[] {true, false}) {
+            for (boolean one : bare ? new boolean[0] : new boolean[] {true, false}) {
                 Look.Side s = look.side(one);
                 if (alone) { // a half on each side, as in a bay
                     int out = one ? 1 : -1;
@@ -183,16 +150,16 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
                     bars(hoop, e.outline(), far, 1, one);
                 }
             }
-            if (cover != null) {
+            if (cover != null && !look.walled()) {
                 skin(cover);
             }
-            out.replaceAll((type, quads) -> List.copyOf(quads));
-            return out;
+            painter.out.replaceAll((type, quads) -> List.copyOf(quads));
+            return painter.out;
         }
 
         private Kind kind(boolean one, Cover.Place place) {
             Cover.Panel p = cover == null ? null : cover.side(one).at(place);
-            return p == null ? Kind.NONE : p.open() ? Kind.OPEN : isGlass(p.material()) ? Kind.GLASS : Kind.SKIN;
+            return p == null ? Kind.NONE : p.open() ? Kind.OPEN : Cover.isGlass(p.material()) ? Kind.GLASS : Kind.SKIN;
         }
 
         private boolean isCap(boolean one) {
@@ -300,13 +267,8 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
                 if (panel.open()) {
                     continue;
                 }
-                boolean glass = isGlass(panel.material());
                 Vector3d n = new Vector3d(p.sheet().eu()).cross(p.sheet().ev()).mul(Skins.isMirrored(look) ? -1 : 1);
-                int tint = (1 + (p.one() ? 0 : Cover.Place.values().length) + p.place().ordinal()) * TINTS; // 0: the game asks for it when the frame splinters
-                List<Layer> layers = panel.material() == null ? layers(null) : materials.computeIfAbsent(panel.material(), AirframeModel.this::layers);
-                for (boolean inside : new boolean[] {false, true}) {
-                    put(p.sheet(), inside ? new Vector3d(n).negate() : n, layers, tint, inside && !glass ? INSIDE : 1, glass ? 1 / 16.0 : 0); // glass without the edge of its block
-                }
+                painter.skin(p.sheet(), n, panel.material(), (1 + (p.one() ? 0 : Cover.Place.values().length) + p.place().ordinal()) * TINTS); // 0: the game asks for it when the frame splinters
             }
         }
 
@@ -315,41 +277,7 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
             if (s != null) {
                 double[] first = s.polygon().getFirst();
                 Vector3d n = new Vector3d(s.eu()).cross(s.ev());
-                put(s, new Vector3d(s.at(first[0], first[1])).sub(inside).dot(n) < 0 ? n.negate() : n, frame, 0, 1, 0);
-            }
-        }
-
-        private void put(Sheet s, Vector3d normal, List<Layer> layers, int tint, float bright, double edge) {
-            Vector3d n = turn(normal).normalize();
-            for (Sheet.Tile tile : s.tiles(edge)) {
-                List<double[]> p = tile.polygon();
-                Vector3d[] at = p.stream().map(q -> place(s.at(q[0], q[1]))).toArray(Vector3d[]::new);
-                Vector3d area = new Vector3d();
-                for (int i = 1; i + 1 < at.length; i++) {
-                    area.add(new Vector3d(at[i]).sub(at[0]).cross(new Vector3d(at[i + 1]).sub(at[0])));
-                }
-                boolean back = area.dot(n) < 0; // counterclockwise seen from where the normal points
-                for (Layer layer : layers) {
-                    TextureAtlasSprite sprite = layer.sprite;
-                    float in = sprite.uvShrinkRatio(); // or the next texture in the atlas shows at a tile's corner
-                    for (int i = 1; i + 1 < at.length; i += 2) {
-                        int[] four = {0, i, i + 1, Math.min(i + 2, at.length - 1)};
-                        QuadBakingVertexConsumer c = new QuadBakingVertexConsumer();
-                        c.setSprite(sprite);
-                        c.setDirection(Direction.getNearest(n.x, n.y, n.z));
-                        c.setShade(layer.shade);
-                        c.setTintIndex(layer.tint < 0 ? -1 : tint + layer.tint);
-                        c.setHasAmbientOcclusion(false);
-                        for (int j = 0; j < 4; j++) {
-                            int k = four[back ? 3 - j : j];
-                            double[] q = p.get(k);
-                            float tu = (float) (0.5 + (Math.clamp(q[0] - tile.u(), 0, 1) - 0.5) * (1 - in)), tv = (float) (0.5 + (0.5 - Math.clamp(q[1] - tile.v(), 0, 1)) * (1 - in));
-                            c.addVertex((float) at[k].x, (float) at[k].y, (float) at[k].z).setColor(bright, bright, bright, 1).setUv(sprite.getU(tu), sprite.getV(tv))
-                                    .setLight(light(s.at(q[0], q[1]).z)).setNormal((float) n.x, (float) n.y, (float) n.z);
-                        }
-                        out.computeIfAbsent(layer.type, t -> new ArrayList<>()).add(c.bakeQuad());
-                    }
-                }
+                painter.put(s, new Vector3d(s.at(first[0], first[1])).sub(inside).dot(n) < 0 ? n.negate() : n, frame, 0, 1, 0);
             }
         }
 

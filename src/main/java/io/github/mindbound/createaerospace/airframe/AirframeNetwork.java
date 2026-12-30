@@ -72,10 +72,27 @@ public final class AirframeNetwork {
         }
     }
 
+    /**
+     * A key that changes a body's whole skin.
+     *
+     * @param pos  one of its frames
+     * @param look how the cells of a solid skin are drawn; else whether it is solid
+     */
+    public record Switch(BlockPos pos, boolean look) implements CustomPacketPayload {
+        public static final Type<Switch> TYPE = new Type<>(CreateAerospace.id("airframe_switch"));
+        public static final StreamCodec<ByteBuf, Switch> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Switch::pos, ByteBufCodecs.BOOL, Switch::look, Switch::new);
+
+        @Override
+        public Type<Switch> type() {
+            return TYPE;
+        }
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar(AeroPanelNetwork.VERSION);
         registrar.playToServer(Pull.TYPE, Pull.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
         registrar.playToServer(Paint.TYPE, Paint.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
+        registrar.playToServer(Switch.TYPE, Switch.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
     }
 
     /** The block in a player's hand if a panel can be made of it: those Create's copycats take. */
@@ -116,6 +133,18 @@ public final class AirframeNetwork {
             AeroPanelHistory.of(player.getUUID()).recordHoops(level.dimension(), AeroPanelHistory.NO_STROKE, step);
         }
         return changed;
+    }
+
+    /** Whether it changed anything. */
+    public static boolean handle(ServerPlayer player, Switch asked) {
+        ServerLevel level = player.serverLevel();
+        if (AeroPanelNetwork.mayEdit(player) != null || !player.getOffhandItem().is(Tags.Items.TOOLS_WRENCH) || !AeroPanelNetwork.chargePull(player, asked.look ? AirframeRow.MOST : 8 * AirframeRow.MOST) || !player.canInteractWithBlock(asked.pos, REACH)
+                || !(level.getBlockEntity(asked.pos) instanceof AirframeBlockEntity f) || f.getData().cover() == null || AirframeRow.body(f).stream().anyMatch(g -> !level.mayInteract(player, g.getBlockPos()))) {
+            return false;
+        }
+        Hull.Told told = asked.look ? Hull.look(f, !f.isSolid()) : Hull.turn(level, f, !f.isWalled());
+        player.displayClientMessage(told.text(), true);
+        return told.done();
     }
 
     /**

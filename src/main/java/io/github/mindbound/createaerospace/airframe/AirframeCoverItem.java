@@ -13,7 +13,10 @@ import net.minecraft.world.level.Level;
 import java.util.Comparator;
 import java.util.List;
 
-/** Closes hoops with a skin: used on a body's row it covers all its bare frames, the nearest first, one cover each; sneaking the nearest one only. */
+/**
+ * Closes hoops with a skin: used on a body's row it covers all its bare frames, the nearest first, one cover each; sneaking the nearest one only. With none left it closes the
+ * holes in the skin, and isn't used up.
+ */
 public final class AirframeCoverItem extends Item {
 
     public AirframeCoverItem(Properties properties) {
@@ -38,20 +41,33 @@ public final class AirframeCoverItem extends Item {
             tell(player, "none");
             return InteractionResult.FAIL;
         }
-        List<AirframeBlockEntity> bare = AirframeRow.body(first).stream().filter(f -> f.getData().cover() == null && !f.hasKeptData() && level.mayInteract(player, f.getBlockPos()))
+        List<AirframeBlockEntity> body = AirframeRow.body(first);
+        List<AirframeBlockEntity> bare = body.stream().filter(f -> f.getData().cover() == null && !f.hasKeptData() && level.mayInteract(player, f.getBlockPos()))
                 .sorted(Comparator.comparingDouble(f -> f.getBlockPos().distSqr(pos))).toList();
         int put = Math.min(bare.size(), context.isSecondaryUseActive() ? 1 : player.hasInfiniteMaterials() ? Integer.MAX_VALUE : context.getItemInHand().getCount());
+        boolean may = body.stream().allMatch(f -> level.mayInteract(player, f.getBlockPos()));
         if (put == 0) {
+            if (may && Hull.mend(player.serverLevel(), body)) {
+                level.playSound(null, pos, SoundEvents.WOOL_PLACE, SoundSource.BLOCKS, 1, 1);
+                tell(player, "mended");
+                return InteractionResult.SUCCESS;
+            }
             tell(player, "already");
             return InteractionResult.FAIL;
         }
         bare.subList(0, put).forEach(AirframeBlockEntity::cover);
+        if (first.isWalled()) {
+            if (may) {
+                Hull.mend(player.serverLevel(), body); // a frame that was shot away needs a cover: all other holes close, too
+            }
+            Hull.lay(player.serverLevel(), body); // now, or the skin would show some ticks later
+        }
         context.getItemInHand().consume(put, player);
         level.playSound(null, pos, SoundEvents.WOOL_PLACE, SoundSource.BLOCKS, 1, 1);
         if (put < bare.size()) {
             tell(player, "more", bare.size() - put);
         } else {
-            tell(player, "done", put);
+            tell(player, first.isWalled() ? "done.solid" : "done", Component.keybind("key.create_aerospace.solid"));
         }
         return InteractionResult.SUCCESS;
     }

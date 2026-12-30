@@ -7,6 +7,8 @@ import io.github.mindbound.createaerospace.airframe.AirframeBlock;
 import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
 import io.github.mindbound.createaerospace.airframe.AirframeCoverItem;
 import io.github.mindbound.createaerospace.airframe.AirframeItem;
+import io.github.mindbound.createaerospace.cell.CellBlock;
+import io.github.mindbound.createaerospace.cell.CellBlockEntity;
 import io.github.mindbound.createaerospace.cockpit.Blueprints;
 import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import io.github.mindbound.createaerospace.cockpit.PlateBlockEntity;
@@ -88,6 +90,11 @@ public final class AerospaceRegistry {
             BLOCK_ENTITIES.register("airframe", () -> BlockEntityType.Builder.of(AirframeBlockEntity::new, AIRFRAME.get()).build(null));
 
     public static final DeferredItem<AirframeCoverItem> AIRFRAME_COVER = ITEMS.register("airframe_cover", () -> new AirframeCoverItem(new Item.Properties()));
+
+    /** Airframes with covers lay cells and take them away: there is no item. */
+    public static final DeferredBlock<CellBlock> CELL = BLOCKS.register("cell", () -> new CellBlock(CellBlock.defaultProperties()));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CellBlockEntity>> CELL_ENTITY =
+            BLOCK_ENTITIES.register("cell", () -> BlockEntityType.Builder.of(CellBlockEntity::new, CELL.get()).build(null));
 
     public static final DeferredBlock<PlateBlock> COCKPIT_PLATE = BLOCKS.register("cockpit_plate",
             () -> ModList.get().isLoaded("drivebysable") ? CablePlateBlock.make() : new PlateBlock(PlateBlock.defaultProperties()));

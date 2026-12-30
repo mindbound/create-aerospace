@@ -9,6 +9,7 @@ import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.simulated_team.simulated.content.blocks.swivel_bearing.SwivelBearingBlockEntity;
+import io.github.mindbound.createaerospace.cell.CellBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -148,15 +149,20 @@ public final class Clearance {
                 continue;
             }
             BlockState state = chunk.getBlockState(at.setY(y));
-            if (!state.getCollisionShape(chunk, at).isEmpty() || orFluid && !state.getFluidState().isEmpty()) {
+            if (!shape(state, chunk, at).isEmpty() || orFluid && !state.getFluidState().isEmpty()) {
                 return at.immutable();
             }
         }
         return null;
     }
 
+    /** As Sable's engine has it: a hull's cell is a slab to it, whatever its pieces are to people. */
+    private static VoxelShape shape(BlockState state, LevelChunk chunk, BlockPos at) {
+        return CellBlock.isCell(state) ? CellBlock.slab(state) : state.getCollisionShape(chunk, at);
+    }
+
     private void add(SubLevel craft, LevelChunk chunk, BlockPos at) {
-        AABB b = chunk.getBlockState(at).getCollisionShape(chunk, at).bounds().move(at);
+        AABB b = shape(chunk.getBlockState(at), chunk, at).bounds().move(at);
         parts.add(new Part(craft, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2, b.getXsize() / 2, b.getYsize() / 2, b.getZsize() / 2, null));
     }
 }

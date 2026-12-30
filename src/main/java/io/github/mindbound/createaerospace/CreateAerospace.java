@@ -8,6 +8,9 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
 import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.client.AirframeClient;
+import io.github.mindbound.createaerospace.cell.CellBlock;
+import io.github.mindbound.createaerospace.cell.SkinGuard;
+import io.github.mindbound.createaerospace.cell.client.CellClient;
 import io.github.mindbound.createaerospace.cockpit.FlightReadings;
 import io.github.mindbound.createaerospace.cockpit.Instrument;
 import io.github.mindbound.createaerospace.cockpit.InstrumentPart;
@@ -37,6 +40,8 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.slf4j.Logger;
 
 import java.util.List;
@@ -81,6 +86,8 @@ public final class CreateAerospace {
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onLogout);
         NeoForge.EVENT_BUS.addListener(AeroPanelNetwork::onServerStopped);
         NeoForge.EVENT_BUS.addListener(WingFlaps::onServerStopped);
+        NeoForge.EVENT_BUS.addListener((EntityTickEvent.Post e) -> SkinGuard.tick(e));
+        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> SkinGuard.tick(e));
         NeoForge.EVENT_BUS.addListener(FlightReadings::onServerStopped);
         if (ModList.get().isLoaded("gadgetsngizmos") && ModList.get().isLoaded("computercraft")) {
             modBus.addListener((RegisterCapabilitiesEvent event) -> joins(() -> ComputerPeripheral.register(event)));
@@ -90,6 +97,7 @@ public final class CreateAerospace {
             WingDiagramClient.init(modBus);
             WireClient.init(modBus);
             AirframeClient.init(modBus);
+            CellClient.init(modBus);
             CockpitClient.init(modBus);
         }
     }
@@ -102,6 +110,7 @@ public final class CreateAerospace {
         event.enqueueWork(() -> BlockMovementChecks.registerAttachedCheck((state, level, pos, toward) -> !state.is(AerospaceRegistry.FITTINGS)
                 ? BlockMovementChecks.CheckResult.PASS : BlockMovementChecks.CheckResult.of(toward == state.getValue(AeroPanelBlock.FACING).getOpposite())));
         event.enqueueWork(PlateBlock::setUp);
+        event.enqueueWork(CellBlock::setUp);
         if (ModList.get().isLoaded("aeronauticswinds")) {
             event.enqueueWork(AtmosphericsWind::register);
         }

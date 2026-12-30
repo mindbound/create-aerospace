@@ -16,7 +16,7 @@ navigation:
 | banks and stays in a turn | nothing levels its wings | 4 to 6 degrees of dihedral |
 | drops one wing when slow | the tips stall first | taper less, or 2 to 4 degrees of washout |
 | flies sideways or backward | the flight direction is wrong, or there is no fin | press **Flight direction** on the diagram; yaw in sideslip must be above 0 |
-| sinks fast, or is too slow to take off | too much of it stands in the wind | look at **Body drag** on the diagram: cover the body, close windshields with glass, pull the tips small ([Four kinds of drag](../physics/drag.md)) |
+| sinks fast, or is too slow to take off | too much of it stands in the wind, or it is too heavy for its engine | look at **Body drag** on the diagram: cover the body, close windshields with glass, pull the tips small ([Four kinds of drag](../physics/drag.md)). Then make its skin [light](../parts/solid_skin.md): a wrench in your off hand and the key X |
 | falls like a stone | it gets no air force at all | see below |
 
 ## No air force at all

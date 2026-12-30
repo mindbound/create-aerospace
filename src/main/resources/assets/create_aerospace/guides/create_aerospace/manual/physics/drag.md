@@ -45,14 +45,14 @@ The row "Body drag" on the diagram gives this area. A block has 0.7 m² for its 
 | a body of [airframes](../parts/airframe.md), 2 wide, 2 high and 24 long with pointed ends, not covered | 4.3 m² |
 | the same, [covered](../parts/airframe_cover.md) | 0.8 m² |
 
-Cure: a slender body, a cover on every airframe, and little that sticks out. In detail:
+Cure: a slender body, a cover on every airframe, and little that sticks out. On a small craft make the skin [light](../parts/solid_skin.md): it has the same drag and a quarter of the weight. In detail:
 
 - **Hoops without a skin count as if they were filled with blocks.** A single airframe without its cover lets the air in behind the skin, and then the rest of it does no good either.
 - **Pull the tip of a nose and of a tail small.** What is left at the tip is blunt.
 - **Keep slopes gentle.** Air follows a nose that widens at up to 20 degrees, which is one block to each side on a length of 3. Behind the body it follows a skin that closes at up to 15 degrees, one block on a length of 4. From 30 degrees on a tail is as bad as a flat wall.
 - **What you open costs.** At each of its two ends an open panel has 1/8 m² for every block of its width. If you open a panel that slopes, the air meets it like a wall: a windshield of glass is much better than none.
 - **Fill gaps.** A block close behind another one lies in its wake and has less drag. Without a gap it has next to none.
-- What lies inside a closed hull or skin has none, whatever it is.
+- What lies inside a closed hull or skin has none, whatever it is. A [solid skin](../parts/solid_skin.md) drags as much as a light one.
 
 Sails, envelopes and wool have their own drag from Sable, and propellers have theirs in their thrust, so none of them is counted here.
 

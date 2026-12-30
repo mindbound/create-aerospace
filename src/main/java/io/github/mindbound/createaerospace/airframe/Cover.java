@@ -8,6 +8,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.common.Tags;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -91,6 +92,10 @@ public record Cover(Skin one, Skin other) {
     // a round body has next to no straight side: the steep flat of its corner is one
     private static boolean isSteepSide(boolean upper, Outline a, Outline b) {
         return !isNarrow(upper, a, b) && Math.max(a.side(), b.side()) < NARROW;
+    }
+
+    public static boolean isGlass(@Nullable Block material) {
+        return material != null && material.defaultBlockState().is(Tags.Blocks.GLASS_BLOCKS);
     }
 
     /** @param material the block whose side it shows, null: canvas; an open panel keeps it for when it is closed */

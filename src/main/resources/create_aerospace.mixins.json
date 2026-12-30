@@ -4,7 +4,10 @@
   "package": "io.github.mindbound.createaerospace.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "PanelBlockMixin"
+    "BlockStateMixin",
+    "ContraptionMixin",
+    "PanelBlockMixin",
+    "SchematicannonMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -491,13 +491,7 @@ public final class WingFlaps {
         body.setUserDataTag(tag);
         f.body = body;
         LevelPlot plot = body.getPlot();
-        for (BlockPos c : f.cells) {
-            ChunkPos chunk = new ChunkPos(f.skin(body, c));
-            if (plot.getChunkHolder(plot.toLocal(chunk)) == null) {
-                plot.newEmptyChunk(chunk);
-            }
-        }
-        forgetChunks(level);
+        makeRoom(level, plot, f.cells.stream().map(c -> f.skin(body, c)));
         empty(level, f.cells.stream().map(c -> f.skin(body, c)));
         for (BlockPos c : f.cells) {
             BlockState master = level.getBlockState(c.offset(origin));
@@ -564,6 +558,15 @@ public final class WingFlaps {
         PhysicsPipeline pipeline = SubLevelContainer.getContainer(level).physicsSystem().getPipeline();
         cells.map(SectionPos::of).distinct().forEach(s -> pipeline.handleChunkSectionAddition(
                 level.getChunk(s.x(), s.z()).getSection(level.getSectionIndexFromSectionY(s.y())), s.x(), s.y(), s.z(), false));
+    }
+
+    /** Gives a craft the chunks that it lacks for blocks in these places. */
+    public static void makeRoom(ServerLevel level, LevelPlot plot, Stream<BlockPos> places) {
+        List<ChunkPos> missing = places.map(ChunkPos::new).distinct().filter(c -> plot.getChunkHolder(plot.toLocal(c)) == null).toList();
+        missing.forEach(plot::newEmptyChunk);
+        if (!missing.isEmpty()) {
+            forgetChunks(level);
+        }
     }
 
     // Vanilla remembers its last four chunks by place, a removed craft's too, and the next craft may get that place.

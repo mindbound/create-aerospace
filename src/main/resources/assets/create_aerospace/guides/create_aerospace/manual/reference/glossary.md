@@ -43,7 +43,7 @@ navigation:
 | Sheet | a wing design diagram that hangs on a block |
 | Sideslip | air coming from one side |
 | Sill | the line on a body's side where the upper half begins, the lower edge of its windows |
-| Skin | what airframe covers close a body with |
+| Skin | what airframe covers close a body with. A solid one is a hull of blocks, a light one is only drawn |
 | Span | from tip to tip |
 | Stall | the air breaks away and lift falls |
 | Standard turn | a turn of 12 degrees a second, a full circle in 30 seconds |

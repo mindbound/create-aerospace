@@ -6,6 +6,7 @@ import com.simibubi.create.api.schematic.requirement.SpecialBlockEntityItemRequi
 import com.simibubi.create.foundation.blockEntity.IMergeableBE;
 import dev.ryanhcode.sable.Sable;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
+import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.client.SubLevelRemesh;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
 import net.minecraft.core.BlockPos;
@@ -13,6 +14,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -22,11 +24,15 @@ import net.neoforged.neoforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
 /**
  * A frame's block entity: its {@link AirframeData}. The server lets a hoop nobody has pulled go by what stands around the row, and keeps the state's weight right;
@@ -36,7 +42,8 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
 
     /** What it draws, in its model data. */
     public static final ModelProperty<Look.Drawn> LOOK = new ModelProperty<>();
-    private static final int EVERY = 10, AT_FIRST = 20;
+    private static final int EVERY = 10, AT_FIRST = 20, PARTED = 60;
+    private static final String WALLED = "Walled", SOLID = "Solid", GROUNDED = "Grounded", DUE = "Due", HOLES = "Holes";
 
     private AirframeData data = AirframeData.DEFAULT;
     private @Nullable CompoundTag kept; // data of a newer Aerospace
@@ -44,6 +51,18 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     private @Nullable AirframeData predicted; // client: while pulling
     private volatile @Nullable Look drawn; // client
     private int age;
+    private boolean walled, solid;
+    private int bays = -1; // server: on which sides there was one when the hull was last laid; -1: not since it was loaded or moved
+    private long parted; // server: since when a block is missing there, 0: none is
+    final Set<BlockPos> freed = new HashSet<>(); // server: places beside its skin that a block has left in flight since the hull was last laid
+    final Set<BlockPos> blown = new HashSet<>(); // server: places of other blocks that were blown away since
+    final Set<BlockPos> shot = new HashSet<>(); // server: places of cells that were shot, drilled or blown away since
+    boolean torn; // server: an end of the body was since
+    boolean renewed; // server: since then it got a cover, another hoop, an end or a bay, or lost one, had an open cap closed, or its skin was made solid
+    boolean grounded; // server, saved: its hull was last laid in the world, where the ground may have the place of cells
+    final Set<BlockPos> due = new HashSet<>(); // server, saved: steps to such places, that get a cell as soon as the ground is out of the way
+    final Set<BlockPos> holes = new HashSet<>(); // server, saved: steps along its own axes, right, up and along the row, to places whose cell was shot or drilled away
+    @Nullable Object laid; // server: what the hull was laid from; null: not since it was loaded or moved
     private static final Set<AirframeBlockEntity> LOADED = Collections.newSetFromMap(new WeakHashMap<>()); // a client's
 
     public AirframeBlockEntity(BlockPos pos, BlockState state) {
@@ -74,12 +93,147 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         return data.cover() != null || kept != null && kept.contains("Cover");
     }
 
+    /** Whether its skin is laid in cells of a hull ({@link Hull}), solid and one block each. */
+    public boolean isWalled() {
+        return walled;
+    }
+
+    public void setWalled(boolean to) {
+        walled = to;
+        change(data);
+    }
+
+    /** How the cells of its skin are drawn: as thick pieces, with neither hoops nor bars, in place of thin sheets on them. */
+    public boolean isSolid() {
+        return solid;
+    }
+
+    void setSolid(boolean to) {
+        solid = to;
+        change(data);
+    }
+
     /** By a player's hand, or an undo. */
     public void setData(AirframeData to) {
         if (level != null) {
             pulled = level.getGameTime();
+            for (boolean one : new boolean[] {true, false}) {
+                boolean fresh = (one ? data.one() : data.other()) == null && (one ? to.one() : to.other()) != null;
+                if (fresh) { // never hit
+                    AirframeRow.body(this).forEach(f -> f.forget(p -> isPast(p, one)));
+                }
+                renewed |= isOpen(data.cover(), one) && !isOpen(to.cover(), one);
+            }
+            renewed |= !to.hoop().equals(data.hoop()) || !Objects.equals(to.one(), data.one()) || !Objects.equals(to.other(), data.other());
         }
         change(to);
+    }
+
+    private static boolean isOpen(@Nullable Cover c, boolean one) {
+        return c != null && c.side(one).at(Cover.Place.CAP).open();
+    }
+
+    /** Whether a place lies past this frame on one of its sides. */
+    private boolean isPast(BlockPos p, boolean one) {
+        return one ? step(p).getZ() > 0 : step(p).getZ() < 0;
+    }
+
+    /** Whether a place is no further than the next frames, if there are any. */
+    private boolean isBeside(BlockPos p) {
+        AirframeRow.Next one = next(true), other = next(false);
+        int z = step(p).getZ();
+        return (!one.isBay() || z <= one.distance()) && (!other.isBay() || z >= -other.distance());
+    }
+
+    /** Whether this frame may have skin in a place that it hadn't when the hull was last laid. */
+    boolean isNew(BlockPos p) {
+        return renewed && isBeside(p);
+    }
+
+    boolean isPulled() {
+        return level != null && level.getGameTime() - pulled < EVERY;
+    }
+
+    void rememberBays() {
+        int is = (next(true).isBay() ? 1 : 0) | (next(false).isBay() ? 2 : 0);
+        renewed |= bays >= 0 && is != bays;
+        bays = is;
+        parted = 0;
+    }
+
+    private boolean hadBay(boolean one) {
+        return bays > 0 && (bays & (one ? 1 : 2)) != 0;
+    }
+
+    /** Whether a block was taken out of the row beside it just now: someone may be about to put another there, and the hull waits with all that hangs on it. */
+    boolean isParted() {
+        if (!(hadBay(true) && next(true).found() == AirframeRow.Found.GAP) && !(hadBay(false) && next(false).found() == AirframeRow.Found.GAP)) {
+            parted = 0;
+            return false;
+        }
+        parted = parted == 0 ? level.getGameTime() : parted;
+        return level.getGameTime() - parted < PARTED;
+    }
+
+    /** What joined it to the next frame on a side was shot away: the body ends here now, and stays open. By a player's hand, or with what was taken along by a move, it would close. */
+    void tear(boolean one) {
+        if (!walled || !hadBay(one) || next(one).isBay() || kept != null) {
+            return;
+        }
+        bays &= one ? 2 : 1;
+        torn = true;
+        change(new AirframeData(data.hoop(), data.set(), one ? null : data.one(), one ? data.other() : null, data.cover() instanceof Cover c ? capped(c, one, true) : null));
+    }
+
+    private static Cover capped(Cover c, boolean one, boolean open) {
+        return c.with(one, c.side(one).with(p -> p.open(open), p -> p == Cover.Place.CAP));
+    }
+
+    /** With a bay there again an end that was shot off is forgotten: taken apart by hand it is to close. Nobody sees a cap in a bay. */
+    void shut() {
+        for (boolean one : new boolean[] {true, false}) {
+            if (kept == null && data.cover() instanceof Cover c && isOpen(c, one) && next(one).isBay()) {
+                change(data.withCover(capped(c, one, false)));
+            }
+        }
+    }
+
+    /** The place that a step along its own axes leads to, and the other way round. */
+    private BlockPos hole(BlockPos step) {
+        AeroPanelFrame.Axes a = AeroPanelFrame.axes(getBlockState());
+        return worldPosition.relative(a.u(), step.getX()).relative(a.facing(), step.getY()).relative(a.v(), step.getZ());
+    }
+
+    private BlockPos step(BlockPos hole) {
+        AeroPanelFrame.Axes a = AeroPanelFrame.axes(getBlockState());
+        BlockPos p = hole.subtract(worldPosition);
+        return new BlockPos(Hull.along(p, a.u()), Hull.along(p, a.facing()), Hull.along(p, a.v()));
+    }
+
+    /** The places whose cell was shot or drilled away. */
+    Stream<BlockPos> holes() {
+        return holes.stream().map(this::hole);
+    }
+
+    void addHole(BlockPos pos) {
+        if (holes.add(step(pos))) {
+            setChanged();
+        }
+    }
+
+    /** Forgets some of the holes, and tells which. */
+    Set<BlockPos> forget(Predicate<BlockPos> which) {
+        Set<BlockPos> out = holes().filter(which).collect(Collectors.toSet());
+        if (!out.isEmpty()) {
+            holes.removeIf(h -> out.contains(hole(h)));
+            setChanged();
+        }
+        return out;
+    }
+
+    /** Whether the places beside it in its row are loaded. */
+    boolean isKnown() {
+        return next(true).found() != AirframeRow.Found.UNKNOWN && next(false).found() != AirframeRow.Found.UNKNOWN;
     }
 
     private void change(AirframeData to) {
@@ -95,6 +249,9 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     void serverTick() {
         if (Math.floorMod(level.getGameTime() + worldPosition.asLong(), EVERY) == 0) {
             look();
+            if (level instanceof ServerLevel server && !(next(true).isBay() && next(false).isBay())) {
+                Hull.tick(server, this);
+            }
         }
     }
 
@@ -108,6 +265,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
                 change(data.withHoop(o.row(), false));
             }
         }
+        solid = one.isBay() && one.frame().solid || other.isBay() && other.frame().solid; // whichever of the body's frames is asked first for the look
         look();
     }
 
@@ -123,12 +281,13 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         }
         if (!data.set() && AirframeRow.holding(data.hoop().row(), this, one, other) instanceof Outline o) {
             boolean craft = Sable.HELPER.getContaining(level, worldPosition) != null;
-            if (craft || !o.equals(data.hoop())) {
-                change(data.withHoop(o, craft));
+            Outline to = holes.isEmpty() ? o : data.hoop(); // what a blast took from inside doesn't make the body smaller
+            if (craft || !to.equals(data.hoop())) {
+                change(data.withHoop(to, craft));
             }
         }
-        int weight = AirframeBlock.weight(data, one.distance(), hoop(one), other.distance(), hoop(other));
-        if (getBlockState().getValue(AirframeBlock.WEIGHT) != weight && level.getGameTime() - pulled >= EVERY) { // not at every pixel of a pull: Sable weighs the craft anew
+        int weight = AirframeBlock.weight(walled ? data.withCover(null) : data, one.distance(), hoop(one), other.distance(), hoop(other));
+        if (getBlockState().getValue(AirframeBlock.WEIGHT) != weight && !isPulled()) { // not at every pixel of a pull: Sable weighs the craft anew
             level.setBlock(worldPosition, getBlockState().setValue(AirframeBlock.WEIGHT, weight), WingFlaps.QUIETLY);
         }
     }
@@ -141,6 +300,11 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     void cover() {
         Cover.Skin one = across(true), other = across(false);
         Cover.Skin some = one != null ? one : other != null ? other : Cover.Skin.CANVAS;
+        List<AirframeBlockEntity> body = AirframeRow.body(this);
+        if (body.stream().noneMatch(AirframeBlockEntity::isCovered) || body.stream().anyMatch(AirframeBlockEntity::isWalled)) { // a new skin is solid; one that goes on is as it was
+            body.forEach(f -> f.setWalled(true));
+        }
+        renewed = true;
         setData(data.withCover(new Cover(one != null ? one : some.closed(), other != null ? other : some.closed())));
     }
 
@@ -243,6 +407,8 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     @Override
     public void writeSafe(CompoundTag tag, HolderLookup.Provider registries) {
         AirframeData.write(tag, data.withHoop(data.hoop(), true), kept); // printed as it was previewed
+        tag.putBoolean(WALLED, walled);
+        tag.putBoolean(SOLID, solid);
     }
 
     /** A schematic printed over it. */
@@ -251,6 +417,8 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         if (other instanceof AirframeBlockEntity f) {
             change(f.data);
             kept = f.kept;
+            walled = f.walled;
+            solid = f.solid;
         }
     }
 
@@ -258,6 +426,11 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         AirframeData.write(tag, data, kept);
+        tag.putBoolean(WALLED, walled);
+        tag.putBoolean(SOLID, solid);
+        tag.putBoolean(GROUNDED, grounded);
+        tag.putLongArray(DUE, due.stream().mapToLong(BlockPos::asLong).toArray());
+        tag.putLongArray(HOLES, holes.stream().mapToLong(BlockPos::asLong).toArray());
     }
 
     @Override
@@ -265,11 +438,27 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         super.loadAdditional(tag, registries);
         AirframeData.Read read = AirframeData.read(tag);
         AirframeData before = data;
+        boolean was = walled, looked = solid;
         data = read.data();
         kept = read.kept();
-        if (level != null && level.isClientSide && !Objects.equals(before, data) && predicted == null) {
+        walled = tag.getBoolean(WALLED);
+        solid = tag.getBoolean(SOLID);
+        grounded = tag.getBoolean(GROUNDED);
+        due.clear();
+        LongStream.of(tag.getLongArray(DUE)).mapToObj(BlockPos::of).forEach(due::add);
+        holes.clear();
+        LongStream.of(tag.getLongArray(HOLES)).mapToObj(BlockPos::of).forEach(holes::add);
+        if (level != null && level.isClientSide && (!Objects.equals(before, data) || was != walled || looked != solid) && predicted == null) {
             redrawAll();
         }
+    }
+
+    /** A frame picked up with its data brings its hoop and cover along, not what is so of the place where it stood. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void removeComponentsFromTag(CompoundTag tag) {
+        super.removeComponentsFromTag(tag);
+        List.of(GROUNDED, DUE, HOLES).forEach(tag::remove);
     }
 
     @Override

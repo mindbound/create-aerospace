@@ -8,6 +8,7 @@ import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.mixinhelpers.camera.camera_rotation.EntitySubLevelRotationHelper;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
+import io.github.mindbound.createaerospace.cell.CellBlock;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelKeys;
 import io.github.mindbound.createaerospace.wire.Controls;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
@@ -274,7 +275,7 @@ public final class PilotSeat {
 
     /** When nobody else wanted the click: a blow at a console, which in creative takes the whole block out of a craft in flight. */
     static void onBlow(InputEvent.InteractionKeyMappingTriggered event) {
-        if (event.isAttack() && isFlying() && level != null && Minecraft.getInstance().hitResult instanceof BlockHitResult hit && level.getBlockState(hit.getBlockPos()).getBlock() instanceof PanelBlock) {
+        if (event.isAttack() && isFlying() && level != null && Minecraft.getInstance().hitResult instanceof BlockHitResult hit && (level.getBlockState(hit.getBlockPos()).getBlock() instanceof PanelBlock || CellBlock.isCell(level.getBlockState(hit.getBlockPos())))) {
             event.setCanceled(true);
             event.setSwingHand(false);
         }

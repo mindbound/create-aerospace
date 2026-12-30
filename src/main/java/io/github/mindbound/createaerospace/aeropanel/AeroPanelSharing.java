@@ -122,7 +122,7 @@ public final class AeroPanelSharing {
 
     /** Whether a panel's edge may reach into a cell with this in it: nothing solid, or a hook or a servo, which are small and often stand right beside a wing. */
     public static boolean isFree(BlockState state) {
-        return state.canBeReplaced() || state.is(AerospaceRegistry.FITTINGS);
+        return state.canBeReplaced() || state.is(AerospaceRegistry.FITTINGS) || state.is(AerospaceRegistry.CELL);
     }
 
     /**

@@ -32,7 +32,8 @@ Good values to start a design from. The diagram tells you how far you are from t
 
 | kpg | Full blocks of |
 |---|---|
-| 0.02 | airframe cover, for each square block of its skin |
+| 0.02 | light skin of a body, for each square block |
+| 0.085 | solid skin, for each block of the hull: a cabin 3.5 blocks wide and high has 12 or 13 for each block of its length |
 | 0.125 | aero panel |
 | 0.15 | airframe spacer |
 | 0.2 to 0.7 | airframe, by the size of its hoop; with an end up to 1.4 |

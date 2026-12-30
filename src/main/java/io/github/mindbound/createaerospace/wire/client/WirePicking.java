@@ -7,6 +7,7 @@ import dev.ryanhcode.sable.mixinterface.clip_overwrite.LevelPoseProviderExtensio
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
+import io.github.mindbound.createaerospace.cell.CellBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelKeys;
 import io.github.mindbound.createaerospace.cockpit.Link;
 import io.github.mindbound.createaerospace.wire.FittingItem;
@@ -130,7 +131,7 @@ public final class WirePicking {
                 return null; // or the strands on its drum would keep the wrench off it
             }
             front = Math.sqrt(Sable.HELPER.distanceSquaredWithSubLevels(level, hit.getLocation(), eye));
-            through = at instanceof AeroPanelBlockEntity || Controls.at(level, hit.getBlockPos()) != null;
+            through = at instanceof AeroPanelBlockEntity || at instanceof CellBlockEntity || Controls.at(level, hit.getBlockPos()) != null;
         } else if (Minecraft.getInstance().hitResult instanceof HitResult h && h.getType() == HitResult.Type.ENTITY) {
             return null;
         }

@@ -9,6 +9,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -170,6 +171,18 @@ public class AirframeBlock extends BaseEntityBlock implements IWrenchable, Trans
             level.playSound(null, f.getBlockPos(), SoundEvents.WOOL_BREAK, SoundSource.BLOCKS, 1, 1);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    // its skin goes once the tick is over: a move takes a frame away before the cells round it, and what hangs on those would drop
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moved) {
+        if (!now.is(this) && level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof AirframeBlockEntity f && f.isWalled()) {
+            server.getServer().tell(new TickTask(0, () -> Hull.leave(server, pos)));
+        }
+        if (!moved && now.isAir() && level instanceof ServerLevel server) {
+            Hull.gone(server, pos); // behind another block of the row nobody else would notice
+        }
+        super.onRemove(state, level, pos, now, moved);
     }
 
     @Override

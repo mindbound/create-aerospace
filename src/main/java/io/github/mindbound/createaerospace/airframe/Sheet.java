@@ -6,6 +6,7 @@ import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.ToDoubleFunction;
 
 /**
  * A flat piece of texture in space, 16 pixels to the block and never stretched: a place in it is {@code o + u * eu + v * ev}, and a polygon in u and v says how much of
@@ -27,6 +28,17 @@ public record Sheet(Vector3d o, Vector3d eu, Vector3d ev, List<double[]> polygon
         return new Vector3d(eu).mul(u).add(new Vector3d(ev).mul(v)).add(o);
     }
 
+    /** Its corners, counterclockwise seen from outside. */
+    public List<Vector3d> corners() {
+        double area = 0;
+        for (int k = 0; k < polygon.size(); k++) {
+            double[] a = polygon.get(k), b = polygon.get((k + 1) % polygon.size());
+            area += a[0] * b[1] - b[0] * a[1];
+        }
+        List<Vector3d> out = polygon.stream().map(p -> at(p[0], p[1])).toList();
+        return area < 0 ? out.reversed() : out;
+    }
+
     /** From its texture's start to its end along the row, for one that begins with a strip's edge. */
     double length() {
         return polygon.stream().mapToDouble(p -> p[0]).max().orElse(0);
@@ -44,6 +56,11 @@ public record Sheet(Vector3d o, Vector3d eu, Vector3d ev, List<double[]> polygon
 
     /** How far along a ray it is met, from either side; NaN: the ray passes it. */
     public double meet(Vector3d eye, Vector3d way) {
+        return meet(eye, way, 0);
+    }
+
+    /** {@code beside}: so far past its edges it is still met. */
+    public double meet(Vector3d eye, Vector3d way, double beside) {
         Vector3d n = new Vector3d(eu).cross(ev);
         double t = new Vector3d(o).sub(eye).dot(n) / way.dot(n);
         if (!(t >= 0) || t > 1e6) {
@@ -51,14 +68,19 @@ public record Sheet(Vector3d o, Vector3d eu, Vector3d ev, List<double[]> polygon
         }
         Vector3d p = new Vector3d(way).mul(t).add(eye).sub(o);
         double u = p.dot(eu), v = p.dot(ev);
-        int left = 0, right = 0;
+        int left = 0, right = 0, low = 0, high = 0, near = 0, far = 0;
         for (int i = 0; i < polygon.size(); i++) {
             double[] a = polygon.get(i), b = polygon.get((i + 1) % polygon.size());
-            double side = (b[0] - a[0]) * (v - a[1]) - (b[1] - a[1]) * (u - a[0]);
-            left += side > 0 ? 1 : 0;
-            right += side < 0 ? 1 : 0;
+            double side = (b[0] - a[0]) * (v - a[1]) - (b[1] - a[1]) * (u - a[0]), over = beside * Math.hypot(b[0] - a[0], b[1] - a[1]);
+            left += side > over ? 1 : 0;
+            right += side < -over ? 1 : 0;
+            low |= u >= a[0] - beside ? 1 : 0;
+            high |= u <= a[0] + beside ? 1 : 0;
+            near |= v >= a[1] - beside ? 1 : 0;
+            far |= v <= a[1] + beside ? 1 : 0;
         }
-        return left == 0 || right == 0 ? t : Double.NaN;
+        // past the point of a sliver both its long edges are near
+        return (left == 0 || right == 0) && (beside == 0 || (low & high & near & far) == 1) ? t : Double.NaN;
     }
 
     /** Cut along the texture's own grid, one tile to the block; {@code edge}: so much of the texture is left out all round, and the tiles are smaller by it. */
@@ -84,12 +106,23 @@ public record Sheet(Vector3d o, Vector3d eu, Vector3d ev, List<double[]> polygon
         return out;
     }
 
+    /** What of it lies over ({@code keep} 1) or under (-1) a value of x, y or z: axis 0, 1 or 2. Null: nothing. */
+    public @Nullable Sheet part(int axis, double at, int keep) {
+        double from = o.get(axis), u = eu.get(axis), v = ev.get(axis);
+        List<double[]> p = cut(polygon, q -> (from + q[0] * u + q[1] * v - at) * keep);
+        return p.size() < 3 ? null : new Sheet(o, eu, ev, p);
+    }
+
     /** What of a convex polygon lies over ({@code keep} 1) or under (-1) a value of one of its coordinates. */
     static List<double[]> cut(List<double[]> polygon, int axis, double at, int keep) {
+        return cut(polygon, p -> (p[axis] - at) * keep);
+    }
+
+    private static List<double[]> cut(List<double[]> polygon, ToDoubleFunction<double[]> over) {
         List<double[]> out = new ArrayList<>();
         for (int i = 0; i < polygon.size(); i++) {
             double[] a = polygon.get(i), b = polygon.get((i + 1) % polygon.size());
-            double da = (a[axis] - at) * keep, db = (b[axis] - at) * keep;
+            double da = over.applyAsDouble(a), db = over.applyAsDouble(b);
             if (da >= -1e-9) {
                 out.add(a);
             }

@@ -10,7 +10,7 @@ item_ids:
 
 # Airframe Cover
 
-Closes the hoops of a body with a skin, and lets the air flow past it. It takes one cover for each [airframe](airframe.md). At first the skin is plain canvas and closed all round. Then you decide for each panel of it what it looks like, and where the body is open.
+Closes the hoops of a body with a skin, and lets the air flow past it. It takes one cover for each [airframe](airframe.md). At first the skin is plain canvas, [solid](solid_skin.md) and closed all round. Then you decide for each panel of it what it looks like, and where the body is open.
 
 ## Put it on
 
@@ -18,7 +18,7 @@ Click the row of the body with the covers in your hand. Every airframe gets one,
 
 A cover reaches from its airframe halfway to the next one, on both sides. So the skin between two airframes is whole only when both have their cover. Where the body ends, the cover also closes that end.
 
-A cover that you add later goes on with the skin that is there already.
+A cover that you add later goes on with the skin that is there already. On a body that has all its covers, a click closes the holes in its skin and costs nothing.
 
 ## Paint it and open it
 
@@ -30,13 +30,13 @@ Hold a **wrench in your off hand** and look at the body. The panel under the cro
 | a block | the panel looks like this block | all panels of the body that looked like this one |
 | an airframe cover | the panel is plain canvas again | all panels of the body that looked like this one |
 
-You keep the block. Everything that the click will change lights up. If it is the wrong panel, press Ctrl+Z while you look at the body: the undo is the same as for [hoops](airframe.md).
+You keep the block. Everything that the click will change lights up. The keys X and C change the whole skin: [solid or light](solid_skin.md), and how it looks. If it is the wrong panel, press Ctrl+Z while you look at the body: the undo is the same as for [hoops](airframe.md).
 
 - **Glass** makes a window. Stained glass does too.
 - An **open panel** is a cockpit, a door or a hatch. An open one remembers what it was made of.
 - A window or an opening is as long as the space between its two airframes. Put an airframe where it should end.
 
-**Take the wrench out of your off hand** when you are done. Without it all your clicks go through the skin, to what is behind it.
+**Take the wrench out of your off hand** when you are done, or your next clicks change panels.
 
 ## Which panels there are
 
@@ -54,13 +54,12 @@ Between two airframes the skin has ten panels: the top, the bottom, the four cor
 
 Sneak and click the airframe with a wrench. You get the cover back, but not what you painted on it. The next click picks up the airframe itself.
 
-You can't see the row under a closed skin. While you hold a wrench in your main hand and aim at the row, its airframes and the block you aim at show through.
+You can't see the row under a closed skin. While you hold a wrench in your main hand, you can click it through the skin, and its airframes and the block you aim at show through.
 
 ## Good to know
 
-- A cover weighs 0.02 kpg for each square block of its skin, whatever that looks like. A cabin 3.5 blocks wide and 4 high weighs about 0.3 kpg more for each block of its length.
+- A light skin weighs 0.02 kpg for each square block, whatever it looks like: about 0.3 kpg for each block of the length of a cabin 3.5 blocks wide and 4 high. A solid one weighs 0.085 kpg for each block of the hull, some four times as much.
 - The skin takes most of the [drag](../physics/drag.md) off a body, if every airframe has its cover, the ends are pulled small and nothing slopes too steeply. Openings cost some of that again, glass doesn't.
-- You can walk through the skin, as through the hoops, and rain gets in.
 - Any block that fills its whole space will do, except for some, such as chests and furnaces, that have something inside. A panel always shows a side of the block, never its top.
 - You can do all this on a craft too, and in flight.
 - A schematic with a covered body needs the covers as well.

@@ -362,12 +362,12 @@ public final class AirframeGameTests {
 
     private static List<Inside> insides() {
         BlockState grass = Blocks.SHORT_GRASS.defaultBlockState(), snow = Blocks.SNOW.defaultBlockState(), water = Blocks.WATER.defaultBlockState();
-        int head = 16 + 28 + 4;
+        int head = 16 + 28 + 4, standing = 16 + 32 + 4;
         return List.of(
                 new Inside("nothing", 24, 20, 20, Map.of()),
                 new Inside("a seat on the row", 24, head, head, fill(SEAT, 2, 2, 1, 1, 0, 0)),
-                new Inside("a floor beside the row", 56, head, head, fill(PLANKS, 1, 3, 0, 0, -1, 1)),
-                new Inside("a floor on the row", 56, head + 16, head + 16, fill(PLANKS, 1, 3, 1, 1, -1, 1)),
+                new Inside("a floor beside the row", 56, standing, standing, fill(PLANKS, 1, 3, 0, 0, -1, 1)),
+                new Inside("a floor on the row", 56, standing + 16, standing + 16, fill(PLANKS, 1, 3, 1, 1, -1, 1)),
                 new Inside("wheels' blocks, no floor", 56, 20, 20, fill(PLANKS, 2, 2, 0, 0, -1, 1)),
                 new Inside("a seat between a console's plates", 56, head, head, both(fill(SEAT, 1, 2, 1, 1, 0, 0), both(fill(PLATE, 1, 2, 1, 1, -1, -1), fill(PLATE, 1, 2, 1, 1, 1, 1)))),
                 new Inside("one side only", 56, 20, 20, fill(PLANKS, 1, 3, 0, 0, 1, 1)),
@@ -974,7 +974,7 @@ public final class AirframeGameTests {
     }
 
     @SuppressWarnings("unchecked")
-    private static void tick(ServerLevel level, AirframeBlockEntity f) {
+    static void tick(ServerLevel level, AirframeBlockEntity f) {
         BlockEntityTicker<AirframeBlockEntity> t = f.getBlockState().getTicker(level, (BlockEntityType<AirframeBlockEntity>) f.getType());
         t.tick(level, f.getBlockPos(), f.getBlockState(), f);
     }

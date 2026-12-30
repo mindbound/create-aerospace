@@ -84,6 +84,9 @@ What the diagram, the airframes, the cockpit plates, the dials and the wires say
 | Use it on an airframe or a spacer of the body | [covers](../parts/airframe_cover.md) go on the row. Click one of its blocks |
 | No airframe in this row yet | put [airframes](../parts/airframe.md) in the row first |
 | … frames still need a cover | get that many more covers and click again |
+| The holes in this skin are closed | nothing: every airframe has its cover, and the click [mended](../parts/solid_skin.md) the hull. It cost nothing |
+| Part of this body isn't loaded: come closer | walk along the body and try again |
+| A light skin has one look only: make it solid first | press X, then C |
 | To copy a block onto the skin, hold a wrench in your off hand | your block went in behind the skin. If you meant to paint, take it out and hold the wrench |
 | Only full blocks can cover a panel | use another block. Slabs, stairs, panes and chests won't do |
 

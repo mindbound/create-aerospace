@@ -14,8 +14,10 @@ import io.github.mindbound.createaerospace.airframe.AirframeRow;
 import io.github.mindbound.createaerospace.airframe.Cover;
 import io.github.mindbound.createaerospace.airframe.Look;
 import io.github.mindbound.createaerospace.airframe.Skins;
+import io.github.mindbound.createaerospace.cell.CellBlock;
 import io.github.mindbound.createaerospace.wire.client.PilotSeat;
 import io.github.mindbound.createaerospace.wire.client.WireRenderer;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -37,6 +39,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -57,7 +60,7 @@ public final class AirframePainting {
 
     /** No skin is further from its frame. */
     private static final double FAR = 12;
-    /** A thin tail's skin lies this deep in the blocks of its row, which are not in its way. */
+    /** A thin tail's skin lies this deep in the blocks of its row, which are not in its way; nor are the steps of a hull's own cells. */
     private static final double IN_ROW = 0.5;
 
     /** @param one which of its frame's sides, {@code place} what shows there */
@@ -66,6 +69,7 @@ public final class AirframePainting {
     private static @Nullable Lit lit;
     private static boolean held; // since a click that must not be repeated: the game does so every 4 ticks while the key is down
     private static int ticks, quietUntil; // as the pulling mode's
+    private static final boolean[] DOWN = new boolean[2]; // the keys for solid and for the look, a tick ago
 
     /** Whether a panel is under the crosshair of someone whose hands are for the skin. */
     public static boolean isAtPanel() {
@@ -94,7 +98,7 @@ public final class AirframePainting {
     private static @Nullable Lit pick(ClientLevel level, LocalPlayer player, float partialTick) {
         Vec3 eye = Sable.HELPER.getEyePositionInterpolated(player, partialTick), look = player.getViewVector(partialTick);
         double most = player.blockInteractionRange();
-        if (Minecraft.getInstance().hitResult instanceof HitResult h && h.getType() != HitResult.Type.MISS) {
+        if (Minecraft.getInstance().hitResult instanceof HitResult h && h.getType() != HitResult.Type.MISS && !(hit() instanceof BlockPos p && CellBlock.isCell(level.getBlockState(p)))) { // a cell is the skin itself
             LevelPoseProviderExtension poses = (LevelPoseProviderExtension) level; // where a craft is drawn, not where its tick ends
             poses.sable$pushPoseSupplier(craft -> ((ClientSubLevel) craft).renderPose());
             try {
@@ -168,7 +172,7 @@ public final class AirframePainting {
             held = true; // this one goes on; the next would take the frame out after its cover
             quietUntil = ticks + 40; // the server says how many frames still need a cover
         } else if (mainHand && !off.is(Tags.Items.TOOLS_WRENCH) && AirframeNetwork.material(player) != null
-                && pick(level, player, minecraft.getTimer().getGameTimeDeltaPartialTick(false)) instanceof Lit l && !panel(l).open()) {
+                && pick(level, player, minecraft.getTimer().getGameTimeDeltaPartialTick(false)) instanceof Lit l && !panel(l).open() && !l.frame.isWalled()) {
             player.displayClientMessage(Component.translatable("create_aerospace.airframe.paint.how"), true); // the block goes in behind the skin
         }
     }
@@ -189,6 +193,18 @@ public final class AirframePainting {
                 PacketDistributor.sendToServer(new AeroPanelNetwork.History(redo));
                 quietUntil = ticks + 40;
             }
+        }
+        for (boolean look : new boolean[] {false, true}) {
+            KeyMapping key = look ? AeroPanelKeys.THICK : AeroPanelKeys.SOLID;
+            boolean pressed = false, down = AeroPanelKeys.held(key) && (key.getKeyModifier() == KeyModifier.NONE || key.getKeyModifier().isActive(null)); // no click is counted while Shift or Ctrl is down
+            while (key.consumeClick()) { // the keyboard repeats a held key: that is no click either
+                pressed = true;
+            }
+            if ((pressed || down) && !DOWN[look ? 1 : 0] && isAtPanel()) {
+                PacketDistributor.sendToServer(new AirframeNetwork.Switch(lit.frame.getBlockPos(), look));
+                quietUntil = ticks + 40;
+            }
+            DOWN[look ? 1 : 0] = down;
         }
         if (ticks >= quietUntil && takesClick(Minecraft.getInstance().player)) {
             Minecraft.getInstance().gui.setOverlayMessage(hint(lit), false);

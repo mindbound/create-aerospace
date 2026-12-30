@@ -1,6 +1,11 @@
 {
   "values": [
     "minecraft:snow",
+    "#minecraft:doors",
+    "#minecraft:trapdoors",
+    "#minecraft:fence_gates",
+    "#c:glass_panes",
+    "minecraft:iron_bars",
     "create_aerospace:aero_panel",
     "create:sail_frame",
     "create:white_sail",

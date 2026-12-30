@@ -5,6 +5,7 @@ import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelSharing;
+import io.github.mindbound.createaerospace.cell.CellBlock;
 import io.github.mindbound.createaerospace.cockpit.PlateBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -38,8 +39,10 @@ public final class AirframeRow {
     public static final int MOST = 64;
     /** What a hoop doesn't go round: wings, sails, propellers, wheels, and what is taken off before the flight. */
     public static final TagKey<Block> OUTSIDE = TagKey.create(Registries.BLOCK, CreateAerospace.id("outside_hoops"));
-    /** How high over a seat's bottom or a floor's top a hoop leaves room: a seated or standing player's head, in blocks. */
+    /** How high over a seat's bottom a hoop leaves room for a player's head, in blocks. */
     private static final double ROOM = 1.75;
+    /** The same over a floor's top: the corner of the roof comes down lower at an open side, and one walks out under it. */
+    private static final double HEAD = 2;
     /** So wide a layer, on the row's height or right on it, is a floor someone walks on. */
     private static final double FLOOR = 3;
     /** Contents this many cells to a side don't fit into the widest hoop: a hill, a hangar's wall, a wing's spar. They don't count, only what stands on the row there. */
@@ -68,9 +71,10 @@ public final class AirframeRow {
         return level instanceof ServerLevel && !AeroPanelSharing.isKnown(level, pos);
     }
 
-    /** Air, water, grass, snow, a torch: nothing that holds a row together or fills a body. */
+    /** Air, water, grass, snow, a torch, a body's own hull: nothing that holds a row together or fills a body. */
     static boolean isNothing(Level level, BlockPos pos) {
-        return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+        BlockState s = level.getBlockState(pos);
+        return CellBlock.isCell(s) || s.getCollisionShape(level, pos).isEmpty();
     }
 
     static Direction along(BlockState frame, boolean one) {
@@ -136,6 +140,16 @@ public final class AirframeRow {
             }
         }
         return new ArrayList<>(body);
+    }
+
+    /** A block of a row was shot or drilled away: the bodies that end there now stay open. */
+    static void torn(Level level, BlockPos pos) {
+        for (Direction d : Direction.values()) {
+            Next n = next(level, pos, d, null);
+            if (n.isBay()) {
+                n.frame.tear(along(n.frame.getBlockState(), true) == d.getOpposite());
+            }
+        }
     }
 
     /** The nearest frame whose own row runs through {@code pos}; null: there is none. */
@@ -267,7 +281,7 @@ public final class AirframeRow {
         for (int y = 0; y < 2; y++) {
             for (int n = 0; n + 1 < slices.length; n++) {
                 if (isFloor(slices[n], y) && isFloor(slices[n + 1], y)) {
-                    return Math.max(slices[n].top[y], slices[n + 1].top[y]) + ROOM;
+                    return Math.max(slices[n].top[y], slices[n + 1].top[y]) + HEAD;
                 }
             }
         }

@@ -14,6 +14,7 @@ import io.github.mindbound.createaerospace.airframe.Cover;
 import io.github.mindbound.createaerospace.airframe.Look;
 import io.github.mindbound.createaerospace.airframe.Outline;
 import io.github.mindbound.createaerospace.airframe.Skins;
+import io.github.mindbound.createaerospace.cell.CellBlock;
 import io.github.mindbound.createaerospace.cockpit.PlateBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -98,7 +99,7 @@ record CraftBody(List<BodyDrag.Box> boxes, List<BodyDrag.Hull> hulls) {
             BlockPos corner = SectionPos.of(chunk.getPos(), chunk.getSectionYFromSectionIndex(k)).origin();
             for (int i = 0; i < 4096; i++) {
                 BlockState state = section.getBlockState(i & 15, i >> 8, i >> 4 & 15);
-                if (!state.isAir()) {
+                if (!state.isAir() && !CellBlock.isCell(state)) { // the frames that laid it speak for a hull
                     boolean free = isFree(state);
                     BlockPos pos = corner.offset(i & 15, i >> 8, i >> 4 & 15), p = pos.subtract(origin);
                     for (AABB b : state.getCollisionShape(level, pos).toAabbs()) {

@@ -185,6 +185,8 @@ public final class BodyDragGameTests {
             BodyDrag covered = WingForces.dragOf(c);
             same(sky, "covered", List.of(), skin, c, covered);
             sky.check(covered.area() < 0.9, "covered it has %.2f m2", covered.area());
+            same(sky, "with a cell of a hull", List.of(), skin, c, put(sky, c, row.at(5).below(), AerospaceRegistry.CELL.get().defaultBlockState()));
+            put(sky, c, row.at(5).below(), Blocks.AIR.defaultBlockState());
 
             List<BodyDrag.Hull> hoops = List.of(hull(row, -3.5, TIP, -0.5, HOOP, false, 0), hull(row, -0.5, HOOP, 17.5, HOOP, false, 0), hull(row, 17.5, HOOP, 20.5, TIP, false, 0));
             BodyDrag bare = set(sky, c, row.with(four(NOSE, NOSE, none)));

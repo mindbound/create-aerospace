@@ -1,0 +1,7 @@
+{
+  "selector": "create_aerospace:cell",
+  "properties": {
+    "sable:mass": 0.085,
+    "sable:volume": 0.09
+  }
+}

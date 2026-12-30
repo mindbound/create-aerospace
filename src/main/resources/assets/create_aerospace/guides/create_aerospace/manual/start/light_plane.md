@@ -68,9 +68,10 @@ Join everything with Honey Glue, from the propeller to the tail and down to the 
 ## Cover it
 
 1. Click the row with the four [covers](../parts/airframe_cover.md) in your hand. The skin closes all round, also over the seat.
-2. Take a wrench in your **off hand** and glass in the other one. Click the upper half of the side between the 4th and the 6th block, on the left and on the right.
-3. Put the wrench away and sit down. Take it in your off hand again, look up ahead of you and click the top with the glass. Now you sit under a canopy and see where you fly.
-4. Put the wrench away, or your next clicks change panels, and don't reach the switch and the stick.
+2. Take a wrench in your **off hand**, look at the skin and press **X**. Now it is [light](../parts/solid_skin.md): a solid one is too heavy for this engine.
+3. Take glass in your other hand. Click the upper half of the side between the 4th and the 6th block, on the left and on the right.
+4. Put the wrench away and sit down. Take it in your off hand again, look up ahead of you and click the top with the glass. Now you sit under a canopy and see where you fly.
+5. Put the wrench away, or your next clicks change panels, and don't reach the switch and the stick.
 
 Clicked with an empty hand, the same panels would open. But with an open cockpit the body drag is 4.6 m² in place of 2.0. With this engine the plane then runs along the ground at 8 m/s and never gets off it.
 

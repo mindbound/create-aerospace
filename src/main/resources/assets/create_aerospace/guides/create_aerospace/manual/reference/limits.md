@@ -35,10 +35,21 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 
 ## Airframes
 
-- Hoops, bars and the skin of [covers](../parts/airframe_cover.md) are only drawn. Nothing bumps into them, and nothing can be put on them. Rain and light go through a closed skin.
+- Hoops, bars and a light skin are only drawn. Nothing bumps into them, nothing can be put on them, and rain goes through.
 - Undo gives back what a panel looked like, not a cover that you took off. A cover copies the panels next to it when you put it on. If you then undo an earlier painting, the bays that the new cover shares with painted airframes change back, but its other panels keep the copy.
 - Bodies are straight, and the same on the left and on the right.
 - On the ground a new hoop also goes round what isn't part of the craft but touches it, such as a wall along the row. What reaches 3 blocks out to a side, such as a hill, is left out. Pull the hoop to its size, or build the craft where nothing touches it.
+
+## Solid skins
+
+- Daylight goes through a closed roof, as through glass: it is bright inside, undead burn there, and lightning can strike who sits inside.
+- The weight goes by the size of a [hull](../parts/solid_skin.md) and not by what it looks like. How it stands a blast goes by the look, though: a skin of obsidian costs nothing more.
+- An end that is shot off opens at the last whole hoop, without a ragged edge.
+- The skin of a body ends open after 64 airframes. Use fewer of them in a very long body: a bay can be 8 blocks long.
+- If the ground under a body steps by several blocks, look for gaps after you have taken off, and mend them with a cover.
+- In a wild tumble someone too tall for the cabin can be stuck in its wall for a moment.
+- Rain can still put out a fire or wet somebody under a closed roof in flight, unless Create: Atmospherics is installed.
+- On a moving contraption of Create the hull is solid, but it is only a rough shape of its skin: thin slabs, one for each block.
 
 ## Cockpit plates
 

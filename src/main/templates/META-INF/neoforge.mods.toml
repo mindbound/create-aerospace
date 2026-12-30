@@ -6,6 +6,10 @@ issueTrackerURL="https://github.com/mindbound/create-aerospace/issues"
 [[mixins]]
 config="${mod_id}.mixins.json"
 
+# dry rooms along a hull's skin: without them, should Sable change there, they end at whole blocks
+[[mixins]]
+config="${mod_id}.water.mixins.json"
+
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"

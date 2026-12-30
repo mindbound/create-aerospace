@@ -14,9 +14,11 @@ import java.util.List;
 /**
  * All a frame draws, looked up along its row: the same look, the same quads.
  *
- * @param one the side its v axis points to
+ * @param one    the side its v axis points to
+ * @param walled whether its skin is laid in cells, which draw it
+ * @param solid  then it is drawn as thick pieces, with neither hoops nor bars, in place of thin sheets on them
  */
-public record Look(AeroPanelFrame.Axes axes, AirframeData data, Side one, Side other, int light) {
+public record Look(AeroPanelFrame.Axes axes, AirframeData data, Side one, Side other, int light, boolean walled, boolean solid) {
 
     /**
      * One side of a frame.
@@ -60,7 +62,7 @@ public record Look(AeroPanelFrame.Axes axes, AirframeData data, Side one, Side o
 
     public static Look of(AirframeBlockEntity frame) {
         AeroPanelFrame.Axes axes = AeroPanelFrame.axes(frame.getBlockState());
-        return new Look(axes, frame.shown(), side(frame, true), side(frame, false), light(frame));
+        return new Look(axes, frame.shown(), side(frame, true), side(frame, false), light(frame), frame.isWalled(), frame.isSolid());
     }
 
     private static Side side(AirframeBlockEntity frame, boolean one) {

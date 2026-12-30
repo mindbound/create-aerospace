@@ -923,7 +923,7 @@ public final class WingForcesGameTests {
         fly(helper, Atmospherics::check);
     }
 
-    private static final class Atmospherics {
+    static final class Atmospherics {
 
         static void blows(boolean on) {
             WindsConfig.COMMON.enableWindOnContraptions.set(on);

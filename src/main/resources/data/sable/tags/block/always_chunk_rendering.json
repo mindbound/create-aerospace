@@ -2,6 +2,7 @@
   "replace": false,
   "values": [
     "create_aerospace:aero_panel",
-    "create_aerospace:airframe"
+    "create_aerospace:airframe",
+    "create_aerospace:cell"
   ]
 }

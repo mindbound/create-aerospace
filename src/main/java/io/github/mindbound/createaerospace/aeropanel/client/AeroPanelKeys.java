@@ -47,6 +47,19 @@ public final class AeroPanelKeys {
         }
     };
 
+    /** Active only while a wrench in the off hand paints a body's skin. */
+    private static final IKeyConflictContext PAINTING = new IKeyConflictContext() {
+        @Override
+        public boolean isActive() {
+            return AirframePainting.isAtPanel();
+        }
+
+        @Override
+        public boolean conflicts(IKeyConflictContext other) {
+            return other == this || other == EDITING;
+        }
+    };
+
     /** Active only while a body's hoops are pulled: its key is another one while panels are shaped. */
     private static final IKeyConflictContext PULLING = new IKeyConflictContext() {
         @Override
@@ -68,6 +81,10 @@ public final class AeroPanelKeys {
     public static final KeyMapping SNAP = key("snap", SHAPING, KeyModifier.NONE, GLFW.GLFW_KEY_C);
     /** Held when a pull starts: every hoop of the body with the same size there goes along. */
     public static final KeyMapping ALL_HOOPS = key("all_hoops", PULLING, KeyModifier.NONE, GLFW.GLFW_KEY_X);
+    /** Whether a body's skin is solid. */
+    public static final KeyMapping SOLID = key("solid", PAINTING, KeyModifier.NONE, GLFW.GLFW_KEY_X);
+    /** How a solid skin is drawn. */
+    public static final KeyMapping THICK = key("thick", PAINTING, KeyModifier.NONE, GLFW.GLFW_KEY_C);
     public static final KeyMapping UNDO = key("undo", EDITING, KeyModifier.CONTROL, GLFW.GLFW_KEY_Z);
     public static final KeyMapping REDO = key("redo", EDITING, KeyModifier.CONTROL, GLFW.GLFW_KEY_Y);
 
@@ -85,6 +102,8 @@ public final class AeroPanelKeys {
         event.register(IN_PLANE);
         event.register(SNAP);
         event.register(ALL_HOOPS);
+        event.register(SOLID);
+        event.register(THICK);
         event.register(UNDO);
         event.register(REDO);
     }

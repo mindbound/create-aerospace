@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.mindbound.createaerospace.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "WaterOcclusionContainerMixin"
+  ],
+  "client": [
+    "WaterOcclusionRenderRegionMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

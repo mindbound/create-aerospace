@@ -396,7 +396,7 @@ public final class AirframeCoverGameTests {
         told = player.holds(COVER, 2).click(on.east(9), Direction.UP, Vec3.atCenterOf(on.east(9)), false);
         assertTrue(helper, player.left() == 0 && covered.apply(f).equals(List.of(false, true, true, true, false)) && told.endsWith("cover.more") && player.with[0].equals(2), "two covers: " + covered.apply(f) + ", " + told);
         told = player.holds(COVER, 9).click(on, Direction.UP, Vec3.atCenterOf(on), false);
-        assertTrue(helper, player.left() == 7 && f.stream().allMatch(AirframeCoverGameTests::isCovered) && told.endsWith("cover.done"), "all: " + covered.apply(f) + ", " + told);
+        assertTrue(helper, player.left() == 7 && f.stream().allMatch(AirframeCoverGameTests::isCovered) && told.endsWith("cover.done.solid"), "all: " + covered.apply(f) + ", " + told);
         assertTrue(helper, f.stream().allMatch(g -> g.getData().cover().equals(Cover.CANVAS)) && !isCovered(other), "not plain canvas");
         told = player.click(on, Direction.UP, Vec3.atCenterOf(on), false);
         assertTrue(helper, player.left() == 7 && told.endsWith("cover.already"), "again: " + told);
