@@ -26,6 +26,7 @@ import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * The row of blocks that holds a body together, and what its frames find along it. Any block may stand in the row; two frames make a bay if they lie on one line
@@ -168,6 +169,11 @@ public final class AirframeRow {
     /** The frame at {@code pos}, or the nearest one whose row runs through it; null: there is none. */
     public static @Nullable AirframeBlockEntity at(Level level, BlockPos pos) {
         return level.getBlockEntity(pos) instanceof AirframeBlockEntity f ? f : nearest(level, pos);
+    }
+
+    /** Whether a spacer isn't drawn; the client's own level knows without looking ({@link AirframeBlockEntity#isHidden}). */
+    public static boolean isHidden(Level level, BlockPos spacer) {
+        return Stream.of(Direction.values()).map(d -> next(level, spacer, d, null)).anyMatch(n -> n.isBay() && n.frame.spacersInSkin().contains(spacer));
     }
 
     /** The axis of the row at {@code pos}: the nearest frame's in line, else that of the longest line of spacers and frames through it, {@code usual} among equals. */

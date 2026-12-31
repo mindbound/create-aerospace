@@ -10,6 +10,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * All a frame draws, looked up along its row: the same look, the same quads.
@@ -17,9 +19,9 @@ import java.util.List;
  * @param one    the side its v axis points to
  * @param walled whether its skin is laid in cells, which draw it
  * @param solid  then it is drawn as thick pieces, with neither hoops nor bars, in place of thin sheets on them
- * @param torn   whether cells near it were shot away: one sees into its skin
+ * @param torn   how far along v places are whose cell was shot away: one sees into the skin there
  */
-public record Look(AeroPanelFrame.Axes axes, AirframeData data, Side one, Side other, int light, boolean walled, boolean solid, boolean torn) {
+public record Look(AeroPanelFrame.Axes axes, AirframeData data, Side one, Side other, int light, boolean walled, boolean solid, Set<Integer> torn) {
 
     /**
      * One side of a frame.
@@ -84,41 +86,71 @@ public record Look(AeroPanelFrame.Axes axes, AirframeData data, Side one, Side o
         return distance == 0 ? AirframeData.FARTHEST : Math.min(AirframeData.FARTHEST, 8 * distance - APART);
     }
 
+    /** How far along v the body goes on a side of the frame: to the next hoop, or to its end. */
+    private double until(boolean one) {
+        return side(one).distance > 0 ? plane(one) : plane() + (one ? 1 : -1) * (data.end(one) instanceof AirframeData.End e ? e.length() / 16.0 : 0);
+    }
+
     /** Whether the frame's own block is drawn: not where it would come through the skin. One that stands out past the end of its body is, or through a panel that is open or shot away. */
     public boolean showsCube() {
-        double plane = plane();
-        double[] far = new double[2];
-        for (boolean one : new boolean[] {true, false}) {
-            int out = one ? 1 : -1;
-            far[one ? 0 : 1] = side(one).distance > 0 ? plane(one) : plane + out * (data.end(one) instanceof AirframeData.End e ? e.length() / 16.0 : 0);
-            if (data.cover() == null || torn || out * far[one ? 0 : 1] < 0.5 - 1e-6) {
-                return true;
-            }
+        return until(true) < 0.5 - 1e-6 || until(false) > -0.5 + 1e-6 || isTorn(0) || meets(0, true) != Meets.THROUGH;
+    }
+
+    /** The same of a spacer beside the frame, {@code at} blocks along v; {@code there}: the look of the next frame behind it, and where it is from there; null: the body ends on that side. */
+    static boolean showsSpacer(Look here, int at, @Nullable Look there, int from) {
+        if (here.standsOut(at, there == null) || here.isTorn(at) || there != null && there.standsOut(from, false)) { // both know of the holes between them
+            return true;
         }
+        Meets a = here.meets(at, false), b = there == null ? Meets.NOTHING : there.meets(from, false);
+        return a == Meets.BARE || b == Meets.BARE || a != Meets.THROUGH && b != Meets.THROUGH;
+    }
+
+    // whether a block beside the frame begins before the hoop with which the body does or, if it ends on that side, goes on past its end
+    private boolean standsOut(int at, boolean end) {
+        boolean one = at > 0;
+        int out = one ? 1 : -1;
+        return out * (until(!one) - at) > -0.5 + 1e-6 || end && out * (until(one) - at) < 0.5 - 1e-6;
+    }
+
+    // whether one sees into the skin beside a block of the row
+    private boolean isTorn(int at) {
+        return torn.stream().anyMatch(z -> Math.abs(z - at) <= 1);
+    }
+
+    private enum Meets { NOTHING, BARE, INSIDE, THROUGH }
+
+    /** What of the frame's skin a block of the row meets, {@code at} blocks along v; {@code all}: not only of its own half of a bay. THROUGH: a corner comes through a closed panel. */
+    private Meets meets(int at, boolean all) {
+        double plane = plane();
+        Meets found = Meets.NOTHING;
         for (boolean one : new boolean[] {true, false}) {
-            int out = one ? 1 : -1;
-            if (out * plane > 0.5 - 1e-6) {
-                continue; // nothing of the block is on that side of the hoop
+            double far = until(one), own = all || side(one).distance == 0 ? far : (plane + far) / 2, from = Math.max(Math.min(plane, own), at - 0.5), to = Math.min(Math.max(plane, own), at + 0.5);
+            if (to - from < 1e-6) {
+                continue; // nothing of the block is there
             }
-            Outline to = Skins.farOutline(this, one);
-            for (double z : new double[] {Mth.clamp(plane, -0.5, 0.5), out * 0.5}) { // between them the skin is straight
-                List<double[]> skin = Skins.between(data.hoop().points(0), to.points(0), (z - plane) / (far[one ? 0 : 1] - plane));
+            if (data.cover() == null) {
+                return Meets.BARE;
+            }
+            found = Meets.INSIDE;
+            Outline end = Skins.farOutline(this, one);
+            for (double z : new double[] {from, to}) { // between them the skin is straight
+                List<double[]> skin = Skins.between(data.hoop().points(0), end.points(0), (z - plane) / (far - plane));
                 for (int k = 0; k < skin.size(); k++) {
                     double[] a = skin.get(k), b = skin.get((k + 1) % skin.size());
                     for (int c = 0; c < 4; c++) {
-                        if (Hull.isPast(a, b, (c & 1) - 0.5, c >> 1) && !data.cover().side(one).at(Cover.at(k, data.hoop(), to)).open()) {
-                            return false;
+                        if (Hull.isPast(a, b, (c & 1) - 0.5, c >> 1) && !data.cover().side(one).at(Cover.at(k, data.hoop(), end)).open()) {
+                            return Meets.THROUGH;
                         }
                     }
                 }
             }
         }
-        return true;
+        return found;
     }
 
     public static Look of(AirframeBlockEntity frame) {
         Side one = side(frame, true), other = side(frame, false);
-        return new Look(AeroPanelFrame.axes(frame.getBlockState()), frame.shown(), one, other, light(frame, plane(frame.shown(), one.distance, other.distance)), frame.isWalled(), frame.isSolid(), !frame.holes.isEmpty());
+        return new Look(AeroPanelFrame.axes(frame.getBlockState()), frame.shown(), one, other, light(frame, plane(frame.shown(), one.distance, other.distance)), frame.isWalled(), frame.isSolid(), frame.holes.stream().map(BlockPos::getZ).collect(Collectors.toUnmodifiableSet()));
     }
 
     private static Side side(AirframeBlockEntity frame, boolean one) {

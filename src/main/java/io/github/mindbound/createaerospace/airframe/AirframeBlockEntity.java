@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
@@ -65,6 +66,8 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     final Set<BlockPos> holes = new HashSet<>(); // server, saved: steps along its own axes, right, up and along the row, to places whose cell was shot or drilled away
     @Nullable Object laid; // server: what the hull was laid from; null: not since it was loaded or moved
     private static final Set<AirframeBlockEntity> LOADED = Collections.newSetFromMap(new WeakHashMap<>()); // a client's
+    private static final Set<AirframeBlockEntity> HIDING = ConcurrentHashMap.newKeySet(); // a client's: those with spacers that aren't drawn; asked while meshes are made, on other threads
+    private volatile Set<BlockPos> hidden = Set.of(); // client: those
 
     public AirframeBlockEntity(BlockPos pos, BlockState state) {
         super(AerospaceRegistry.AIRFRAME_ENTITY.get(), pos, state);
@@ -231,7 +234,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
 
     void addHole(BlockPos pos) {
         if (holes.add(step(pos))) {
-            told(holes.size() == 1);
+            change(data); // the row is drawn beside a hole
         }
     }
 
@@ -240,18 +243,9 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         Set<BlockPos> out = holes().filter(which).collect(Collectors.toSet());
         if (!out.isEmpty()) {
             holes.removeIf(h -> out.contains(hole(h)));
-            told(holes.isEmpty());
+            change(data);
         }
         return out;
-    }
-
-    // with a hole its own block is drawn
-    private void told(boolean seen) {
-        if (seen) {
-            change(data);
-        } else {
-            setChanged();
-        }
     }
 
     /** Whether the places beside it in its row are loaded. */
@@ -364,12 +358,79 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         return from.pulled(part, grip, value, free ? from.hoop().half() : from.hoop());
     }
 
+    /** The spacers beside it in its row that aren't drawn, as its own block isn't, where they would come through the skin. */
+    public Set<BlockPos> spacersInSkin() {
+        Look here = Look.of(this);
+        Set<BlockPos> out = new HashSet<>();
+        for (boolean one : new boolean[] {true, false}) {
+            AirframeRow.Next n = next(one);
+            Look there = n.isBay() ? Look.of(n.frame()) : null;
+            for (int k = 1; k < n.distance(); k++) {
+                BlockPos p = worldPosition.relative(AirframeRow.along(getBlockState(), one), k);
+                if (level.getBlockState(p).is(AerospaceRegistry.AIRFRAME_SPACER) && !Look.showsSpacer(here, step(p).getZ(), there, there == null ? 0 : n.frame().step(p).getZ())) {
+                    out.add(p);
+                }
+            }
+        }
+        return out;
+    }
+
     // ---- client ------------------------------------------------------------------------------------------------------
 
+    /** Whether a spacer in the client's level isn't drawn. */
+    public static boolean isHidden(BlockPos spacer) {
+        return HIDING.stream().anyMatch(f -> f.hidden.contains(spacer));
+    }
+
+    /** The client's level is gone. */
+    public static void forgetHidden() {
+        HIDING.clear();
+    }
+
+    /** Has those spacers drawn anew that are hidden now and weren't, or the other way round; {@code all}: each that is hidden. */
+    private void hide(Set<BlockPos> to, boolean all) {
+        Set<BlockPos> was = hidden, both = new HashSet<>(was);
+        both.addAll(to);
+        hidden = to;
+        if (to.isEmpty()) {
+            HIDING.remove(this);
+        } else {
+            HIDING.add(this);
+        }
+        both.stream().filter(p -> all || was.contains(p) != to.contains(p)).forEach(p -> level.sendBlockUpdated(p, level.getBlockState(p), level.getBlockState(p), Block.UPDATE_IMMEDIATE));
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        super.onChunkUnloaded();
+        HIDING.remove(this);
+        hidden = Set.of();
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        if (!hidden.isEmpty()) {
+            hide(Set.of(), false);
+        }
+    }
+
+    /** Has the spacers in its skin hidden before anything is drawn: its chunk is there. */
+    public void loaded() {
+        hide(spacersInSkin(), false);
+    }
+
     void clientTick() {
+        if (level.getBlockEntity(worldPosition) != this) { // a client forgets chunks without a word, and goes on ticking what was in them
+            hide(Set.of(), false);
+            return;
+        }
         // once in any case: a mesh asked for while the section's first one was still being made is never made
         if (++age == AT_FIRST || (age < AT_FIRST || age % EVERY == 0) && !Look.of(this).equals(drawn)) {
             redraw();
+        }
+        if (age <= AT_FIRST || age % EVERY == 0) {
+            hide(spacersInSkin(), age == AT_FIRST);
         }
     }
 
@@ -402,6 +463,9 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     }
 
     private void redraw() {
+        if (SubLevelRemesh.isDrawn(level)) { // not a schematic's, which has places of its own
+            hide(spacersInSkin(), false);
+        }
         requestModelDataUpdate();
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_IMMEDIATE);
     }

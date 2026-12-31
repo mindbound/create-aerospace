@@ -49,7 +49,7 @@ public final class HullRulesGameTests {
         double[] planes = new double[at.size()];
         List<Station> out = List.of();
         for (int round = 0; round < 2; round++) { // where a hoop stands doesn't go by where the next ones do
-            out = IntStream.range(0, at.size()).mapToObj(i -> new Station(BlockPos.ZERO.relative(axes.v(), at.get(i)), new Look(axes, frames.get(at.get(i)), side(frames, at, planes, i, 1), side(frames, at, planes, i, -1), 0, true, solid, false))).toList();
+            out = IntStream.range(0, at.size()).mapToObj(i -> new Station(BlockPos.ZERO.relative(axes.v(), at.get(i)), new Look(axes, frames.get(at.get(i)), side(frames, at, planes, i, 1), side(frames, at, planes, i, -1), 0, true, solid, Set.of()))).toList();
             for (int i = 0; i < planes.length; i++) {
                 planes[i] = out.get(i).look().plane();
             }

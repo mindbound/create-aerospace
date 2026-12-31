@@ -252,7 +252,7 @@ public final class HullDamageGameTests {
                 int east = AeroPanelFrame.axes(f.getBlockState()).v() == Direction.EAST ? 1 : -1;
                 assertTrue(helper, Look.of(f).side(east > 0).distance() == 0 && Look.of(f).plane() * east == stands[k % 3], how + ": the hoop stands at " + Look.of(f).plane() * east);
                 Map<BlockPos, Double> is = drawn(level, on);
-                assertTrue(helper, is.getOrDefault(hole, 0.0) == 0 && was.get(k).get(hole) > 0 && Look.of(f).torn(), how + ": the hole has closed");
+                assertTrue(helper, is.getOrDefault(hole, 0.0) == 0 && was.get(k).get(hole) > 0 && !Look.of(f).torn().isEmpty(), how + ": the hole has closed");
                 was.get(k).forEach((p, much) -> assertTrue(helper, p.equals(hole) || p.getX() > 1 || Math.abs(is.getOrDefault(p, 0.0) - much) < 1e-6, how + ": the skin at " + p.toShortString() + " is " + is.get(p) + ", it was " + much));
                 AirframeData.End nose = new AirframeData.End(24, small);
                 f.setData(new AirframeData(f.getData().hoop(), true, east > 0 ? nose : null, east > 0 ? null : nose, f.getData().cover(), f.getData().place()));
@@ -538,9 +538,11 @@ public final class HullDamageGameTests {
         }).thenIdle(LAID).thenExecute(() -> {
             closed.accept(ground, "on the ground");
             closed.accept(up[0], "in flight");
-            rock[0] = BlockPos.containing(craft[0].logicalPose().transformPosition(Vec3.atCenterOf(up[0].offset(ROCK))));
+            Vec3 place = craft[0].logicalPose().transformPosition(Vec3.atCenterOf(up[0].offset(ROCK)));
+            rock[0] = BlockPos.containing(place);
             level.setBlock(rock[0], Blocks.FLOWER_POT.defaultBlockState(), 3); // a small one: a whole block may touch the hull, and pushes it away
-            held[0] = new Vector3d(craft[0].logicalPose().position());
+            Vec3 by = Vec3.atCenterOf(rock[0]).subtract(place); // right on the rock: a little off, a new cell's weight moves the next place out of its way
+            held[0] = new Vector3d(craft[0].logicalPose().position()).add(by.x, by.y, by.z);
             List.of(up[0], fresh).forEach(on -> setEnd(level, on.east(4), tail));
         }).thenIdle(LAID).thenExecute(() -> {
             assertTrue(helper, CellBlock.isCell(level.getBlockState(fresh.offset(ROCK))) && level.isEmptyBlock(up[0].offset(ROCK)), "an end pulled out against a rock has a cell in it: on the ground " + level.getBlockState(fresh.offset(ROCK)) + ", in flight "

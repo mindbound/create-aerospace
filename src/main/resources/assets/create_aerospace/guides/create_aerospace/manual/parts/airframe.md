@@ -61,7 +61,7 @@ You can do this on a craft too, and in flight.
 - A spacer weighs 0.15 kpg, an airframe 0.2 kpg and a little for its hoop and its end: 0.5 kpg with a hoop 4 blocks wide and 4 high. Stone would be 2 kpg a block. A body this light usually needs its engine in the nose to [balance](../physics/balance.md).
 - A hoop can be 7 blocks wide and high.
 - Hoops and bars are only drawn, and you can walk through them. A [solid skin](solid_skin.md) stops you. But the air feels the body: without a skin it [drags](../physics/drag.md) as if its hoops were filled with blocks.
-- In a slim body with a cover an airframe isn't drawn where its block would come through the skin. It is still there: hold a wrench and look at the row, and it shows. Spacers are always drawn. Where the body is slimmer than a block, put thinner blocks in the row in their place.
+- In a slim body with a cover, airframes and spacers aren't drawn where their blocks would come through the skin. They are still there: hold a wrench in your main hand and look at the row, and its airframes and the block you aim at show through. Other blocks in the row are always drawn.
 - Sneak and click with a wrench to pick up an airframe or a spacer. A covered airframe gives you its cover first. On a craft, change it for the other one instead: without this block the craft falls in two.
 - Join the row with Honey Glue before you assemble the craft, like all its other blocks.
 - Two airframes join only if they stand the same way. If one is turned, take it out and put it in again: it then follows its neighbor.

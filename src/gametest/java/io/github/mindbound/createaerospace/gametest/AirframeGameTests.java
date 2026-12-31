@@ -1130,18 +1130,93 @@ public final class AirframeGameTests {
         record Case(String what, boolean drawn, AirframeData frame) {}
         for (Case c : List.of(new Case("bare", true, new AirframeData(narrow, true, null, null)), new Case("wide", true, HullGameTests.data(wide, null, null)), new Case("as large as the row", true, HullGameTests.data(just, null, null)),
                 new Case("round", false, HullGameTests.data(round, null, null)), new Case("narrow", false, HullGameTests.data(narrow, null, null)), new Case("over the row's bottom", false, HullGameTests.data(high, null, null)), new Case("under the row's top", false, HullGameTests.data(new Outline(40, 14, 2, 2, -4), null, null)),
-                new Case("wide, a long way behind", true, HullGameTests.data(wide, null, null, 8)), new Case("narrow, a long way behind", true, HullGameTests.data(narrow, null, null, 8)), new Case("in the nose", false, HullGameTests.data(wide, null, nose, 8)), new Case("in a blunt nose", true, HullGameTests.data(wide, null, blunt, 8)), new Case("a long way behind a hoop whose nose widens", true, HullGameTests.data(new Outline(20, 20, 0, 0, -2), null, blunt, -24)))) {
+                new Case("wide, a long way behind", true, HullGameTests.data(wide, null, null, 8)), new Case("narrow, a long way behind", true, HullGameTests.data(narrow, null, null, 8)), new Case("narrow, a little way behind", true, HullGameTests.data(narrow, null, null, 4)), new Case("in the nose", false, HullGameTests.data(wide, null, nose, 8)), new Case("in a blunt nose", true, HullGameTests.data(wide, null, blunt, 8)), new Case("a long way behind a hoop whose nose widens", true, HullGameTests.data(new Outline(20, 20, 0, 0, -2), null, blunt, -24)))) {
             assertTrue(helper, HullRulesGameTests.stations(Map.of(0, c.frame.cover() == null ? c.frame : withOpen(c.frame), 4, HullGameTests.data(wide, null, null)), true).getFirst().look().showsCube(), c.what + ", all its panels open: its block isn't drawn");
             Look look = HullRulesGameTests.stations(Map.of(0, c.frame, 4, HullGameTests.data(wide, null, null)), true).getFirst().look();
-            assertTrue(helper, new Look(look.axes(), look.data(), look.one(), look.other(), 0, true, false, true).showsCube(), c.what + ", its skin shot away: its block isn't drawn");
+            for (int hole : new int[] {-1, 0, 1}) {
+                assertTrue(helper, new Look(look.axes(), look.data(), look.one(), look.other(), 0, true, false, Set.of(hole, 4)).showsCube(), c.what + ", its skin shot away at " + hole + ": its block isn't drawn");
+            }
+            assertTrue(helper, new Look(look.axes(), look.data(), look.one(), look.other(), 0, true, false, Set.of(-2, 2)).showsCube() == c.drawn, c.what + ", with holes further off");
             assertTrue(helper, look.showsCube() == c.drawn, c.what + (c.drawn ? ": its block isn't drawn" : ": its block is drawn"));
         }
         assertTrue(helper, !HullRulesGameTests.stations(Map.of(0, HullGameTests.data(wide, null, null), 1, HullGameTests.data(new Outline(14, 40, 0, 0, -8), null, null), 2, HullGameTests.data(wide, null, null)), true).get(1).look().showsCube(), "in a waist that is narrower than a block at the hoop alone its block is drawn");
+        assertTrue(helper, HullRulesGameTests.stations(Map.of(0, HullGameTests.data(wide, null, null), 4, HullGameTests.data(narrow, null, null, -4)), true).getLast().look().showsCube(), "narrow, a little way before the other end: its block isn't drawn");
         for (Integer place : new Integer[] {null, -2}) { // the next hoop, a very small one, comes nearer
             assertTrue(helper, HullRulesGameTests.stations(Map.of(0, HullGameTests.data(wide, null, null), 1, HullGameTests.data(wide, null, null), 2, HullGameTests.data(HullGameTests.round(0.25), null, null, place)), true).get(1).look().showsCube() == (place == null), "beside one at " + place);
         }
         assertTrue(helper, !EAST.canOcclude() && !EAST.isSuffocating(helper.getLevel(), helper.absolutePos(BlockPos.ZERO)), "its neighbors aren't drawn toward it, or who gets into it sees nothing");
         assertTrue(helper, !Hull.room(HullRulesGameTests.stations(Map.of(0, HullGameTests.data(wide, null, null, 4), 4, HullGameTests.data(wide, null, null)), true)).contains(BlockPos.ZERO), "a block that stands out of the body's end is in its room");
+        helper.succeed();
+    }
+
+    /** Nor is a spacer drawn where it would come through, wherever in its bay it stands, and to whichever of the bays beside it a hoop slid over it: both frames say the same, and so does a level that looks for itself. */
+    @GameTest(template = FIELD)
+    public static void noSpacerComesThroughTheSkin(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos on = helper.absolutePos(new BlockPos(4, 2, 8));
+        // between these two the skin is narrower than a block, over its bottom and under its top, after four fifths of the way
+        Outline wide = new Outline(48, 48, 0, 0, -16), slim = new Outline(8, 8, 0, 0, 4);
+        End cone = new End(36, slim);
+        record Case(String what, Set<Integer> hidden, Outline[] hoops, int[] places, End tail, int bare, int open, int shot) {
+            Case(String what, Set<Integer> hidden, Outline a, Outline b, Outline c, int... places) {
+                this(what, hidden, new Outline[] {a, b, c}, places, null, -1, -1, -1);
+            }
+        }
+        Outline[] waist = {wide, slim, wide}, thin = {slim, slim, slim}, tail = {wide, wide, wide};
+        int[] still = {0, 0, 0};
+        for (Case c : List.of(new Case("wide", Set.of(), wide, wide, wide, 0, 0, 0), new Case("slim", Set.of(1, 2, 3, 5, 6, 7), slim, slim, slim, 0, 0, 0), new Case("a waist", Set.of(3, 5), wide, slim, wide, 0, 0, 0),
+                new Case("its hoop slid by a block", Set.of(5, 6), wide, slim, wide, 0, 16, 0), new Case("its hoop slid by one and a half", Set.of(5, 6), wide, slim, wide, 0, 24, 0), new Case("the other way", Set.of(2, 3), wide, slim, wide, 0, -24, 0),
+                new Case("the ends pulled in", Set.of(2, 3, 5, 6), slim, slim, slim, 24, 0, -24), new Case("the ends pulled in to the middle of a spacer", Set.of(2, 3, 5, 6), slim, slim, slim, 16, 0, -16), new Case("a wide end pulled in", Set.of(3, 5), wide, slim, wide, 20, 0, 0),
+                new Case("a waist, the last frame bare", Set.of(3, 5), waist, still, null, 8, -1, -1), new Case("the middle one bare", Set.of(), waist, still, null, 4, -1, -1),
+                new Case("the last bay open", Set.of(1, 2, 3), thin, still, null, -1, 8, -1), new Case("thin, the last frame bare", Set.of(1, 2, 3, 5), thin, still, null, 8, -1, -1), new Case("the first one bare, the next hoop slid toward it", Set.of(2, 3, 5, 6, 7), thin, new int[] {0, -24, 0}, null, 0, -1, -1),
+                new Case("a hole at the last frame", Set.of(1, 2, 3, 5, 6), thin, still, null, -1, -1, 8), new Case("a hole at the middle one", Set.of(1, 2, 6, 7), thin, still, null, -1, -1, 4), new Case("a hole in a bay", Set.of(5, 6, 7), thin, still, null, -1, -1, 2),
+                new Case("a cone", Set.of(10), tail, still, cone, -1, -1, -1), new Case("a longer one", Set.of(11), tail, still, new End(48, slim), -1, -1, -1), new Case("a cone, open", Set.of(), tail, still, cone, -1, 9, -1))) {
+            for (BlockState middle : List.of(EAST, WEST, frame(Direction.UP, Direction.EAST, true))) {
+                BlockPos.betweenClosed(on, on.east(12)).forEach(p -> level.setBlock(p, Blocks.AIR.defaultBlockState(), 3));
+                row(level, on, 12, 0, 4, 8);
+                level.setBlock(on.east(4), middle, 3);
+                List<AirframeBlockEntity> f = Stream.of(0, 4, 8).map(k -> at(level, on.east(k))).toList();
+                for (int k = 0; k < 3; k++) {
+                    AirframeBlockEntity g = f.get(k);
+                    boolean ahead = east(g) > 0;
+                    // the bay between the second and the third is open on both sides, or only what lies behind the third
+                    Cover.Skin open = new Cover.Skin(Arrays.stream(Cover.Place.values()).map(p -> new Cover.Panel(null, true)).toList()), shut = Cover.CANVAS.side(true);
+                    boolean behind = c.open == 8 && k == 1 || c.open == 9 && k == 2, before = c.open == 8 && k == 2;
+                    Cover cover = c.bare == 4 * k ? null : new Cover((ahead ? behind : before) ? open : shut, (ahead ? before : behind) ? open : shut);
+                    g.setData(new AirframeData(c.hoops[k], true, k == 2 && ahead ? c.tail : null, k == 2 && !ahead ? c.tail : null, cover, c.places[k] == 0 ? null : c.places[k] * east(g)));
+                    if (c.shot >= 0) { // all three know of it
+                        CompoundTag tag = g.saveWithoutMetadata(level.registryAccess());
+                        tag.putLongArray("Holes", new long[] {new BlockPos(1, 0, (c.shot - 4 * k) * east(g)).asLong()});
+                        g.loadWithComponents(tag, level.registryAccess());
+                    }
+                }
+                Set<Integer> all = new TreeSet<>();
+                for (AirframeBlockEntity g : f) {
+                    for (BlockPos p : g.spacersInSkin()) {
+                        all.add(p.getX() - on.getX());
+                    }
+                }
+                String what = c.what + ", the middle frame " + middle;
+                assertTrue(helper, all.equals(c.hidden), what + ": hidden are " + all + ", not " + c.hidden);
+                for (int k = 0; k < 12; k++) {
+                    int n = k;
+                    BlockPos p = on.east(k);
+                    assertTrue(helper, AirframeRow.isHidden(level, p) == all.contains(k) || k % 4 == 0 && k < 9, what + ": at " + k + " a level that looks for itself says otherwise");
+                    if (k % 4 != 0 && k < 8) {
+                        assertTrue(helper, Stream.of(k / 4, k / 4 + 1).allMatch(i -> f.get(i).spacersInSkin().contains(p) == all.contains(n)), what + ": of " + k + " its two frames say different things");
+                    }
+                }
+            }
+        }
+        row(level, on, 12, 0, 4, 8).forEach(f -> f.setData(HullGameTests.data(slim, null, null)));
+        level.setBlock(on.east(2), STONE, 3);
+        assertTrue(helper, at(level, on).spacersInSkin().equals(Set.of(on.east(1), on.east(3))), "stone in the row counts as hidden");
+        // a frame between an open bay and a closed one is swapped for a spacer: one half of the bay is open now
+        List<AirframeBlockEntity> f = row(level, on, 9, 0, 8);
+        f.forEach(g -> g.setData(HullGameTests.data(slim, null, null)));
+        f.getFirst().setData(withOpen(f.getFirst().getData()));
+        f.forEach(g -> assertTrue(helper, g.spacersInSkin().equals(Set.of(on.east(4), on.east(5), on.east(6), on.east(7))), "half open, hidden are " + g.spacersInSkin().stream().map(p -> p.getX() - on.getX()).toList()));
+        BlockPos.betweenClosed(on, on.east(12)).forEach(p -> level.setBlock(p, Blocks.AIR.defaultBlockState(), 3));
         helper.succeed();
     }
 

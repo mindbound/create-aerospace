@@ -190,11 +190,11 @@ public final class BodyDragGameTests {
             sky.check(Hull.turn(sky.level, frame, true).done() && sky.level.getBlockState(aboard(sky, c, row.at(3).below())).getBlock() instanceof CellBlock, "the skin isn't solid");
             same(sky, "with a solid skin", List.of(), skin, c, WingForces.dragOf(sky.ready(c)));
 
-            // frames that aren't drawn, as they would come through a slim skin
+            // frames and spacers that aren't drawn, as they would come through a slim skin
             Outline slim = new Outline(10, 10, 0, 0, 3);
-            Row boom = new Row(HOME.offset(0, -1, 6), Direction.UP, Direction.EAST, 2, Map.of(0, new AirframeData(slim, true, null, null, closed, null), 1, new AirframeData(slim, true, null, null, closed, null)));
+            Row boom = new Row(HOME.offset(0, -1, 6), Direction.UP, Direction.EAST, 4, Map.of(0, new AirframeData(slim, true, null, null, closed, null), 3, new AirframeData(slim, true, null, null, closed, null)));
             ServerSubLevel thin = craft(sky, boom, Map.of());
-            same(sky, "slim", List.of(), List.of(hull(boom, -0.5, slim, 1.5, slim, true, 0)), thin, WingForces.dragOf(thin));
+            same(sky, "slim", List.of(), List.of(hull(boom, -0.5, slim, 3.5, slim, true, 0)), thin, WingForces.dragOf(thin));
 
             List<BodyDrag.Hull> hoops = List.of(hull(row, -3.5, TIP, -0.5, HOOP, false, 0), hull(row, -0.5, HOOP, 17.5, HOOP, false, 0), hull(row, 17.5, HOOP, 20.5, TIP, false, 0));
             BodyDrag bare = set(sky, c, row.with(four(NOSE, NOSE, none)));

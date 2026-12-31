@@ -96,11 +96,19 @@ public final class AirframePainting {
         return Minecraft.getInstance().hitResult instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK ? h.getBlockPos() : null;
     }
 
-    /** How far off the crosshair leaves a block again. */
-    private static double behind(BlockPos p, Vec3 eye, Vec3 look) {
+    /** How far off the crosshair leaves a block of a row that isn't drawn, and those behind it that aren't either; 0: this one is. */
+    private static double behind(ClientLevel level, BlockPos p, Vec3 eye, Vec3 look) {
         Pose3dc pose = pose(p);
         Vec3 from = pose == null ? eye : pose.transformPositionInverse(eye), way = pose == null ? look : pose.transformNormalInverse(look);
-        return new AABB(p).clip(from.add(way.scale(64)), from).map(from::distanceTo).orElse(0.0);
+        double out = 0;
+        for (BlockPos q = p; level.getBlockEntity(q) instanceof AirframeBlockEntity f ? f.drawn() instanceof Look l && !l.showsCube() : AirframeBlockEntity.isHidden(q); q = BlockPos.containing(from.add(way.scale(out + 1e-3)))) {
+            double far = new AABB(q).clip(from.add(way.scale(64)), from).map(from::distanceTo).orElse(0.0);
+            if (far <= out) {
+                break;
+            }
+            out = far;
+        }
+        return out;
     }
 
     private static @Nullable Lit pick(ClientLevel level, LocalPlayer player, float partialTick) {
@@ -112,8 +120,7 @@ public final class AirframePainting {
             try {
                 double far = Math.sqrt(Sable.HELPER.distanceSquaredWithSubLevels(level, h.getLocation(), eye));
                 if (hit() instanceof BlockPos p && AirframeRow.isOfRow(level.getBlockState(p))) {
-                    boolean unseen = level.getBlockEntity(p) instanceof AirframeBlockEntity f && f.drawn() instanceof Look l && !l.showsCube();
-                    far = Math.max(far + IN_ROW, unseen ? behind(p, eye, look) : 0);
+                    far = Math.max(far + IN_ROW, behind(level, p, eye, look));
                 }
                 most = Math.min(most, far);
             } finally {
@@ -264,9 +271,9 @@ public final class AirframePainting {
             buffers.endBatch(RenderType.debugQuads());
         } else if (player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH) && !AeroPanelKeys.isShaping() && hit() instanceof BlockPos hit && AirframeRow.isOfRow(level.getBlockState(hit))
                 && AirframeRow.at(level, hit) instanceof AirframeBlockEntity first && first.getData().cover() != null) {
-            for (RenderType type : List.of(WireRenderer.BEHIND, RenderType.debugQuads())) { // the row can't be seen: which block the wrench is on, and where the frames are, also those that would come through the skin
+            for (RenderType type : List.of(WireRenderer.BEHIND, RenderType.debugQuads())) { // the row can't be seen: which block the wrench is on, and where the frames are, also what would come through the skin
                 VertexConsumer to = buffers.getBuffer(type);
-                if (type == WireRenderer.BEHIND) {
+                if (type == WireRenderer.BEHIND || AirframeBlockEntity.isHidden(hit)) {
                     box(to, matrix, camera, hit, 0x60FFFFFF);
                 }
                 AirframeRow.body(first).stream().filter(f -> type == WireRenderer.BEHIND || f.drawn() instanceof Look l && !l.showsCube()).forEach(f -> box(to, matrix, camera, f.getBlockPos(), 0x60FFE040));

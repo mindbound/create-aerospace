@@ -20,9 +20,13 @@ public final class SubLevelRemesh {
 
     private SubLevelRemesh() {}
 
+    /** Whether this is the client's own level, and its own thread. */
+    public static boolean isDrawn(Level level) {
+        return Minecraft.getInstance().isSameThread() && level == Minecraft.getInstance().level;
+    }
+
     public static void onPanelLoaded(Level level, BlockPos pos) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (!minecraft.isSameThread() || level != minecraft.level) {
+        if (!isDrawn(level)) {
             return;
         }
         SubLevelContainer container = SubLevelContainer.getContainer(level);

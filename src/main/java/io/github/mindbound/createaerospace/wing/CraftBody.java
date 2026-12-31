@@ -77,20 +77,26 @@ record CraftBody(List<BodyDrag.Box> boxes, List<BodyDrag.Hull> hulls) {
     }
 
     static CraftBody of(ServerSubLevel craft, BlockPos origin) {
+        List<BodyDrag.Hull> hulls = new ArrayList<>();
+        Set<BlockPos> hidden = new HashSet<>(); // blocks of a row that aren't seen outside the skin
+        for (AirframeBlockEntity f : all(craft, AirframeBlockEntity.class)) {
+            Look look = Look.of(f);
+            collect(look, WingAssembly.middle(f.getBlockPos().subtract(origin)), hulls);
+            hidden.addAll(f.spacersInSkin());
+            if (!look.showsCube()) {
+                hidden.add(f.getBlockPos());
+            }
+        }
         List<BodyDrag.Box> boxes = new ArrayList<>();
         for (PlotChunkHolder holder : craft.getPlot().getLoadedChunks()) {
             if (holder.getChunk() != null) {
-                collect(craft.getLevel(), holder.getChunk(), origin, boxes);
+                collect(craft.getLevel(), holder.getChunk(), origin, hidden, boxes);
             }
-        }
-        List<BodyDrag.Hull> hulls = new ArrayList<>();
-        for (AirframeBlockEntity f : all(craft, AirframeBlockEntity.class)) {
-            collect(Look.of(f), WingAssembly.middle(f.getBlockPos().subtract(origin)), hulls);
         }
         return new CraftBody(boxes, hulls);
     }
 
-    private static void collect(Level level, LevelChunk chunk, BlockPos origin, List<BodyDrag.Box> out) {
+    private static void collect(Level level, LevelChunk chunk, BlockPos origin, Set<BlockPos> hidden, List<BodyDrag.Box> out) {
         for (int k = 0; k < chunk.getSectionsCount(); k++) {
             LevelChunkSection section = chunk.getSection(k);
             if (section.hasOnlyAir()) {
@@ -102,8 +108,8 @@ record CraftBody(List<BodyDrag.Box> boxes, List<BodyDrag.Hull> hulls) {
                 if (!state.isAir() && !CellBlock.isCell(state)) { // the frames that laid it speak for a hull
                     boolean free = isFree(state);
                     BlockPos pos = corner.offset(i & 15, i >> 8, i >> 4 & 15), p = pos.subtract(origin);
-                    if (level.getBlockEntity(pos) instanceof AirframeBlockEntity f && !Look.of(f).showsCube()) {
-                        continue; // it isn't seen outside the skin
+                    if (hidden.contains(pos)) {
+                        continue;
                     }
                     for (AABB b : state.getCollisionShape(level, pos).toAabbs()) {
                         // a fence stops one who jumps, half a block over what there is of it
