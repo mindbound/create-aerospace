@@ -6,7 +6,7 @@ issueTrackerURL="https://github.com/mindbound/create-aerospace/issues"
 [[mixins]]
 config="${mod_id}.mixins.json"
 
-# dry rooms along a hull's skin: without them, should Sable change there, they end at whole blocks
+# dry rooms along a hull's skin and daylight on a sunken wreck: without them, should Sable change there, the rooms end at whole blocks and the wreck is black
 [[mixins]]
 config="${mod_id}.water.mixins.json"
 

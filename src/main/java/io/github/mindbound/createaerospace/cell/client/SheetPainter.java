@@ -124,6 +124,7 @@ public final class SheetPainter {
                 area.add(new Vector3d(at[i]).sub(at[0]).cross(new Vector3d(at[i + 1]).sub(at[0])));
             }
             boolean back = area.dot(n) < 0; // counterclockwise seen from where the normal points
+            at[0].fma(1e-4, n); // no face quite flat: one in the side of its cell the game lights from the next cell, black if that is a block, and a piece can reach far past that block
             for (Layer layer : layers) {
                 TextureAtlasSprite sprite = layer.sprite;
                 float in = sprite.uvShrinkRatio(); // or the next texture in the atlas shows at a tile's corner
