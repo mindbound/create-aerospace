@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.cell;
 
 import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.api.entity.EntitySubLevelUtil;
 import dev.ryanhcode.sable.api.math.LevelReusedVectors;
 import dev.ryanhcode.sable.api.math.OrientedBoundingBox3d;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
@@ -12,6 +13,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.VehicleEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -60,7 +62,8 @@ public final class SkinGuard {
 
     public static void tick(EntityTickEvent.Post event) {
         Entity e = event.getEntity();
-        if (!e.level().isClientSide && (e instanceof LivingEntity && !(e instanceof Player || e instanceof Vex) || e instanceof ItemEntity)) {
+        // what a player steers is moved by that player's client, and the server takes that back as soon as a craft carries it along: such a boat stays in none, whatever its walls are
+        if (!e.level().isClientSide && !(e.getControllingPassenger() instanceof Player) && (e instanceof LivingEntity && !(e instanceof Player || e instanceof Vex) || e instanceof ItemEntity || e instanceof VehicleEntity)) {
             guard(e);
         }
     }
@@ -73,7 +76,8 @@ public final class SkinGuard {
     }
 
     private static void guard(Entity e) {
-        if (e.noPhysics || e.isPassenger()) {
+        // an item is without physics as long as something overlaps it, a boat too, and would slide out; players in boots that turn them with the craft: their middle is elsewhere, and in a tumble nothing squeezes them
+        if (e.noPhysics && !(e instanceof ItemEntity) || e.isPassenger() || e instanceof Player && EntitySubLevelUtil.hasCustomEntityOrientation(e)) {
             return;
         }
         Vec3 middle = new Vec3(0, e.getBbHeight() / 2, 0), was = new Vec3(e.xo, e.yo, e.zo).add(middle), is = e.position().add(middle);
@@ -94,7 +98,7 @@ public final class SkinGuard {
         return e instanceof LivingEntityMovementExtension l ? way.subtract(l.sable$getInheritedVelocity().x, l.sable$getInheritedVelocity().y, l.sable$getInheritedVelocity().z) : way;
     }
 
-    /** Where somebody is put who is to be at a place aboard; null: nowhere, the world is in the way. */
+    /** Where somebody is put who is to be at a place aboard; null: nowhere, the world is in the way. A boat isn't: whoever weren't put back for that would be lost. */
     private static @Nullable Vec3 room(Entity e, SubLevel craft, Vec3 at) {
         int wait = CRAMPED.getOrDefault(e, 0) - e.tickCount;
         if (wait <= 0 || wait > PAUSE) { // more: another's, who had the same number
@@ -104,7 +108,7 @@ public final class SkinGuard {
             }
             CRAMPED.put(e, e.tickCount + PAUSE);
         }
-        return e.level().noCollision(e, standing(e, craft.logicalPose().transformPosition(at), e.getBbHeight())) ? at : null; // too big for the cabin: better stuck in its wall than out of it
+        return e.level().noBlockCollision(e, standing(e, craft.logicalPose().transformPosition(at), e.getBbHeight())) ? at : null; // too big for the cabin: better stuck in its wall than out of it
     }
 
     /** The nearest place aboard, on the same side of the skin, where a body fits, both between what is aboard and in the world; in a cabin too low for it, where its lower half does, or a quarter: Sable has them stand like that, too. */
@@ -124,7 +128,7 @@ public final class SkinGuard {
                 OrientedBoundingBox3d body = new OrientedBoundingBox3d(middle.x, middle.y, middle.z, wide, high, wide, upright, sink);
                 AABB near = AABB.ofSize(middle, size.x, size.y, size.z);
                 if (IntStream.range(0, boxes.size()).noneMatch(i -> aboard.get(i).intersects(near) && OrientedBoundingBox3d.sat(body, boxes.get(i)).lengthSquared() > 0)
-                        && level.noCollision(e, standing(e, craft.logicalPose().transformPosition(p), high)) && !isParted(level, at, off) && (high == tall || !isParted(level, p, middle.subtract(p)))) { // nor may what fits stand on the other side
+                        && level.noBlockCollision(e, standing(e, craft.logicalPose().transformPosition(p), high)) && !isParted(level, at, off) && (high == tall || !isParted(level, p, middle.subtract(p)))) { // nor may what fits stand on the other side
                     return p;
                 }
             }

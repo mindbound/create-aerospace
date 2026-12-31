@@ -16,15 +16,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import org.jetbrains.annotations.Nullable;
@@ -121,7 +124,7 @@ public final class Hull {
         Set<BlockPos> aloft = new HashSet<>(), deep = new HashSet<>(); // those the ground is gone from; and of them those whose skin hangs low
         for (BlockPos p : taken) {
             BlockPos over = p.above();
-            while (room.contains(over) && !places.apply(over).isCell() && (along(over, axes.u()) != 0 || along(over, axes.facing()) != 0)) { // but not over the row
+            while (room.contains(over) && !places.apply(over).isCell() && !isOfRow(over, axes)) { // but not over the row
                 over = over.above();
             }
             if (room.contains(over) && places.apply(over).isCell() && area(own.get(p)) + area(own.get(p.above())) > 0) {
@@ -563,6 +566,11 @@ public final class Hull {
         return new Vector3d(u).mul(p.x).add(new Vector3d(up).mul(p.y)).add(new Vector3d(v).mul(p.z));
     }
 
+    /** Whether a place counted from a frame is in its row. */
+    private static boolean isOfRow(BlockPos p, AeroPanelFrame.Axes axes) {
+        return along(p, axes.u()) == 0 && along(p, axes.facing()) == 0;
+    }
+
     static int along(BlockPos p, Direction d) {
         return p.getX() * d.getStepX() + p.getY() * d.getStepY() + p.getZ() * d.getStepZ();
     }
@@ -606,7 +614,7 @@ public final class Hull {
             now.addAll(List.of(f.getBlockPos(), f.getData(), f.isWalled(), f.isSolid()));
         }
         SubLevel craft = Sable.HELPER.getContaining(level, frame.getBlockPos());
-        if (craft != null && body.stream().anyMatch(f -> f.due.stream().anyMatch(p -> isClear(level, craft, f.getBlockPos().offset(p))))) {
+        if (craft != null && due(body).anyMatch(p -> isClear(level, craft, p))) {
             frame.laid = null;
         }
         if (!now.equals(frame.laid) && body.stream().noneMatch(AirframeBlockEntity::isPulled)) { // else what hangs there would drop at a shape only passed through
@@ -658,6 +666,8 @@ public final class Hull {
         }
         for (AirframeBlockEntity f : body) {
             any |= f.freed.addAll(f.forget(p -> true)); // in flight, too
+            f.blown.clear(); // no hole of a blast a moment ago
+            f.shot.clear();
             for (BlockPos p : laidBy(level, f.getBlockPos())) {
                 if (level.getBlockEntity(p) instanceof CellBlockEntity c && c.isCut()) {
                     c.setCut(false);
@@ -698,7 +708,7 @@ public final class Hull {
 
     // ---- damage ------------------------------------------------------------------------------------------------------
 
-    private static boolean setting; // on the server's thread: a cell goes because the hull is laid without it
+    private static boolean setting; // on the server's thread: a hull's cells are being set, and what goes meanwhile goes with them
     private static final Map<GlobalPos, Long> TAKEN = new HashMap<>(); // where players broke blocks lately, or moves took them along, and the game time then
     private static final int LATELY = 100; // longer than a body waits for another block
     private static long tidiedAt = -1, blastAt = -1, landing = -1; // game times: when that was last cleared of old ones; when something was last blown up; since when a contraption is put back
@@ -709,19 +719,24 @@ public final class Hull {
                 taken(level, event.getPos());
             }
         });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (PlayerInteractEvent.LeftClickBlock event) -> clicked(event));
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (PlayerInteractEvent.RightClickBlock event) -> clicked(event));
         NeoForge.EVENT_BUS.addListener((ExplosionEvent.Detonate event) -> {
             if (event.getLevel() instanceof ServerLevel level) {
                 blastAt = level.getGameTime();
-                List<BlockPos> others = event.getAffectedBlocks().stream().filter(p -> !level.isEmptyBlock(p) && !CellBlock.isCell(level.getBlockState(p))).toList();
-                event.getAffectedBlocks().stream().flatMap(p -> CellBlock.owners(level, p).stream()).distinct().toList().forEach(o -> {
+                Set<BlockPos> others = event.getAffectedBlocks().stream().filter(p -> !level.isEmptyBlock(p) && !CellBlock.isCell(level.getBlockState(p))).collect(Collectors.toSet());
+                // planks in the middle of others have no cell beside them that is hit, too, but one that draws their skin; not one look round them all: a blast has places in crafts' plots, too, millions of blocks away
+                Stream<BlockPos> behind = others.stream().map(p -> new ChunkPos(p).getWorldPosition()).distinct().flatMap(p -> around(level, p, p.offset(15, 0, 15)).stream()).distinct()
+                        .filter(c -> c.pieces() instanceof Pieces p && p.skins().stream().anyMatch(k -> k.isTaken() && others.contains(c.getBlockPos().offset(k.at())))).map(CellBlockEntity::getBlockPos);
+                Stream.concat(event.getAffectedBlocks().stream(), behind).flatMap(p -> CellBlock.owners(level, p).stream()).distinct().toList().forEach(o -> {
                     ((AirframeBlockEntity) level.getBlockEntity(o)).blown.addAll(others);
                     layAnew(level, o); // which forgets those that stood it, or that a wind charge only touched
                 });
             }
         });
         NeoForge.EVENT_BUS.addListener((BlockEvent.NeighborNotifyEvent event) -> {
-            // shortcut: a waterlogged block of the row leaves water, and that end closes; ask for what stood there before if that is ever seen
-            if (event.getLevel() instanceof ServerLevel level && event.getState().isAir() && Direction.stream().anyMatch(d -> AirframeRow.isOfRow(level.getBlockState(event.getPos().relative(d))))) {
+            // a waterlogged block leaves its water; water that flows does so while the level handles its fluids' ticks
+            if (event.getLevel() instanceof ServerLevel level && (event.getState().isAir() || event.getState().getBlock() instanceof LiquidBlock && !level.isHandlingTick()) && Direction.stream().anyMatch(d -> AirframeRow.isOfRow(level.getBlockState(event.getPos().relative(d))))) {
                 gone(level, event.getPos());
             }
             if (!TAKEN.isEmpty() && event.getLevel() instanceof ServerLevel level && !event.getState().canBeReplaced()) {
@@ -730,16 +745,33 @@ public final class Hull {
         });
     }
 
-    /** A block of a row is gone: unless a player took it out, or a move, the ends there stay open. */
-    static void gone(ServerLevel level, BlockPos pos) {
-        long now = level.getGameTime();
-        if (!isLately(TAKEN.getOrDefault(GlobalPos.of(level.dimension(), pos), -1L), now)) { // redstone dust beside a gap tells of it again at each change
-            if (blastAt == now || !level.isHandlingTick() && !isWithAnother(level, pos, now)) { // pistons work and sand falls while the level handles its blocks' ticks, shells and drills don't
-                AirframeRow.torn(level, pos);
-            } else {
-                taken(level, pos);
+    /** A toolbox or a backpack that is picked up, and a torch under a bucket's water, go without a word of their own, at once or a tick after the click; what is only clicked at can be shot after that. */
+    private static void clicked(PlayerInteractEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getFace() != null) {
+            for (BlockPos p : List.of(event.getPos(), event.getPos().relative(event.getFace()))) {
+                TAKEN.merge(GlobalPos.of(level.dimension(), p.immutable()), level.getGameTime() - LATELY + 2, Math::max);
             }
         }
+    }
+
+    /** A block of a row is gone: unless a player took it out, or a move, the ends there stay open. */
+    static void gone(ServerLevel level, BlockPos pos) {
+        if (isShot(level, pos)) {
+            AirframeRow.torn(level, pos);
+        }
+    }
+
+    /** Whether a block that is gone was shot or drilled away. If not, that is kept in mind: redstone dust beside a gap tells of it again at each change. */
+    public static boolean isShot(ServerLevel level, BlockPos pos) {
+        long now = level.getGameTime();
+        if (isLately(TAKEN.getOrDefault(GlobalPos.of(level.dimension(), pos), (long) -LATELY), now)) {
+            return false;
+        }
+        if (!setting && (blastAt == now || !level.isHandlingTick() && !isWithAnother(level, pos, now))) { // pistons work and sand falls while the level handles its blocks' ticks, shells and drills don't
+            return true;
+        }
+        taken(level, pos);
+        return false;
     }
 
     /** A block that a player breaks, or a move takes along. */
@@ -762,7 +794,7 @@ public final class Hull {
     }
 
     private static boolean isLately(long then, long now) {
-        return then >= 0 && then <= now && now - then < LATELY;
+        return then <= now && now - then < LATELY;
     }
 
     /** What a contraption of Create takes the place of as it is put back isn't shot. */
@@ -775,7 +807,7 @@ public final class Hull {
         if (setting || !(level.getBlockEntity(pos) instanceof CellBlockEntity c) || !(c.pieces() instanceof Pieces p)) {
             return;
         }
-        boolean hole = landing != level.getGameTime() && (c.isCut() || !isOpening(depth, p.skins()));
+        boolean hole = landing != level.getGameTime() && (c.isCut() || !isOpening(depth, p.skins()) && (depth > 0 || !level.isHandlingTick())); // a piston comes through what stands open, a floor over the ground, too
         for (BlockPos at : CellBlock.owners(level, pos)) {
             AirframeBlockEntity f = (AirframeBlockEntity) level.getBlockEntity(at);
             if (hole) {
@@ -801,18 +833,26 @@ public final class Hull {
 
     private static void empty(ServerLevel level, BlockPos pos) {
         taken(level, pos, level.getGameTime() - 1); // it may lie past the end of a row, and nothing is torn there; a tick ago, or whatever is shot beside it now would count as taken, too
+        change(level, pos, Blocks.AIR.defaultBlockState());
+    }
+
+    private static void change(ServerLevel level, BlockPos pos, BlockState to) {
+        boolean was = setting;
         setting = true;
         try {
-            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            level.setBlock(pos, to, Block.UPDATE_ALL); // what hangs on it is told
         } finally {
-            setting = false;
+            setting = was;
         }
     }
 
-    /** A block that stood in an open doorway or the floor goes: the next laying sets a cell there again, or in flight the way would never close. One that goes with the cells beside it leaves a hole, as they do. */
-    public static void refill(ServerLevel level, BlockPos frame, BlockPos pos) {
+    /**
+     * A block that stood in an open doorway, the wall or the floor goes: the next laying sets a cell there again, or in flight the way would never close. One that is shot, or goes with the cells beside it, leaves a
+     * hole, as they do.
+     */
+    public static void refill(ServerLevel level, BlockPos frame, BlockPos pos, boolean shot) {
         if (level.getBlockEntity(frame) instanceof AirframeBlockEntity f) {
-            (Direction.stream().map(pos::relative).anyMatch(f.shot::contains) ? f.blown : f.freed).add(pos.immutable());
+            (shot || Direction.stream().map(pos::relative).anyMatch(f.shot::contains) ? f.blown : f.freed).add(pos.immutable());
             layAnew(level, frame);
         }
     }
@@ -849,8 +889,11 @@ public final class Hull {
         return all;
     }
 
-    /** Whether nothing of the world is in a craft's place any more. */
+    /** Whether nothing of the world is in a craft's place any more, and no other block of the craft. */
     private static boolean isClear(ServerLevel level, SubLevel craft, BlockPos pos) {
+        if (!level.getBlockState(pos).canBeReplaced() && !CellBlock.isCell(level.getBlockState(pos))) {
+            return false; // of the middle of a wide door nobody tells when it goes
+        }
         AABB place = null;
         for (int k = 0; k < 8; k++) {
             Vec3 corner = craft.logicalPose().transformPosition(Vec3.atCenterOf(pos).add((k & 1) - 0.5, (k >> 1 & 1) - 0.5, (k >> 2) - 0.5));
@@ -859,16 +902,30 @@ public final class Hull {
         return BlockPos.betweenClosedStream(place.deflate(0.05)).allMatch(p -> level.getBlockState(p).getCollisionShape(level, p).isEmpty());
     }
 
+    /** The frames nearest to a place, as many as know of a cell's: what is to be done there is kept by them, and one that is swapped takes its own along. */
+    private static Stream<AirframeBlockEntity> near(List<AirframeBlockEntity> body, BlockPos p) {
+        return body.stream().sorted(Comparator.comparingDouble(f -> f.getBlockPos().distSqr(p))).limit(3);
+    }
+
+    /** The places that wait for the world, or a door, to be out of their way. */
+    private static Stream<BlockPos> due(List<AirframeBlockEntity> body) {
+        return body.stream().flatMap(f -> f.due.stream().map(p -> f.getBlockPos().offset(p))).distinct();
+    }
+
+    private static void wait(List<AirframeBlockEntity> body, BlockPos p) {
+        near(body, p).forEach(f -> f.due.add(p.subtract(f.getBlockPos())));
+    }
+
     /** The places that the ground had when the craft was put together and that a cell is needed in, as far as it is out of them. */
     private static Set<BlockPos> lifted(ServerLevel level, SubLevel craft, List<AirframeBlockEntity> body, List<Station> stations, Set<BlockPos> holes) {
         BlockPos origin = body.getFirst().getBlockPos();
         if (body.stream().anyMatch(f -> f.grounded)) {
-            torn(stations, p -> place(level, origin.offset(p), true, holes)).forEach(p -> body.forEach(f -> f.due.add(origin.offset(p).subtract(f.getBlockPos())))); // each: one that is swapped takes its own along
+            torn(stations, p -> place(level, origin.offset(p), true, holes)).forEach(p -> wait(body, origin.offset(p)));
         }
-        Set<BlockPos> out = new HashSet<>();
+        Set<BlockPos> out = due(body).filter(p -> isClear(level, craft, p)).collect(Collectors.toSet());
         body.forEach(f -> {
             f.grounded = false;
-            f.due.removeIf(p -> out.contains(f.getBlockPos().offset(p)) || isClear(level, craft, f.getBlockPos().offset(p)) && out.add(f.getBlockPos().offset(p)));
+            f.due.removeIf(p -> out.contains(f.getBlockPos().offset(p)));
             f.setChanged();
         });
         return out;
@@ -893,7 +950,7 @@ public final class Hull {
                 if (isClear(level, craft, p)) {
                     return false;
                 }
-                body.forEach(f -> f.due.add(p.subtract(f.getBlockPos()))); // a cell set into a rock would throw the craft: it waits until the craft is off it
+                wait(body, p); // a cell set into a rock would throw the craft: it waits until the craft is off it, or a door has gone from there
                 return true;
             });
             freed.addAll(lifted(level, craft, body, stations, holes));
@@ -903,11 +960,20 @@ public final class Hull {
                 f.due.clear();
             });
             Set<BlockPos> room = holes.isEmpty() ? Set.of() : room(body.stream().map(f -> new Station(f.getBlockPos(), Look.of(f))).toList());
-            for (BlockPos p : List.copyOf(holes)) { // a floor that stood over the ground when it was shot: elsewhere its skin lies under it
-                while (room.contains(p)) {
-                    p = p.below();
+            AeroPanelFrame.Axes axes = stations.getFirst().look().axes();
+            Set<BlockPos> under = new HashSet<>();
+            for (BlockPos p : holes) { // a floor that stood over the ground when it was shot: elsewhere its skin lies under it
+                BlockPos low = p;
+                while (room.contains(low)) {
+                    low = low.below();
                 }
-                holes.add(p);
+                if (!low.equals(p)) {
+                    under.add(low);
+                }
+            }
+            holes.addAll(under);
+            for (BlockPos p : under) { // and with it the strip under the row, where no floor stood
+                Direction.Plane.HORIZONTAL.stream().filter(d -> under.contains(p.relative(d, 2)) && isOfRow(p.relative(d).above().subtract(origin), axes)).forEach(d -> holes.add(p.relative(d)));
             }
         }
         Function<BlockPos, Place> places = p -> place(level, origin.offset(p), aboard && !freed.contains(origin.offset(p)), holes);
@@ -918,7 +984,7 @@ public final class Hull {
                 if (whole.get(p.subtract(origin)) instanceof Cell c && isOpening(c.depth, c.skins)) {
                     freed.add(p);
                 } else if (whole.containsKey(p.subtract(origin)) && !isFloored(level, room, p) && holes.add(p)) { // the ground under a floor that has stood it isn't the hull's
-                    body.stream().sorted(Comparator.comparingDouble(f -> f.getBlockPos().distSqr(p))).limit(3).forEach(f -> f.addHole(p)); // as many as know of a cell's
+                    near(body, p).forEach(f -> f.addHole(p));
                 }
             }
         }
@@ -934,11 +1000,11 @@ public final class Hull {
                 if (isClear(level, craft, p)) {
                     freed.add(p);
                 } else {
-                    body.forEach(f -> f.due.add(p.subtract(f.getBlockPos())));
+                    wait(body, p);
                 }
             });
         }
-        body.forEach(f -> f.renewed = false);
+        body.forEach(AirframeBlockEntity::done);
         Map<BlockPos, Cell> cells = cells(stations, places);
         cells.keySet().removeIf(p -> places.apply(p) == Place.HOLE);
         Set<BlockPos> frames = new HashSet<>();
@@ -1034,7 +1100,7 @@ public final class Hull {
         BlockState was = level.getBlockState(pos), is = CellBlock.isCell(was) && was.getValue(AeroPanelBlock.FACING) == out ? was : AerospaceRegistry.CELL.get().defaultBlockState().setValue(AeroPanelBlock.FACING, out);
         is = is.setValue(CellBlock.DEPTH, depth);
         if (is != was) {
-            level.setBlock(pos, is, Block.UPDATE_ALL); // what hangs on it is told
+            change(level, pos, is);
         }
         if (level.getBlockEntity(pos) instanceof CellBlockEntity c && !c.holds(skins)) {
             c.set(new Pieces(skins));

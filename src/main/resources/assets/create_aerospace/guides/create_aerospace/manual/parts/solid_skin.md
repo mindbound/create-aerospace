@@ -38,9 +38,11 @@ A body that got its covers before there were solid skins stays light until you p
 
 ## Doors and windows
 
-[Open a panel](airframe_cover.md) and it is open for everybody: for you, for mobs, for rain and for water. Open the upper and the lower half of a side, and you can walk through.
+[Open a panel](airframe_cover.md) and it is open for everybody: for you, for mobs and for rain. Water comes in by it once the craft is assembled, but not while the body is part of the world. Open the upper and the lower half of a side, and you can walk through.
 
 A door, a trapdoor or glass panes can stand in the opening. Click the lowest open place of it with the door. A block in the opening under the door counts as a part of the floor: a hoop that nobody has pulled grows around it, so [pull the hoops](airframe.md) to their size first.
+
+A piston can push a block into an opening and pull it out again, so a sticky piston makes a sliding door. Open the panel first: closed skin stops a piston.
 
 If you bump your head on the way out, pull the top of the hoops up a little.
 
@@ -66,7 +68,7 @@ Without one of these mods only the blocks themselves float or sink, whether the 
 
 ## Holes, and how to mend them
 
-An explosion or a drill takes pieces out of the hull. So does a player who breaks one. These holes stay, also when the craft lands or changes. If a block of the row is shot away, the body ends there and stays open.
+An explosion, a shell or a drill takes pieces out of the hull. So does a player who breaks one. These holes stay, also when the craft lands or changes. If a chest or planks stood in the skin and are shot out, their place stays open, too. If a block of the row is shot away, the body ends there and stays open.
 
 **To mend a body, click its row with an airframe cover.** All holes close at once, and it costs nothing. If a block of the row is missing, put it back first; an airframe that you put back takes one cover. To close an end that was shot off, click the open end with an empty hand and the wrench in your off hand, as any open panel.
 

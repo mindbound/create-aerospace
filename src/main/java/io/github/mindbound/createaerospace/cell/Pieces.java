@@ -66,6 +66,13 @@ public final class Pieces {
             return kind == Kind.SHOWN || kind == Kind.FELT;
         }
 
+        /** The block its middle lies in, counted from the cell. */
+        public BlockPos at() {
+            Vector3d middle = new Vector3d();
+            Pieces.middle(sheet, middle);
+            return BlockPos.containing(middle.x, middle.y, middle.z);
+        }
+
         public Vector3d outside() {
             return new Vector3d(sheet.eu()).cross(sheet.ev());
         }

@@ -43,7 +43,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     /** What it draws, in its model data. */
     public static final ModelProperty<Look.Drawn> LOOK = new ModelProperty<>();
     private static final int EVERY = 10, AT_FIRST = 20, PARTED = 60;
-    private static final String WALLED = "Walled", SOLID = "Solid", GROUNDED = "Grounded", DUE = "Due", HOLES = "Holes";
+    private static final String WALLED = "Walled", SOLID = "Solid", GROUNDED = "Grounded", DUE = "Due", HOLES = "Holes", BAYS = "Bays", RENEWED = "Renewed";
 
     private AirframeData data = AirframeData.DEFAULT;
     private @Nullable CompoundTag kept; // data of a newer Aerospace
@@ -52,13 +52,13 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     private volatile @Nullable Look drawn; // client
     private int age;
     private boolean walled, solid;
-    private int bays = -1; // server: on which sides there was one when the hull was last laid; -1: not since it was loaded or moved
+    private int bays = -1; // server, saved: on which sides there was one when the hull was last laid; -1: it never was
     private long parted; // server: since when a block is missing there, 0: none is
     final Set<BlockPos> freed = new HashSet<>(); // server: places beside its skin that a block has left in flight since the hull was last laid
     final Set<BlockPos> blown = new HashSet<>(); // server: places of other blocks that were blown away since
     final Set<BlockPos> shot = new HashSet<>(); // server: places of cells that were shot, drilled or blown away since
     boolean torn; // server: an end of the body was since
-    boolean renewed; // server: since then it got a cover, another hoop, an end or a bay, or lost one, had an open cap closed, or its skin was made solid
+    boolean renewed; // server, saved: since then it got a cover, another hoop, an end or a bay, or lost one, had an open cap closed, or its skin was made solid
     boolean grounded; // server, saved: its hull was last laid in the world, where the ground may have the place of cells
     final Set<BlockPos> due = new HashSet<>(); // server, saved: steps to such places, that get a cell as soon as the ground is out of the way
     final Set<BlockPos> holes = new HashSet<>(); // server, saved: steps along its own axes, right, up and along the row, to places whose cell was shot or drilled away
@@ -157,8 +157,19 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     void rememberBays() {
         int is = (next(true).isBay() ? 1 : 0) | (next(false).isBay() ? 2 : 0);
         renewed |= bays >= 0 && is != bays;
-        bays = is;
+        if (is != bays) {
+            bays = is;
+            setChanged();
+        }
         parted = 0;
+    }
+
+    /** Its hull has been laid with all that was new. */
+    void done() {
+        if (renewed) {
+            renewed = false;
+            setChanged();
+        }
     }
 
     private boolean hadBay(boolean one) {
@@ -283,6 +294,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
             boolean craft = Sable.HELPER.getContaining(level, worldPosition) != null;
             Outline to = holes.isEmpty() ? o : data.hoop(); // what a blast took from inside doesn't make the body smaller
             if (craft || !to.equals(data.hoop())) {
+                renewed |= craft && !to.equals(data.hoop()); // smaller than on the ground, where a wall touched the row
                 change(data.withHoop(to, craft));
             }
         }
@@ -431,6 +443,8 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         tag.putBoolean(GROUNDED, grounded);
         tag.putLongArray(DUE, due.stream().mapToLong(BlockPos::asLong).toArray());
         tag.putLongArray(HOLES, holes.stream().mapToLong(BlockPos::asLong).toArray());
+        tag.putInt(BAYS, bays);
+        tag.putBoolean(RENEWED, renewed);
     }
 
     @Override
@@ -448,6 +462,8 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         LongStream.of(tag.getLongArray(DUE)).mapToObj(BlockPos::of).forEach(due::add);
         holes.clear();
         LongStream.of(tag.getLongArray(HOLES)).mapToObj(BlockPos::of).forEach(holes::add);
+        bays = tag.contains(BAYS) ? tag.getInt(BAYS) : -1;
+        renewed = tag.getBoolean(RENEWED);
         if (level != null && level.isClientSide && (!Objects.equals(before, data) || was != walled || looked != solid) && predicted == null) {
             redrawAll();
         }
@@ -458,7 +474,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     @SuppressWarnings("deprecation")
     public void removeComponentsFromTag(CompoundTag tag) {
         super.removeComponentsFromTag(tag);
-        List.of(GROUNDED, DUE, HOLES).forEach(tag::remove);
+        List.of(GROUNDED, DUE, HOLES, BAYS, RENEWED).forEach(tag::remove);
     }
 
     @Override

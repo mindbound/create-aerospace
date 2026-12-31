@@ -36,7 +36,7 @@ public final class AirframeRow {
 
     public static final int REACH = 8;
     /** Most frames of one body. */
-    public static final int MOST = 64;
+    public static final int MOST = 128;
     /** What a hoop doesn't go round: wings, sails, propellers, wheels, and what is taken off before the flight. */
     public static final TagKey<Block> OUTSIDE = TagKey.create(Registries.BLOCK, CreateAerospace.id("outside_hoops"));
     /** How high over a seat's bottom a hoop leaves room for a player's head, in blocks. */

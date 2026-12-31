@@ -41,6 +41,9 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Explosion;
@@ -817,7 +820,7 @@ public final class HullWorldGameTests {
             }
         }
         becalm(level);
-        List<EntityType<? extends Entity>> kinds = List.of(EntityType.CHICKEN, EntityType.CHICKEN, EntityType.HUSK, EntityType.HUSK, EntityType.SILVERFISH, EntityType.ITEM, EntityType.ITEM, EntityType.PIG);
+        List<EntityType<? extends Entity>> kinds = List.of(EntityType.CHICKEN, EntityType.CHICKEN, EntityType.HUSK, EntityType.HUSK, EntityType.SILVERFISH, EntityType.ITEM, EntityType.ITEM, EntityType.PIG, EntityType.MINECART, EntityType.BOAT); // the last two only where there is room for them
         record Thrown(String name, ServerSubLevel craft, Skin skin, Vec3 middle, List<Entity> all) {}
         List<Thrown> crafts = new ArrayList<>();
         Map<String, Integer> lost = new TreeMap<>();
@@ -833,8 +836,9 @@ public final class HullWorldGameTests {
             for (Thrown c : crafts) {
                 fly(c.craft, new Vector3d(9 * Math.cos(2.1 * t), 7 * Math.cos(2.7 * t + 1), 9 * Math.sin(2.4 * t)), new Vector3d(1.6 * Math.cos(0.7 * t), 1.1 * Math.sin(0.9 * t), 1.5 * Math.cos(0.5 * t + 2)));
                 for (Entity e : c.all) {
+                    assertTrue(helper, !e.isPassenger() || c.all.indexOf(e) >= kinds.size(), e.getType().toShortString() + " got on");
                     Vec3 at = c.craft.logicalPose().transformPositionInverse(e.position().add(0, e.getBbHeight() / 2, 0));
-                    if (e.isRemoved() || !c.skin.contains(at.x, at.y, at.z)) {
+                    if (!e.isPassenger() && (e.isRemoved() || !c.skin.contains(at.x, at.y, at.z))) {
                         lost.merge(c.name + ", " + e.getType().toShortString(), 1, Integer::sum);
                         e.moveTo(c.craft.logicalPose().transformPosition(c.middle).subtract(0, e.getBbHeight() / 2, 0));
                     }
@@ -848,8 +852,15 @@ public final class HullWorldGameTests {
                 ServerSubLevel craft = assemble(level, on.above(40 * k), b.length(), aboard);
                 Vec3 middle = Vec3.atLowerCornerOf(aboard.getFirst().getBlockPos()).add(k == 2 ? 4.5 : 3.5, 1.6, 0.5);
                 List<Entity> all = new ArrayList<>();
-                for (EntityType<? extends Entity> kind : kinds) {
+                for (EntityType<? extends Entity> kind : kinds.subList(0, k % 2 == 0 ? 10 : 8)) {
                     all.add(put(level, kind, craft.logicalPose().transformPosition(middle).subtract(0, kind.getHeight() / 2, 0)));
+                }
+                for (Entity e : List.copyOf(all)) { // full, or they take in those that are looked after
+                    for (int i = e instanceof Boat ? 2 : e instanceof AbstractMinecart ? 1 : 0; i > 0; i--) {
+                        Entity rider = put(level, EntityType.CHICKEN, e.position());
+                        assertTrue(helper, rider.startRiding(e, true), "nobody gets on");
+                        all.add(rider);
+                    }
                 }
                 crafts.add(new Thrown(b.name(), craft, Skin.of(aboard), middle, all));
             }
@@ -929,6 +940,52 @@ public final class HullWorldGameTests {
             assertTrue(helper, in >= 6 && held.values().stream().allMatch(n -> n < 10), in + " of 8 still aboard, ticks they were held in their place at rest: " + held.values()); // without SkinGuard none
             assertTrue(helper, low[0] > -0.05, "a hull that lands pushes someone into the ground, to " + low[0]);
             assertTrue(helper, lie == 3, lie + " of 3 things lie on the floor");
+        }).thenSucceed();
+    }
+
+    /** A boat that has gone through the skin is put back with whoever sits in it; one that a player steers isn't: only that player's client moves it. A boat keeps nobody else out. */
+    @GameTest(template = FIELD, timeoutTicks = 200, batch = "hull_still")
+    public static void aBoatIsPutBackByWhoMovesIt(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos on = helper.absolutePos(new BlockPos(6, 60, 12));
+        HullGameTests.BODIES.getFirst().build(level, on);
+        List<AirframeBlockEntity> aboard = new ArrayList<>();
+        ServerSubLevel[] up = {null};
+        helper.onEachTick(() -> HullDamageGameTests.holdStill(level, up, aboard));
+        helper.startSequence().thenIdle(LAID).thenExecute(() -> up[0] = assemble(level, on, 9, aboard)).thenIdle(5).thenExecute(() -> {
+            ServerSubLevel craft = up[0];
+            Skin skin = Skin.of(aboard);
+            Player sailor = new Player(level, on, 0, new GameProfile(UUID.randomUUID(), "sailor")) { // a fake one sits in nothing
+                @Override
+                public boolean isSpectator() {
+                    return false;
+                }
+
+                @Override
+                public boolean isCreative() {
+                    return false;
+                }
+            };
+            for (Entity rider : new Entity[] {null, EntityType.PIG.create(level), sailor}) {
+                Entity boat = EntityType.BOAT.create(level);
+                Vec3 in = inside(craft, aboard, 2.5), out = craft.logicalPose().transformPosition(Vec3.atLowerCornerOf(aboard.getFirst().getBlockPos()).add(2.5, 1.01, 3.2));
+                boat.moveTo(in);
+                assertTrue(helper, holds(skin, craft, boat) && (rider == null || rider.startRiding(boat, true)), "no boat aboard, or nobody in it");
+                boat.setPos(out);
+                assertTrue(helper, !holds(skin, craft, boat), "the boat isn't out");
+                SkinGuard.tick(new EntityTickEvent.Post(boat));
+                boolean back = holds(skin, craft, boat), steered = rider == sailor;
+                boat.ejectPassengers();
+                assertTrue(helper, back != steered, "a boat " + (rider == null ? "with nobody in it" : steered ? "that a player steers" : "with a pig in it") + (back ? " is put back by the server" : " stays outside"));
+            }
+            Entity boat = put(level, EntityType.BOAT, inside(craft, aboard, 2.5)), giant = EntityType.GIANT.create(level); // who has no room anywhere is stuck in the wall, and in the boat
+            Vec3 half = new Vec3(0, giant.getBbHeight() / 2, 0);
+            giant.moveTo(inside(craft, aboard, 2.5).add(0, 0.5, 0).subtract(half));
+            giant.setPos(craft.logicalPose().transformPosition(Vec3.atLowerCornerOf(aboard.getFirst().getBlockPos()).add(2.5, 1.5, 3.2)).subtract(half));
+            SkinGuard.tick(new EntityTickEvent.Post(giant));
+            boolean back = holds(skin, craft, giant);
+            boat.discard();
+            assertTrue(helper, back, "who would stand in a boat isn't put back");
         }).thenSucceed();
     }
 
@@ -1057,8 +1114,8 @@ public final class HullWorldGameTests {
         if (e instanceof ItemEntity i) {
             i.setItem(new ItemStack(Items.STONE));
             i.setNeverPickUp();
-        } else {
-            ((Mob) e).setPersistenceRequired();
+        } else if (e instanceof Mob m) {
+            m.setPersistenceRequired();
         }
         e.setInvulnerable(true);
         e.moveTo(at);

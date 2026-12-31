@@ -128,7 +128,7 @@ public class CellBlock extends BaseEntityBlock implements TransformableBlock, Bl
         SimBlockMovementChecks.registerAdditionalBlocks(CellBlock::along);
         NeoForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> { // in the middle of a wide opening no cell beside it hears of it
             if (event.getLevel() instanceof ServerLevel level && !isCell(event.getState()) && Sable.HELPER.getContaining(level, event.getPos()) != null) {
-                Hull.around(level, event.getPos(), event.getPos()).stream().flatMap(c -> owners(level, c.getBlockPos()).stream()).distinct().forEach(o -> Hull.refill(level, o, event.getPos()));
+                Hull.around(level, event.getPos(), event.getPos()).stream().flatMap(c -> owners(level, c.getBlockPos()).stream()).distinct().forEach(o -> Hull.refill(level, o, event.getPos(), false));
             }
         });
         Hull.setUp();
@@ -229,16 +229,23 @@ public class CellBlock extends BaseEntityBlock implements TransformableBlock, Bl
         return state.getValue(AeroPanelBlock.FACING) == Direction.UP && state.getValue(DEPTH) <= FLOOR && level.getBlockEntity(pos) instanceof CellBlockEntity c && c.pieces() instanceof Pieces p && p.isUnder();
     }
 
-    /** A block that stood in the hull's place is gone: the skin closes there. */
+    /** A block that stood in the hull's place is gone: the skin closes there, or was shot open. */
     @Override
     protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, BlockPos from, boolean moved) {
         super.neighborChanged(state, level, pos, block, from, moved);
-        if (level instanceof ServerLevel server && !(block instanceof CellBlock) && level.getBlockState(from).isAir() && Sable.HELPER.getContaining(level, from) != null) {
-            owners(level, pos).forEach(o -> Hull.refill(server, o, from));
+        if (level instanceof ServerLevel server && level.getBlockState(from).canBeReplaced()) {
+            List<Pieces.Skin> behind = level.getBlockEntity(pos) instanceof CellBlockEntity c && c.pieces() instanceof Pieces p ? p.skins().stream().filter(Pieces.Skin::isTaken).toList() : List.of();
+            if (!behind.isEmpty() || !(block instanceof CellBlock) && level.getBlockState(from).isAir() && Sable.HELPER.getContaining(level, from) != null) {
+                boolean shot = behind.stream().anyMatch(k -> pos.offset(k.at()).equals(from)) && Hull.isShot(server, from); // redstone dust close by tells of any air beside it
+                owners(level, pos).forEach(o -> Hull.refill(server, o, from, shot));
+            }
         }
-        if (level instanceof ServerLevel server && level.getBlockState(from).canBeReplaced() && level.getBlockEntity(pos) instanceof CellBlockEntity c && c.pieces() instanceof Pieces p && p.skins().stream().anyMatch(Pieces.Skin::isTaken)) {
-            owners(level, pos).forEach(o -> Hull.refill(server, o, from));
-        }
+    }
+
+    /** What stands open lets a piston's door through, and the cell is back once that has gone; closed skin stops it. */
+    @Override
+    public @Nullable PushReaction getPistonPushReaction(BlockState state) {
+        return state.getValue(DEPTH) == 0 ? PushReaction.DESTROY : null;
     }
 
     /** Water stops at an open doorway, too, or it would wash the cell away. */

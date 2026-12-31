@@ -210,7 +210,7 @@ public final class AeroPanelNetwork {
 
     /** Charges a pull at an airframe's hoop; one comes every tick, so it must cost less than a tick refills. */
     public static boolean chargePull(ServerPlayer player, int frames) {
-        return Limiter.takeOverdrawing(player, 1 + frames / 32);
+        return Limiter.takeOverdrawing(player, 1 + frames / 64);
     }
 
     /** Null if the player may shape panels now, otherwise why not. */

@@ -24,6 +24,7 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 - A body doesn't lift, and doesn't turn the nose. Only the place of its drag counts.
 - A hull whose wings are all crafts of their own, on Swivel Bearings, has none. Neither has a craft without a level wing, or a block that turns on a Create bearing.
 - Players and mobs have none either.
+- Holes in a [hull](../parts/solid_skin.md) don't add any. Open panels do.
 - Panels that stand square to the flight have none.
 - Panels that go on into a wide body keep the drag of their edges there.
 
@@ -35,21 +36,26 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 
 ## Airframes
 
-- Hoops, bars and a light skin are only drawn. Nothing bumps into them, nothing can be put on them, and rain goes through.
+- Hoops, bars and a light skin are only drawn. Nothing bumps into them, nothing can be put on them, and rain and daylight go through.
 - Undo gives back what a panel looked like, not a cover that you took off. A cover copies the panels next to it when you put it on. If you then undo an earlier painting, the bays that the new cover shares with painted airframes change back, but its other panels keep the copy.
 - Bodies are straight, and the same on the left and on the right.
-- On the ground a new hoop also goes round what isn't part of the craft but touches it, such as a wall along the row. What reaches 3 blocks out to a side, such as a hill, is left out. Pull the hoop to its size, or build the craft where nothing touches it.
+- On the ground a new hoop also goes round what isn't part of the craft but touches it, such as a wall along the row. What reaches 3 blocks out to a side, such as a hill, is left out. Pull the hoop to its size, or build the craft where nothing touches it. Once the craft is assembled, such a hoop goes by the craft's own blocks.
 
 ## Solid skins
 
-- Daylight goes through a closed roof, as through glass: it is bright inside, undead burn there, and lightning can strike who sits inside.
+- Daylight goes through a closed roof, as through glass: it is bright inside, and undead burn there.
+- Lightning that strikes the roof of a craft in flight can hurt who sits right under it.
 - The weight goes by the size of a [hull](../parts/solid_skin.md) and not by what it looks like. How it stands a blast goes by the look, though: a skin of obsidian costs nothing more.
+- Skin only looks like its material to the craft itself: ice doesn't let it slide, slime doesn't make it bounce, and levitite doesn't lift it. Who walks on such skin does slide on ice, and falls softly on slime. Skin never burns.
+- To Create: Deep Seas all skin is as strong as wool, whatever it looks like: it is crushed at the same depth.
 - An end that is shot off opens at the last whole hoop, without a ragged edge.
-- The skin of a body ends open after 64 airframes. Use fewer of them in a very long body: a bay can be 8 blocks long.
-- If the ground under a body steps by several blocks, look for gaps after you have taken off, and mend them with a cover.
-- In a wild tumble someone too tall for the cabin can be stuck in its wall for a moment.
-- Rain can still put out a fire or wet somebody under a closed roof in flight, unless Create: Atmospherics is installed.
-- On a moving contraption of Create the hull is solid, but it is only a rough shape of its skin: thin slabs, one for each block.
+- The skin of a body ends open after 128 airframes. Use fewer of them in a very long body: a bay can be 8 blocks long.
+- A craft stands on the lowest blocks of its hull. So it can stand up to a block higher than its belly is drawn.
+- The rounded edges of a hull stop people and rain, but not the ground or another craft.
+- In a wild tumble someone too tall for the cabin can be stuck in its wall for a moment. Who sits in a seat isn't.
+- Don't sit in a boat inside a craft that flies: with you in it, it isn't carried along and drops out of the craft.
+- Under a closed roof in flight rain can still wet somebody, and put them out if they burn, unless Create: Atmospherics is installed.
+- On a moving contraption of Create the hull is solid, but it is only a rough shape of its skin: thin slabs, one for each block. Nobody is kept from slipping through them in a tumble.
 
 ## Cockpit plates
 

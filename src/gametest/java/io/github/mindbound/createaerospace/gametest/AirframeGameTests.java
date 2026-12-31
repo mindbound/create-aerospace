@@ -317,7 +317,7 @@ public final class AirframeGameTests {
         helper.succeed();
     }
 
-    /** A body is all its frames in their order, whichever is asked, whichever way each looks, 64 at most. */
+    /** A body is all its frames in their order, whichever is asked, whichever way each looks, {@link AirframeRow#MOST} at most. */
     @GameTest(template = FIELD)
     public static void aBodyIsAllItsFrames(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -332,12 +332,12 @@ public final class AirframeGameTests {
         level.setBlock(on.east(7), Blocks.AIR.defaultBlockState(), 3);
         assertTrue(helper, AirframeRow.body(at(level, on)).size() == 2 && AirframeRow.body(at(level, on.east(20))).size() == 3, "broken in two it is still one");
         BlockPos foot = helper.absolutePos(new BlockPos(12, 1, 12));
-        for (int y = 0; y < 70; y++) {
+        for (int y = 0; y < AirframeRow.MOST + 6; y++) {
             level.setBlock(foot.above(y), frame(Direction.NORTH, Direction.UP, false), 2);
         }
         List<AirframeBlockEntity> tower = AirframeRow.body(at(level, foot.above(30)));
         assertTrue(helper, tower.size() == AirframeRow.MOST, "a body of " + tower.size());
-        for (int y = 0; y < 70; y++) {
+        for (int y = 0; y < AirframeRow.MOST + 6; y++) {
             level.setBlock(foot.above(y), Blocks.AIR.defaultBlockState(), 2);
         }
         helper.succeed();
@@ -767,10 +767,10 @@ public final class AirframeGameTests {
     public static void aFloodOfPullsIsCutOff(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos foot = helper.absolutePos(new BlockPos(12, 1, 12));
-        for (int y = 0; y < 64; y++) {
+        for (int y = 0; y < AirframeRow.MOST; y++) {
             level.setBlock(foot.above(y), frame(Direction.NORTH, Direction.UP, false), 2);
         }
-        AirframeBlockEntity[] all = IntStream.range(0, 64).mapToObj(y -> at(level, foot.above(y))).toArray(AirframeBlockEntity[]::new);
+        AirframeBlockEntity[] all = IntStream.range(0, AirframeRow.MOST).mapToObj(y -> at(level, foot.above(y))).toArray(AirframeBlockEntity[]::new);
         ServerPlayer player = wrench(helper, foot);
         long start = System.nanoTime();
         int through = 0;
@@ -778,9 +778,9 @@ public final class AirframeGameTests {
             through += AirframeNetwork.handle(player, pull(1, Part.HOOP, Grip.WIDTH, 30 + 2 * (n % 9), all)) >= 0 ? 1 : 0;
         }
         double ms = (System.nanoTime() - start) / 1e6;
-        CreateAerospace.LOGGER.info("[airframe] {} of 200 pulls at 64 frames took {} ms", through, ms);
+        CreateAerospace.LOGGER.info("[airframe] {} of 200 pulls at {} frames took {} ms", through, all.length, ms);
         assertTrue(helper, through == 54, through + " of 200 got through");
-        for (int y = 0; y < 64; y++) {
+        for (int y = 0; y < AirframeRow.MOST; y++) {
             level.setBlock(foot.above(y), Blocks.AIR.defaultBlockState(), 2);
         }
         helper.succeed();

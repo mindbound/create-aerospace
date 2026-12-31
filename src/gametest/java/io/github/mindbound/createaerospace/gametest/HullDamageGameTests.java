@@ -5,6 +5,8 @@ import com.simibubi.create.AllItems;
 import com.simibubi.create.content.contraptions.AssemblyException;
 import com.simibubi.create.content.contraptions.StructureTransform;
 import com.simibubi.create.content.contraptions.bearing.BearingContraption;
+import com.simibubi.create.content.contraptions.piston.MechanicalPistonBlock;
+import com.simibubi.create.content.kinetics.base.DirectionalAxisKineticBlock;
 import com.simibubi.create.foundation.utility.BlockHelper;
 import dev.ryanhcode.sable.SableConfig;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
@@ -31,8 +33,10 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.GameType;
@@ -50,6 +54,9 @@ import net.minecraft.world.level.block.state.properties.PistonType;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
@@ -171,18 +178,25 @@ public final class HullDamageGameTests {
         }).thenSucceed();
     }
 
-    /** A block of the row that is drilled away parts a body in two, both open there; with the row whole again and new covers it is as it was. */
+    /** A block of the row that is drilled away parts a body in two, both open there, also one that leaves the water it stood in; with the row whole again and new covers it is as it was. */
     @GameTest(template = FIELD, timeoutTicks = 400)
     public static void aRowThatIsShotThroughLeavesTwoOpenEnds(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos on = helper.absolutePos(new BlockPos(6, 255, 12));
+        BlockPos wet = on.above(20);
+        level.setBlock(wet.offset(6, -1, 0), Blocks.STONE.defaultBlockState(), 3); // the water flows no further down
+        HullGameTests.BODIES.getFirst().build(level, wet);
+        level.setBlock(wet.east(6), Blocks.OAK_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true), 3);
         List<AirframeBlockEntity> body = HullGameTests.BODIES.getFirst().build(level, on);
         List<Map<BlockPos, Double>> whole = new ArrayList<>();
         helper.startSequence().thenIdle(LAID).thenWaitUntil(() -> assertTrue(helper, !HullGameTests.cells(level, on, 9, Direction.EAST).isEmpty(), "not laid yet")).thenExecute(() -> {
             whole.add(drawn(level, on));
             shoot(level, on.offset(6, 1, 2));
             BlockHelper.destroyBlock(level, on.east(6), 1); // Create's drill
+            BlockHelper.destroyBlock(level, wet.east(6), 1);
+            assertTrue(helper, level.getBlockState(wet.east(6)).is(Blocks.WATER), "it leaves " + level.getBlockState(wet.east(6)));
         }).thenIdle(LAID).thenExecute(() -> {
+            assertTrue(helper, across(level, wet, 3, 7) == 0 && HullGameTests.isWet(level, wet.offset(2, 1, 0), 9), "in water the ends are closed: " + across(level, wet, 3, 7));
             assertTrue(helper, across(level, on, 3, 9) > 11 && across(level, on, 3, 7) == 0, "there are caps at the break, or none at the end: " + across(level, on, 3, 7) + ", " + across(level, on, 3, 9));
             assertTrue(helper, HullGameTests.isWet(level, on.offset(2, 1, 0), 9), "the first half is closed");
             level.setBlock(on.east(6), AirframeGameTests.SPACER, 3);
@@ -198,7 +212,7 @@ public final class HullDamageGameTests {
         }).thenSucceed();
     }
 
-    /** Chests and planks built into a wall and blown up with it leave no patches of skin in the hole; one that a player takes out leaves the wall closed. */
+    /** Chests and planks built into a wall and blown up with it leave no patches of skin in the hole, nor do planks that are shot out by themselves; those that a player takes out leave the wall closed. */
     @GameTest(template = FIELD, timeoutTicks = 400, batch = "hull_blast")
     public static void whatStoodInTheWallLeavesAHole(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -229,7 +243,7 @@ public final class HullDamageGameTests {
             for (BlockPos on : List.of(ground, up[0])) {
                 assertTrue(helper, CellBlock.isCell(level.getBlockState(on.offset(other))), "where a player took planks out there is " + level.getBlockState(on.offset(other)) + (on == ground ? "" : " aboard"));
                 assertTrue(helper, level.getBlockState(on.offset(drilled)).isAir(), "where planks went with the cell beside them there is " + level.getBlockState(on.offset(drilled)) + (on == ground ? "" : " aboard"));
-                level.destroyBlock(on.offset(later), false); // nothing beside it goes now
+                level.destroyBlock(on.offset(later), false); // a shell, and nothing beside it goes
                 Vec3 at = Vec3.atCenterOf(on.offset(wall).south()), w = on == ground ? at : craft[0].logicalPose().transformPosition(at);
                 level.explode(null, w.x, w.y, w.z, 4, Level.ExplosionInteraction.TNT);
             }
@@ -238,10 +252,48 @@ public final class HullDamageGameTests {
                 for (BlockPos p : planks) {
                     assertTrue(helper, level.getBlockState(on.offset(p)).isAir(), "in the hole there is " + level.getBlockState(on.offset(p)) + " at " + p.toShortString() + (on == ground ? "" : " aboard"));
                 }
-                assertTrue(helper, CellBlock.isCell(level.getBlockState(on.offset(later))), "where planks went by themselves beside an old hole there is " + level.getBlockState(on.offset(later)) + (on == ground ? "" : " aboard"));
+                assertTrue(helper, level.isEmptyBlock(on.offset(later)), "where planks were shot out by themselves there is " + level.getBlockState(on.offset(later)) + (on == ground ? "" : " aboard"));
                 assertTrue(helper, HullGameTests.isWet(level, on.offset(4, 1, 0), 9), "the hole is closed");
             }
         }).thenSucceed();
+    }
+
+    /** Planks in the middle of others have no cell beside them: a blast that takes only them leaves a hole nonetheless, on the ground and in flight, and a cover closes it, also one that is clicked on right after the blast. */
+    @GameTest(template = FIELD, timeoutTicks = 400)
+    public static void planksInTheMiddleOfOthersAreShot(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos ground = helper.absolutePos(new BlockPos(6, 60, 12)), sky = ground.above(30), middle = new BlockPos(6, 1, 2);
+        List<AirframeBlockEntity> aboard = new ArrayList<>();
+        ServerSubLevel[] craft = {null};
+        BlockPos[] up = {null};
+        List.of(ground, sky).forEach(on -> {
+            HullGameTests.BODIES.getFirst().build(level, on);
+            BlockPos.betweenClosed(on.offset(5, 0, 2), on.offset(7, 2, 2)).forEach(p -> level.setBlock(p, Blocks.OAK_PLANKS.defaultBlockState(), 3));
+        });
+        helper.onEachTick(() -> holdStill(level, craft, aboard));
+        ToDoubleFunction<BlockPos> there = on -> HullGameTests.cells(level, on, 9, Direction.EAST).values().stream().flatMap(c -> c.pieces().skins().stream().filter(k -> k.isSkin() && k.seen() && c.getBlockPos().offset(k.at()).equals(on.offset(middle))))
+                .mapToDouble(k -> Pieces.middle(k.sheet(), new Vector3d())).sum(); // the skin drawn in that place
+        Consumer<BlockPos> shoot = on -> {
+            Explosion blast = new Explosion(level, null, on.getX() + 6.5, on.getY() + 1.5, on.getZ() + 3.5, 1, false, Explosion.BlockInteraction.DESTROY);
+            blast.getToBlow().add(on.offset(middle));
+            NeoForge.EVENT_BUS.post(new ExplosionEvent.Detonate(level, blast, new ArrayList<>()));
+            level.getBlockState(on.offset(middle)).onBlockExploded(level, on.offset(middle), blast);
+        }, mend = on -> HullGameTests.cover(HullGameTests.painter(level, on).holds(AerospaceRegistry.AIRFRAME_COVER.get(), 9), on.east(2));
+        Consumer<String> closed = what -> List.of(ground, up[0]).forEach(on -> assertTrue(helper, CellBlock.isCell(level.getBlockState(on.offset(middle))), what + " leaves the hole open" + (on == ground ? "" : " aboard")));
+        helper.startSequence().thenIdle(LAID).thenExecute(() -> {
+            craft[0] = HullWorldGameTests.assemble(level, sky, 9, aboard);
+            up[0] = aboard.getFirst().getBlockPos();
+        }).thenIdle(LAID).thenExecute(() -> List.of(ground, up[0]).forEach(on -> {
+            assertTrue(helper, there.applyAsDouble(on) > 0.9 && Direction.stream().noneMatch(d -> CellBlock.isCell(level.getBlockState(on.offset(middle).relative(d)))), "no planks in the middle of others: " + there.applyAsDouble(on));
+            shoot.accept(on);
+        })).thenIdle(LAID).thenExecute(() -> List.of(ground, up[0]).forEach(on -> {
+            String where = on == ground ? "" : " aboard";
+            assertTrue(helper, level.isEmptyBlock(on.offset(middle)) && there.applyAsDouble(on) == 0, "in the hole there is " + level.getBlockState(on.offset(middle)) + where + ", and " + there.applyAsDouble(on) + " square blocks of skin");
+            mend.accept(on);
+        })).thenIdle(LAID).thenExecute(() -> {
+            closed.accept("a cover");
+            List.of(ground, up[0]).forEach(on -> level.setBlock(on.offset(middle), Blocks.OAK_PLANKS.defaultBlockState(), 3));
+        }).thenIdle(LAID).thenExecute(() -> List.of(ground, up[0]).forEach(shoot.andThen(mend))).thenIdle(LAID).thenExecute(() -> closed.accept("a cover right after the blast")).thenSucceed();
     }
 
     /** A click with the wrench in the off hand on a panel of a frame, on the side toward the east or the other. */
@@ -271,12 +323,12 @@ public final class HullDamageGameTests {
         bodies.forEach(on -> assertTrue(helper, !HullGameTests.cells(level, on, 9, Direction.EAST).isEmpty(), "not laid yet"));
     }
 
-    /** Nobody shot anything: a scaffolding that falls, sand that slides away, a torch that drops as the hoops are pulled, planks that Create takes along and plugs taken out under water leave the hull whole. */
+    /** Nobody shot anything: a scaffolding that falls, sand that slides away, a torch that drops as the hoops are pulled, planks that Create takes along, the poles of its piston, a toolbox that is picked up and plugs taken out under water leave the hull whole. */
     @GameTest(template = FIELD, timeoutTicks = 400)
     public static void whatGoesByItselfLeavesNoHole(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        BlockPos scaffolding = helper.absolutePos(new BlockPos(6, 40, 12)), sand = scaffolding.above(20), torch = sand.above(20), hatch = torch.above(20), lake = hatch.above(20), hole = new BlockPos(6, 1, 2);
-        List<BlockPos> all = List.of(scaffolding, sand, torch, hatch, lake), plugs = List.of(new BlockPos(1, 1, 2), new BlockPos(3, 1, 2), new BlockPos(5, 1, 2), new BlockPos(7, 1, 2));
+        BlockPos scaffolding = helper.absolutePos(new BlockPos(6, 40, 12)), sand = scaffolding.above(20), torch = sand.above(20), hatch = torch.above(20), lake = hatch.above(20), poles = lake.above(20), hole = new BlockPos(6, 1, 2), box = new BlockPos(2, 1, 2);
+        List<BlockPos> all = List.of(scaffolding, sand, torch, hatch, lake, poles), plugs = List.of(new BlockPos(1, 1, 2), new BlockPos(3, 1, 2), new BlockPos(5, 1, 2), new BlockPos(7, 1, 2));
         level.setBlock(scaffolding.offset(6, -5, 2), Blocks.STONE.defaultBlockState(), 3);
         for (int y = -4; y < 5; y++) {
             level.setBlock(scaffolding.offset(6, y, 2), Blocks.SCAFFOLDING.defaultBlockState().setValue(BlockStateProperties.STABILITY_DISTANCE, 0), 3);
@@ -295,6 +347,11 @@ public final class HullDamageGameTests {
             level.setBlock(hatch.offset(hole), Blocks.OAK_PLANKS.defaultBlockState(), 3);
             level.setBlock(hatch.offset(hole).south(), AllBlocks.MECHANICAL_BEARING.getDefaultState().setValue(BlockStateProperties.FACING, Direction.NORTH), 3);
             plugs.forEach(p -> level.setBlock(lake.offset(p), Blocks.OAK_PLANKS.defaultBlockState(), 3));
+            for (BlockPos p : List.of(hole, hole.north())) {
+                level.setBlock(poles.offset(p), AllBlocks.PISTON_EXTENSION_POLE.getDefaultState().setValue(BlockStateProperties.FACING, Direction.SOUTH), 3);
+            }
+            level.setBlock(poles.offset(hole).south(), AllBlocks.MECHANICAL_PISTON.getDefaultState().setValue(BlockStateProperties.FACING, Direction.SOUTH).setValue(DirectionalAxisKineticBlock.AXIS_ALONG_FIRST_COORDINATE, true), 3);
+            level.setBlock(poles.offset(box), AllBlocks.TOOLBOXES.get(DyeColor.RED).getDefaultState(), 3);
         }).thenIdle(LAID).thenExecute(() -> {
             byHand(level, scaffolding.offset(6, -4, 2));
             dig.run();
@@ -312,9 +369,13 @@ public final class HullDamageGameTests {
             }
             plugs.forEach(p -> level.setBlock(lake.offset(p).south(), Blocks.WATER.defaultBlockState(), 3));
             plugs.forEach(p -> byHand(level, lake.offset(p)));
+            level.setBlock(poles.offset(hole).south().west(), AllBlocks.CREATIVE_MOTOR.getDefaultState().setValue(BlockStateProperties.FACING, Direction.EAST), 3);
+            CommonHooks.onLeftClickBlock(new WireGameTests.Clicker(level, poles.offset(box).south(2)), poles.offset(box), Direction.SOUTH, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK);
+            level.destroyBlock(poles.offset(box), false); // as a toolbox does itself
         }).thenIdle(2 * LAID).thenExecute(dig).thenIdle(2 * LAID).thenExecute(dig).thenIdle(2 * LAID).thenExecute(dig).thenIdle(2 * LAID).thenExecute(() -> {
-            for (BlockPos on : List.of(scaffolding, sand, hatch, lake)) {
-                assertTrue(helper, Math.abs(sum(whole) - sum(drawn(level, on))) < 1e-6 && !HullGameTests.isWet(level, on.offset(2, 1, 0), 9), List.of("scaffolding", "sand", "torch", "hatch", "lake").get(all.indexOf(on)) + ": " + sum(drawn(level, on)) + " square blocks of " + sum(whole));
+            assertTrue(helper, level.getBlockState(poles.offset(hole).south()).getValue(MechanicalPistonBlock.STATE) == MechanicalPistonBlock.PistonState.EXTENDED, "the piston hasn't moved");
+            for (BlockPos on : List.of(scaffolding, sand, hatch, lake, poles)) {
+                assertTrue(helper, Math.abs(sum(whole) - sum(drawn(level, on))) < 1e-6 && !HullGameTests.isWet(level, on.offset(2, 1, 0), 9), List.of("scaffolding", "sand", "torch", "hatch", "lake", "poles").get(all.indexOf(on)) + ": " + sum(drawn(level, on)) + " square blocks of " + sum(whole) + ", with " + level.getBlockState(on.offset(hole)) + " and " + level.getBlockState(on.offset(box)));
             }
             assertTrue(helper, CellBlock.isCell(level.getBlockState(torch.offset(6, 1, 3))) && !HullGameTests.isWet(level, torch.offset(2, 1, 0), 9), "where the torch hung there is " + level.getBlockState(torch.offset(6, 1, 3)));
             c[0].addBlocksToWorld(level, new StructureTransform(c[0].anchor, 0, 0, 0)); // the planks come back in place of the cell
@@ -596,12 +657,17 @@ public final class HullDamageGameTests {
         }).thenIdle(3 * LAID).thenExecute(() -> assertTrue(helper, now.get().getLast().height() < was.getLast().height() && !HullGameTests.isWet(level, on.offset(4, 1, 0), 9), "mended, the hoops are " + now.get())).thenSucceed();
     }
 
-    /** A new cover while the craft lies on a rock that stands in the hole: no cell in the rock, which would throw the craft; it comes once the rock is gone. */
+    /** A new cover while the craft lies on a rock that stands in the hole: no cell in the rock, which would throw the craft; it comes once the rock is gone, also if redstone dust beside planks in the wall has told of that empty place meanwhile. */
     @GameTest(template = FIELD, timeoutTicks = 400)
     public static void aHoleWithARockInItWaits(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos on = helper.absolutePos(new BlockPos(6, 240, 12)), hole = new BlockPos(6, 1, 2);
         HullGameTests.BODIES.getFirst().build(level, on);
+        BlockPos.betweenClosed(on.offset(5, 0, 2), on.offset(7, 2, 2)).forEach(p -> {
+            if (Math.abs(p.getX() - on.getX() - 6) + Math.abs(p.getY() - on.getY() - 1) == 2) {
+                level.setBlock(p, Blocks.OAK_PLANKS.defaultBlockState(), 3);
+            }
+        });
         List<AirframeBlockEntity> aboard = new ArrayList<>();
         ServerSubLevel[] craft = {null};
         BlockPos[] up = {null}, rock = {null};
@@ -625,29 +691,39 @@ public final class HullDamageGameTests {
             new WireGameTests.Clicker(level, up[0].offset(8, 1, 5)).holds(AerospaceRegistry.AIRFRAME_COVER.get(), 1).click(f.getBlockPos(), Direction.SOUTH, Vec3.atCenterOf(f.getBlockPos()), false);
         }).thenIdle(2 * LAID).thenExecute(() -> {
             assertTrue(helper, level.isEmptyBlock(up[0].offset(hole)), "there is a cell in the rock");
+            assertTrue(helper, Direction.stream().map(up[0].offset(hole)::relative).anyMatch(p -> level.getBlockEntity(p) instanceof CellBlockEntity c && c.pieces().skins().stream().anyMatch(Pieces.Skin::isTaken)), "no cell beside the hole draws the planks' skin");
+            level.updateNeighborsAt(up[0].offset(hole), Blocks.REDSTONE_WIRE);
             held[0] = null;
             level.setBlock(rock[0], Blocks.AIR.defaultBlockState(), 3);
         }).thenIdle(2 * LAID).thenExecute(() -> assertTrue(helper, CellBlock.isCell(level.getBlockState(up[0].offset(hole))), "off the rock the hole is still there")).thenSucceed();
     }
 
-    /** Create's own drills: one in front of the wall leaves a hole in it, one over the row two open ends. */
+    /** Create's own drills: one in front of the wall leaves a hole in it, also where planks stood in it, one over the row two open ends. */
     @GameTest(template = FIELD, timeoutTicks = 900)
     public static void aDrillLeavesItsHole(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        BlockPos on = helper.absolutePos(new BlockPos(6, 200, 12)), wall = on.offset(1, 1, 2), row = on.east(6);
+        BlockPos on = helper.absolutePos(new BlockPos(6, 200, 12)), wall = on.offset(1, 1, 2), planks = on.offset(3, 1, 2), row = on.east(6);
         HullGameTests.BODIES.getFirst().build(level, on);
+        level.setBlock(planks, Blocks.OAK_PLANKS.defaultBlockState(), 3);
+        helper.onEachTick(() -> { // or it would drill away a cell that is set there
+            if (level.isEmptyBlock(planks)) {
+                level.removeBlock(planks.south(2), false);
+            }
+        });
         helper.startSequence().thenIdle(LAID).thenWaitUntil(() -> laid(helper, level, List.of(on))).thenExecute(() -> {
-            level.setBlock(wall.south(), AllBlocks.MECHANICAL_DRILL.getDefaultState().setValue(BlockStateProperties.FACING, Direction.NORTH), 3);
-            level.setBlock(wall.south(2), AllBlocks.CREATIVE_MOTOR.getDefaultState().setValue(BlockStateProperties.FACING, Direction.NORTH), 3);
+            for (BlockPos p : List.of(wall, planks)) {
+                level.setBlock(p.south(), AllBlocks.MECHANICAL_DRILL.getDefaultState().setValue(BlockStateProperties.FACING, Direction.NORTH), 3);
+                level.setBlock(p.south(2), AllBlocks.CREATIVE_MOTOR.getDefaultState().setValue(BlockStateProperties.FACING, Direction.NORTH), 3);
+            }
             level.setBlock(row.above(), AllBlocks.MECHANICAL_DRILL.getDefaultState().setValue(BlockStateProperties.FACING, Direction.DOWN), 3);
             level.setBlock(row.above(2), AllBlocks.CREATIVE_MOTOR.getDefaultState().setValue(BlockStateProperties.FACING, Direction.DOWN), 3);
-        }).thenWaitUntil(() -> assertTrue(helper, level.isEmptyBlock(wall) && level.isEmptyBlock(row), "still drilling: " + level.getBlockState(wall) + ", " + level.getBlockState(row))).thenIdle(70 + LAID).thenExecute(() -> {
-            assertTrue(helper, level.isEmptyBlock(wall), "in the hole there is " + level.getBlockState(wall));
+        }).thenWaitUntil(() -> assertTrue(helper, Stream.of(wall, planks, row).allMatch(level::isEmptyBlock), "still drilling: " + Stream.of(wall, planks, row).map(level::getBlockState).toList())).thenIdle(70 + LAID).thenExecute(() -> {
+            assertTrue(helper, level.isEmptyBlock(wall) && level.isEmptyBlock(planks), "in the holes there is " + level.getBlockState(wall) + " and " + level.getBlockState(planks));
             assertTrue(helper, across(level, on, 3, 7) == 0 && HullGameTests.isWet(level, on.offset(2, 1, 0), 9), "the ends are closed: " + across(level, on, 3, 7));
         }).thenSucceed();
     }
 
-    /** A copy of a shot body that is turned or mirrored has its holes in the same places. A floor that stood over the ground and was shot in flight is open also where it lands over air. A frame that is shot behind planks leaves an open end. */
+    /** A copy of a shot body that is turned or mirrored has its holes in the same places. A floor that stood over the ground and was shot in flight is open also where it lands over air, right under the row, too, and when it takes off from there. A frame that is shot behind planks leaves an open end. */
     @GameTest(template = FIELD, timeoutTicks = 600)
     public static void holesAreWhereTheyWere(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -659,7 +735,7 @@ public final class HullDamageGameTests {
         ServerSubLevel[] craft = {null};
         BlockPos[] up = {null};
         helper.onEachTick(() -> holdStill(level, craft, aboard));
-        List<BlockPos> shot = List.of(new BlockPos(6, 1, 2), new BlockPos(1, 2, -2), new BlockPos(3, 3, 1)), later = List.of(new BlockPos(6, 2, 2)), under = List.of(new BlockPos(6, 0, 1), new BlockPos(6, 0, -1));
+        List<BlockPos> shot = List.of(new BlockPos(6, 1, 2), new BlockPos(1, 2, -2), new BlockPos(3, 3, 1)), later = List.of(new BlockPos(6, 2, 2)), under = List.of(new BlockPos(6, 0, 1), new BlockPos(6, 0, -1), new BlockPos(1, 0, 1), new BlockPos(3, 0, 1));
         later.forEach(p -> level.setBlock(on.offset(p), Blocks.OAK_PLANKS.defaultBlockState(), 3));
         Map<BlockPos, StructurePlaceSettings> copies = new LinkedHashMap<>();
         helper.startSequence().thenIdle(LAID).thenWaitUntil(() -> laid(helper, level, List.of(on, floor, planks))).thenExecute(() -> {
@@ -675,7 +751,7 @@ public final class HullDamageGameTests {
             });
             StructureTemplate t = new StructureTemplate();
             t.fillFromWorld(level, from, new Vec3i(16, 10, 9), false, Blocks.AIR);
-            later.forEach(p -> level.destroyBlock(on.offset(p), false)); // beside a hole, but from a while ago
+            later.forEach(p -> byHand(level, on.offset(p))); // beside a hole, but from a while ago
             for (Mirror m : List.of(Mirror.NONE, Mirror.FRONT_BACK)) {
                 for (Rotation r : List.of(Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_180)) {
                     StructurePlaceSettings how = new StructurePlaceSettings().setMirror(m).setRotation(r);
@@ -688,7 +764,8 @@ public final class HullDamageGameTests {
             aboard.clear();
             SimAssemblyHelper.disassembleSubLevel(level, craft[0], up[0], floor, Rotation.NONE, false);
         }).thenIdle(70 + LAID).thenExecute(() -> {
-            assertTrue(helper, under.stream().allMatch(p -> level.getBlockState(floor.offset(p)).isAir() && level.getBlockState(floor.offset(p).below()).isAir()), "landed the floor is closed");
+            assertTrue(helper, Stream.of(-1, 0, 1).allMatch(z -> level.isEmptyBlock(floor.offset(6, -1, z))) && under.stream().allMatch(p -> level.isEmptyBlock(floor.offset(p))), "landed the floor is closed");
+            assertTrue(helper, CellBlock.isCell(level.getBlockState(floor.offset(2, -1, 1))), "between two holes beside the row there is a third one");
             assertTrue(helper, HullGameTests.isWet(level, planks.offset(2, 1, 0), 9), "the end behind the planks is closed");
             Set<BlockPos> cells = new HashSet<>(drawn(level, on).keySet());
             assertTrue(helper, cells.containsAll(later), "planks that went a while after the cell beside them left a hole");
@@ -697,7 +774,10 @@ public final class HullDamageGameTests {
                 UnaryOperator<BlockPos> at = p -> StructureTemplate.calculateRelativePosition(how, on.offset(p).subtract(from)).offset(to);
                 assertTrue(helper, shot.stream().noneMatch(p -> CellBlock.isCell(level.getBlockState(at.apply(p)))) && cells.stream().allMatch(p -> CellBlock.isCell(level.getBlockState(at.apply(p)))), how.getMirror() + " " + how.getRotation() + ": the holes are elsewhere");
             });
-        }).thenSucceed();
+            craft[0] = HullWorldGameTests.assemble(level, floor, 9, aboard);
+            up[0] = aboard.getFirst().getBlockPos();
+        }).thenIdle(2 * LAID).thenExecute(() -> assertTrue(helper, Stream.of(-1, 0, 1).noneMatch(z -> CellBlock.isCell(level.getBlockState(up[0].offset(6, -1, z)))) && under.stream().noneMatch(p -> CellBlock.isCell(level.getBlockState(up[0].offset(p)))),
+                "taken off again the floor is closed: " + Stream.of(-1, 0, 1).map(z -> level.getBlockState(up[0].offset(6, -1, z))).toList())).thenSucceed();
     }
 
     private static boolean same(Map<BlockPos, Double> a, Map<BlockPos, Double> b) {

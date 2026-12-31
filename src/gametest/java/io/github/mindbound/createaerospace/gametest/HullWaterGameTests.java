@@ -348,7 +348,7 @@ public final class HullWaterGameTests {
                     e.discard();
                 }
                 log("%s: %d pushed down, lost %s", how, tried, lost);
-                assertTrue(helper, tried > 20 && (lost.isEmpty() || length != 9 && c.ground == 0), how + ": of " + tried + " these fall out: " + lost); // dug in to its waist a round body leaves its lower half behind, and small ones slip down at the wall
+                assertTrue(helper, tried > 20 && lost.isEmpty(), how + ": of " + tried + " these fall out: " + lost);
                 paint(aboard, HullGameTests.with(Map.of(Place.LEFT_LOW, OPEN, Place.RIGHT_LOW, OPEN)));
             }).thenIdle(LAID).thenExecute(() -> {
                 if (length == 9 && c.ground == -1) {

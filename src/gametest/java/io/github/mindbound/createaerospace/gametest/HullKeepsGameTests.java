@@ -31,6 +31,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static io.github.mindbound.createaerospace.gametest.AirframeGameTests.EAST;
@@ -65,11 +68,17 @@ public final class HullKeepsGameTests {
         BlockPos on = helper.absolutePos(new BlockPos(6, 20, 6));
         AirframeBlockEntity f = AirframeGameTests.row(level, on, 1, 0).getFirst(), under = AirframeGameTests.row(level, on.south(6), 1, 0).getFirst();
         CompoundTag tag = f.saveWithFullMetadata(level.registryAccess()), safe = new CompoundTag();
-        Stream.of("Walled", "Solid", "Grounded").forEach(k -> tag.putBoolean(k, true));
+        Stream.of("Walled", "Solid", "Grounded", "Renewed").forEach(k -> tag.putBoolean(k, true));
+        tag.putInt("Bays", 2);
         Stream.of("Due", "Holes").forEach(k -> tag.putLongArray(k, new long[] {new BlockPos(1, -1, 2).asLong()}));
         f.loadWithComponents(tag, level.registryAccess());
         CompoundTag again = f.saveWithFullMetadata(level.registryAccess());
         tag.getAllKeys().forEach(k -> assertTrue(helper, tag.get(k).equals(again.get(k)), "after a reload the hull has another look, holes that close, or none where the ground was that do as it lifts off: " + k + " was " + tag.get(k) + ", is " + again.get(k)));
+        f.removeComponentsFromTag(again);
+        assertTrue(helper, Stream.of("Grounded", "Due", "Holes", "Bays", "Renewed").noneMatch(again::contains) && again.getBoolean("Walled"), "picked up with its data it takes along what is so of the place where it stood: " + again);
+        tag.remove("Bays"); // of an earlier Aerospace
+        f.loadWithComponents(tag, level.registryAccess());
+        assertTrue(helper, f.saveWithoutMetadata(level.registryAccess()).getInt("Bays") == -1, "all bays of an older save are new");
         f.writeSafe(safe, level.registryAccess());
         AirframeBlockEntity printed = new AirframeBlockEntity(under.getBlockPos(), under.getBlockState());
         printed.loadWithComponents(safe, level.registryAccess());
@@ -119,6 +128,22 @@ public final class HullKeepsGameTests {
             assertWhole(helper, aboard.getFirst(), 5, "one hoop pulled higher in flight");
             assertWhole(helper, Stream.of(0, 2, 4).map(x -> at(level, printed.east(x))).toList(), 5, "a frame printed over the old one");
             assertTrue(helper, level.isEmptyBlock(up[1]) && stones.stream().allMatch(p -> level.getBlockState(up[1].offset(p)).is(Blocks.STONE)), "the only frame taken out in flight, what stood on its hull falls off: " + stones.stream().map(p -> level.getBlockState(up[1].offset(p))).toList());
+        }).thenSucceed();
+    }
+
+    /** Of a body with a hundred airframes the first bay has its hull as well as the last one. */
+    @GameTest(template = FIELD, timeoutTicks = 200)
+    public static void aLongRowHasItsHullToTheEnd(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos on = helper.absolutePos(new BlockPos(12, 60, 12));
+        AirframeData hoop = HullGameTests.data(HullGameTests.round(1.5), null, null);
+        Body mast = new Body("a mast", 100, IntStream.range(0, 100).boxed().collect(Collectors.toMap(k -> k, k -> hoop)));
+        mast.build(level, on, Direction.NORTH, Direction.UP, false);
+        helper.startSequence().thenIdle(LAID).thenExecute(() -> {
+            Set<Integer> bare = IntStream.range(0, 100).boxed().collect(Collectors.toSet());
+            HullGameTests.cells(level, on, 100, Direction.UP).keySet().forEach(p -> bare.remove(p.getY() - on.getY()));
+            assertTrue(helper, bare.isEmpty(), "no hull round the airframes " + bare);
+            HullGameTests.clear(level, on, 100, Direction.UP);
         }).thenSucceed();
     }
 
