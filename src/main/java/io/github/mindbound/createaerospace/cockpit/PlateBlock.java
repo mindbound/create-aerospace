@@ -50,8 +50,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 
 /**
- * Up to four thin consoles of Control Panels in one block, each on another of its sides: a cockpit's floor, back and sides. Theirs share a block on one side only, so what keeps ours
- * on their own is {@link io.github.mindbound.createaerospace.mixin.PanelBlockMixin}. The block's state is the first plate's, the others keep theirs in {@link PlateBlockEntity}.
+ * Up to four thin consoles of Control Panels in one block, each on another of its sides ({@link #piecesShareFace}): a cockpit's floor, back and sides. The block's state is the first
+ * plate's, the others keep theirs in {@link PlateBlockEntity}.
  */
 public class PlateBlock extends WrenchablePanelBlock implements TransformableBlock {
 
@@ -69,9 +69,15 @@ public class PlateBlock extends WrenchablePanelBlock implements TransformableBlo
         registerDefaultState(defaultBlockState().setValue(MIRRORED, false).setValue(AHEAD, Direction.NORTH));
     }
 
-    /** As Control Panels' consoles; solid, or water washes a plate away, and with a shape looked up each time, or the game takes all of them for one plate on the floor. */
+    /** As Control Panels' consoles, and with a shape looked up each time, or the game takes all of them for one plate on the floor. */
     public static Properties defaultProperties() {
-        return Properties.of().mapColor(MapColor.STONE).strength(1.5F).sound(SoundType.NETHERITE_BLOCK).noOcclusion().forceSolidOn().dynamicShape();
+        return Properties.of().mapColor(MapColor.STONE).strength(1.5F).sound(SoundType.NETHERITE_BLOCK).noOcclusion().dynamicShape();
+    }
+
+    /** No: or whenever a block is loaded, synced or turned, Control Panels puts all its plates on the first one's side. */
+    @Override
+    protected boolean piecesShareFace() {
+        return false;
     }
 
     @Override

@@ -6,7 +6,6 @@
   "mixins": [
     "BlockStateMixin",
     "ContraptionMixin",
-    "PanelBlockMixin",
     "SchematicannonMixin"
   ],
   "injectors": {
