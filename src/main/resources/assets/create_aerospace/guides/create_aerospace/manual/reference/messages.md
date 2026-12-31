@@ -79,7 +79,7 @@ What the diagram, the airframes, the cockpit plates, the dials and the wires say
 |---|---|
 | No other frame in line with this one | put a second [airframe](../parts/airframe.md) in the row, no more than 8 blocks away and with no air between them. A single one draws only its own hoop |
 | The next frame in line is turned another way | take that airframe out and put it in again |
-| … no further | the hoop is as large, as small or as round there as it can be |
+| … no further | the hoop is as large, as small or as round there as it can be, or as far along the row: 1.5 blocks from its own airframe at most, and short of the middle between two of them |
 | Step to the side to pull this one | you look along the way the point moves. Look at it from another side |
 | Use it on an airframe or a spacer of the body | [covers](../parts/airframe_cover.md) go on the row. Click one of its blocks |
 | No airframe in this row yet | put [airframes](../parts/airframe.md) in the row first |

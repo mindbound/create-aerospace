@@ -23,6 +23,7 @@ import io.github.mindbound.createaerospace.airframe.AirframeData;
 import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.Cover;
 import io.github.mindbound.createaerospace.airframe.Hull;
+import io.github.mindbound.createaerospace.airframe.Look;
 import io.github.mindbound.createaerospace.airframe.Outline;
 import io.github.mindbound.createaerospace.cell.CellBlock;
 import io.github.mindbound.createaerospace.cell.CellBlockEntity;
@@ -212,6 +213,58 @@ public final class HullDamageGameTests {
         }).thenSucceed();
     }
 
+    /** A hoop that was pulled along the row stays where it is as the next frame is shot off, whichever way it was pulled and also where that one had held it back, and so does the skin that is left, with its hole. A new end there closes what lies past the hoop only. */
+    @GameTest(template = FIELD, timeoutTicks = 400, batch = "hull_blast")
+    public static void aPulledHoopStaysInABlast(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Outline small = new Outline(24, 56, 0, 0, -4), wide = new Outline(72, 56, 6, 6, -4);
+        BlockPos hole = new BlockPos(3, 1, 2), late = new BlockPos(5, 1, 2);
+        int[] place = {20, -20, 24}, next = {8, 8, 6};
+        double[] stands = {1.25, -1.25, 0.875};
+        List<BlockPos> first = new ArrayList<>(IntStream.range(0, 6).mapToObj(k -> helper.absolutePos(new BlockPos(6, 60 + 20 * k, 12))).toList()); // the last three are to fly
+        List<ServerSubLevel[]> crafts = IntStream.range(0, 3).mapToObj(k -> new ServerSubLevel[] {null}).toList();
+        List<List<AirframeBlockEntity>> aboard = IntStream.range(0, 3).mapToObj(k -> (List<AirframeBlockEntity>) new ArrayList<AirframeBlockEntity>()).toList();
+        for (int k = 0; k < 6; k++) {
+            new HullGameTests.Body("a boom", next[k % 3] + 1, Map.of(0, HullGameTests.data(wide, null, null), 4, HullGameTests.data(wide, null, null, place[k % 3]), next[k % 3], HullGameTests.data(small, null, null))).build(level, first.get(k));
+        }
+        List<Map<BlockPos, Double>> was = new ArrayList<>();
+        helper.onEachTick(() -> IntStream.range(0, 3).forEach(k -> holdStill(level, crafts.get(k), aboard.get(k))));
+        helper.startSequence().thenIdle(LAID).thenExecute(() -> {
+            for (int k = 3; k < 6; k++) {
+                crafts.get(k - 3)[0] = HullWorldGameTests.assemble(level, first.get(k), next[k % 3] + 1, aboard.get(k - 3));
+                first.set(k, aboard.get(k - 3).getFirst().getBlockPos());
+            }
+        }).thenIdle(LAID).thenExecute(() -> {
+            for (int k = 0; k < 6; k++) {
+                BlockPos on = first.get(k);
+                was.add(drawn(level, on));
+                shoot(level, on.offset(hole));
+                if (k % 3 == 0) {
+                    shoot(level, on.offset(late));
+                }
+                shoot(level, on.east(next[k % 3] - 1));
+            }
+        }).thenIdle(2 * LAID).thenExecute(() -> {
+            for (int k = 0; k < 6; k++) {
+                BlockPos on = first.get(k);
+                String how = "pulled to " + place[k % 3] + " beside a frame at " + next[k % 3] + (k < 3 ? " on the ground" : " in flight");
+                AirframeBlockEntity f = AirframeGameTests.at(level, on.east(4));
+                int east = AeroPanelFrame.axes(f.getBlockState()).v() == Direction.EAST ? 1 : -1;
+                assertTrue(helper, Look.of(f).side(east > 0).distance() == 0 && Look.of(f).plane() * east == stands[k % 3], how + ": the hoop stands at " + Look.of(f).plane() * east);
+                Map<BlockPos, Double> is = drawn(level, on);
+                assertTrue(helper, is.getOrDefault(hole, 0.0) == 0 && was.get(k).get(hole) > 0 && Look.of(f).torn(), how + ": the hole has closed");
+                was.get(k).forEach((p, much) -> assertTrue(helper, p.equals(hole) || p.getX() > 1 || Math.abs(is.getOrDefault(p, 0.0) - much) < 1e-6, how + ": the skin at " + p.toShortString() + " is " + is.get(p) + ", it was " + much));
+                AirframeData.End nose = new AirframeData.End(24, small);
+                f.setData(new AirframeData(f.getData().hoop(), true, east > 0 ? nose : null, east > 0 ? null : nose, f.getData().cover(), f.getData().place()));
+            }
+        }).thenIdle(2 * LAID).thenExecute(() -> {
+            for (int k = 0; k < 6; k += 3) {
+                Map<BlockPos, Double> is = drawn(level, first.get(k));
+                assertTrue(helper, was.get(k).get(late) > 0 && is.getOrDefault(late, 0.0) == 0 && is.getOrDefault(hole, 0.0) == 0 && is.getOrDefault(late.east(), 0.0) > 0, "a new end closes holes before the hoop, " + (k < 3 ? "on the ground: " : "in flight: ") + is.get(late) + ", " + is.get(late.east()));
+            }
+        }).thenSucceed();
+    }
+
     /** Chests and planks built into a wall and blown up with it leave no patches of skin in the hole, nor do planks that are shot out by themselves; those that a player takes out leave the wall closed. */
     @GameTest(template = FIELD, timeoutTicks = 400, batch = "hull_blast")
     public static void whatStoodInTheWallLeavesAHole(GameTestHelper helper) {
@@ -308,7 +361,7 @@ public final class HullDamageGameTests {
 
     private static void setEnd(ServerLevel level, BlockPos frame, AirframeData.End end) {
         AirframeBlockEntity f = AirframeGameTests.at(level, frame);
-        f.setData(new AirframeData(f.getData().hoop(), true, isEast(f) ? end : f.getData().one(), isEast(f) ? f.getData().other() : end, f.getData().cover()));
+        f.setData(new AirframeData(f.getData().hoop(), true, isEast(f) ? end : f.getData().one(), isEast(f) ? f.getData().other() : end, f.getData().cover(), null));
     }
 
     private static boolean isEast(AirframeBlockEntity f) {
@@ -448,8 +501,14 @@ public final class HullDamageGameTests {
         new HullGameTests.Body("short", 5, Map.of(0, d, 4, d)).build(level, fresh);
         List<AirframeBlockEntity> aboard = new ArrayList<>();
         ServerSubLevel[] craft = {null};
-        BlockPos[] up = {null}, rock = {null}; // the craft drifts a little
-        helper.onEachTick(() -> holdStill(level, craft, aboard));
+        BlockPos[] up = {null}, rock = {null};
+        Vector3d[] held = {null};
+        helper.onEachTick(() -> {
+            holdStill(level, craft, aboard);
+            if (held[0] != null) { // it drifts a little, and off the rock the cell comes
+                SubLevelContainer.getContainer(level).physicsSystem().getPipeline().teleport(craft[0], held[0], craft[0].logicalPose().orientation());
+            }
+        });
         Function<BlockPos, List<String>> bare = on -> BlockPos.betweenClosedStream(on.offset(5, 0, -1), on.offset(5, 2, 1)).filter(p -> !CellBlock.isCell(level.getBlockState(p)) && !level.getBlockState(p).is(AirframeGameTests.SPACER.getBlock())).map(p -> p.subtract(on).toShortString()).toList();
         AirframeData.End tail = new AirframeData.End(40, new Outline(40, 40, 10, 10, 4));
         BiConsumer<BlockPos, String> closed = (on, when) -> {
@@ -481,14 +540,15 @@ public final class HullDamageGameTests {
             closed.accept(up[0], "in flight");
             rock[0] = BlockPos.containing(craft[0].logicalPose().transformPosition(Vec3.atCenterOf(up[0].offset(ROCK))));
             level.setBlock(rock[0], Blocks.FLOWER_POT.defaultBlockState(), 3); // a small one: a whole block may touch the hull, and pushes it away
+            held[0] = new Vector3d(craft[0].logicalPose().position());
             List.of(up[0], fresh).forEach(on -> setEnd(level, on.east(4), tail));
-            // looked at soon: the craft sinks by a block in two seconds, and the cell comes then
         }).thenIdle(LAID).thenExecute(() -> {
             assertTrue(helper, CellBlock.isCell(level.getBlockState(fresh.offset(ROCK))) && level.isEmptyBlock(up[0].offset(ROCK)), "an end pulled out against a rock has a cell in it: on the ground " + level.getBlockState(fresh.offset(ROCK)) + ", in flight "
                     + level.getBlockState(up[0].offset(ROCK)) + ", " + craft[0].logicalPose().transformPositionInverse(Vec3.atCenterOf(rock[0])).subtract(Vec3.atCenterOf(up[0].offset(ROCK))) + " from the rock, " + craft[0].logicalPose().orientation());
             String[] told = Stream.of(1, 2).map(n -> HullGameTests.cover(HullGameTests.painter(level, up[0]).holds(AerospaceRegistry.AIRFRAME_COVER.get(), 9), up[0].east(2))).toArray(String[]::new);
             assertTrue(helper, told[1].endsWith("cover.already"), "what the world is in the way of counts as mended: " + List.of(told));
             level.setBlock(rock[0], Blocks.AIR.defaultBlockState(), 3);
+            held[0] = null;
             setEnd(level, up[0].east(4), null);
         }).thenIdle(LAID).thenExecute(() -> {
             setEnd(level, up[0].east(4), tail);
@@ -638,7 +698,7 @@ public final class HullDamageGameTests {
     public static void aBlastInTheCargoDoesNotShrinkTheHull(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos on = helper.absolutePos(new BlockPos(6, 200, 12));
-        AirframeData free = new AirframeData(AirframeData.DEFAULT.hoop(), false, null, null, Cover.CANVAS);
+        AirframeData free = new AirframeData(AirframeData.DEFAULT.hoop(), false, null, null, Cover.CANVAS, null);
         BlockPos.betweenClosedStream(on.offset(5, 1, 0), on.offset(7, 2, 0)).forEach(p -> level.setBlock(p, Blocks.BARREL.defaultBlockState(), 3));
         new HullGameTests.Body("free", 9, Map.of(0, free, 4, free, 8, free)).build(level, on);
         List<Outline> was = new ArrayList<>();

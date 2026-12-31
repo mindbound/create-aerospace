@@ -116,7 +116,7 @@ public final class HullGameTests {
                 AirframeBlockEntity f = all.get(k);
                 boolean turned = AeroPanelFrame.axes(f.getBlockState()).v() != along;
                 AirframeData d = frames.get(first.distManhattan(f.getBlockPos()));
-                f.setData(turned ? new AirframeData(d.hoop(), d.set(), d.end(false), d.end(true), d.cover()) : d);
+                f.setData(turned ? new AirframeData(d.hoop(), d.set(), d.end(false), d.end(true), d.cover(), d.place() == null ? null : -d.place()) : d);
                 f.setWalled(true);
             }
             return all;
@@ -128,7 +128,11 @@ public final class HullGameTests {
     }
 
     static AirframeData data(Outline hoop, End one, End other) {
-        return new AirframeData(hoop, true, one, other, CANVAS);
+        return data(hoop, one, other, null);
+    }
+
+    static AirframeData data(Outline hoop, End one, End other, Integer place) {
+        return new AirframeData(hoop, true, one, other, CANVAS, place);
     }
 
     static Outline round(double wide) {
@@ -144,6 +148,11 @@ public final class HullGameTests {
             new Body("a round nose", 7, Map.of(0, data(round(4), null, new End(16, round(1))), 1, data(round(5.06), null, null), 3, data(round(5.8), null, null), 6, data(round(6), null, null))),
             new Body("a boom", 8, Map.of(0, data(round(5), null, null), 4, data(round(3.4), null, null), 7, data(round(1.2), null, null))),
             new Body("a thin tube", 5, Map.of(0, data(round(1.5), null, null), 4, data(round(1.2), new End(20, round(0.25)), null))),
+            new Body("a fighter", 10, Map.of(0, data(new Outline(30, 34, 8, 6, -8), null, new End(44, round(0.75)), 10), 4, data(new Outline(40, 60, 12, 6, -8), null, null, -24),
+                    5, data(new Outline(38, 40, 8, 6, -6), null, null, 4), 9, data(new Outline(26, 28, 6, 6, 0), new End(40, new Outline(6, 14, 2, 2, 8)), null, -8))), // each hoop pulled along the row
+            new Body("a cabin the row sticks out of", 9, Map.of(0, data(CABIN, null, null, 16), 8, data(CABIN, null, null, -24))),
+            new Body("a pod with one cone", 1, Map.of(0, data(new Outline(24, 24, 6, 6, -4), new End(20, new Outline(12, 12, 3, 3, 2)), null))),
+            new Body("two hoops side by side", 2, Map.of(0, data(new Outline(40, 40, 6, 6, -8), null, null, -4), 1, data(new Outline(40, 40, 6, 6, -8), null, null, 4))),
             new Body("a lone hoop", 1, Map.of(0, data(new Outline(40, 40, 6, 6, -4), new End(24, new Outline(30, 30, 6, 6, 0)), new End(14, new Outline(20, 22, 4, 4, 0))))));
 
     private static final int REACH = 5; // so far a body reaches from its row
@@ -823,7 +832,7 @@ public final class HullGameTests {
     public static void aHoleStaysUntilItIsClosed(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos on = helper.absolutePos(new BlockPos(6, 230, 12)), hole = new BlockPos(5, 1, 2), lost = new BlockPos(0, 1, -2);
-        new Body("a cabin with a bare frame", 9, Map.of(0, data(CABIN, null, null), 4, data(CABIN, null, null), 8, new AirframeData(CABIN, true, null, null, null))).build(level, on);
+        new Body("a cabin with a bare frame", 9, Map.of(0, data(CABIN, null, null), 4, data(CABIN, null, null), 8, new AirframeData(CABIN, true, null, null, null, null))).build(level, on);
         List<AirframeBlockEntity> aboard = new ArrayList<>();
         ServerSubLevel[] craft = {null};
         BlockPos[] up = {null};

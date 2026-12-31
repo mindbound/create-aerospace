@@ -39,13 +39,16 @@ Click an airframe with a wrench in your main hand. Points appear on all hoops of
 | at the top, at the bottom | how far the hoop reaches above and below the row |
 | on the corners | how round the upper two or the lower two are |
 | beside a covered hoop, pink | the sill: where the upper half of a side begins |
+| beside the top one, orange | where the hoop stands along the row |
 | ahead of the first hoop, behind the last one | how long the end is |
 
 The first and the last airframe can have an **end**, up to 3 blocks long: a nose or a tail beyond the row. Pull it out, and it gets points of its own.
 
+A hoop can **move along the row**, up to 1.5 blocks from the middle of its airframe: to where a windshield begins, for example. By itself it stands in the middle, and in the first and the last airframe at the outer face. It never passes the middle between two airframes: where they stand side by side it moves a third of a block at most. An end begins at its hoop and moves with it.
+
 | Key | What it does | When |
 |---|---|---|
-| X | pulls every hoop that has the same size at this point | before you start the pull |
+| X | pulls every hoop that has the same size at this point, but not along the row | before you start the pull |
 | C | goes in quarters of a block | during the pull |
 | Ctrl+Z, Ctrl+Y | undo, redo | |
 
@@ -58,6 +61,7 @@ You can do this on a craft too, and in flight.
 - A spacer weighs 0.15 kpg, an airframe 0.2 kpg and a little for its hoop and its end: 0.5 kpg with a hoop 4 blocks wide and 4 high. Stone would be 2 kpg a block. A body this light usually needs its engine in the nose to [balance](../physics/balance.md).
 - A hoop can be 7 blocks wide and high.
 - Hoops and bars are only drawn, and you can walk through them. A [solid skin](solid_skin.md) stops you. But the air feels the body: without a skin it [drags](../physics/drag.md) as if its hoops were filled with blocks.
+- In a slim body with a cover an airframe isn't drawn where its block would come through the skin. It is still there: hold a wrench and look at the row, and it shows. Spacers are always drawn. Where the body is slimmer than a block, put thinner blocks in the row in their place.
 - Sneak and click with a wrench to pick up an airframe or a spacer. A covered airframe gives you its cover first. On a craft, change it for the other one instead: without this block the craft falls in two.
 - Join the row with Honey Glue before you assemble the craft, like all its other blocks.
 - Two airframes join only if they stand the same way. If one is turned, take it out and put it in again: it then follows its neighbor.

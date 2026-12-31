@@ -5,12 +5,13 @@ import com.simibubi.create.AllBlocks;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
-import io.github.mindbound.createaerospace.AerospaceRegistry;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aero.BodyDrag;
 import io.github.mindbound.createaerospace.aero.Glide;
 import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
+import io.github.mindbound.createaerospace.airframe.Hull;
+import io.github.mindbound.createaerospace.cell.CellBlock;
 import io.github.mindbound.createaerospace.airframe.AirframeData;
 import io.github.mindbound.createaerospace.airframe.AirframeData.End;
 import io.github.mindbound.createaerospace.airframe.Cover;
@@ -96,7 +97,7 @@ public final class BodyDragGameTests {
     private static final Row FUSELAGE = new Row(HOME.offset(-8, -1, 6), Direction.UP, Direction.EAST, 18, Map.of());
 
     private static AirframeData data(@Nullable End one, @Nullable End other, @Nullable Cover cover) {
-        return new AirframeData(HOOP, true, one, other, cover);
+        return new AirframeData(HOOP, true, one, other, cover, null);
     }
 
     /** Four frames, a nose and a tail; {@code covers} from the nose on. */
@@ -185,8 +186,15 @@ public final class BodyDragGameTests {
             BodyDrag covered = WingForces.dragOf(c);
             same(sky, "covered", List.of(), skin, c, covered);
             sky.check(covered.area() < 0.9, "covered it has %.2f m2", covered.area());
-            same(sky, "with a cell of a hull", List.of(), skin, c, put(sky, c, row.at(5).below(), AerospaceRegistry.CELL.get().defaultBlockState()));
-            put(sky, c, row.at(5).below(), Blocks.AIR.defaultBlockState());
+            AirframeBlockEntity frame = (AirframeBlockEntity) sky.level.getBlockEntity(aboard(sky, c, row.at(0)));
+            sky.check(Hull.turn(sky.level, frame, true).done() && sky.level.getBlockState(aboard(sky, c, row.at(3).below())).getBlock() instanceof CellBlock, "the skin isn't solid");
+            same(sky, "with a solid skin", List.of(), skin, c, WingForces.dragOf(sky.ready(c)));
+
+            // frames that aren't drawn, as they would come through a slim skin
+            Outline slim = new Outline(10, 10, 0, 0, 3);
+            Row boom = new Row(HOME.offset(0, -1, 6), Direction.UP, Direction.EAST, 2, Map.of(0, new AirframeData(slim, true, null, null, closed, null), 1, new AirframeData(slim, true, null, null, closed, null)));
+            ServerSubLevel thin = craft(sky, boom, Map.of());
+            same(sky, "slim", List.of(), List.of(hull(boom, -0.5, slim, 1.5, slim, true, 0)), thin, WingForces.dragOf(thin));
 
             List<BodyDrag.Hull> hoops = List.of(hull(row, -3.5, TIP, -0.5, HOOP, false, 0), hull(row, -0.5, HOOP, 17.5, HOOP, false, 0), hull(row, 17.5, HOOP, 20.5, TIP, false, 0));
             BodyDrag bare = set(sky, c, row.with(four(NOSE, NOSE, none)));
@@ -223,8 +231,8 @@ public final class BodyDragGameTests {
             // a lower corner too small for a panel of its own on one hoop, but not on the next: open on both
             Outline sharp = new Outline(32, 32, 0, 4, -4), round = new Outline(32, 32, 0, 12, -4);
             Map<Integer, AirframeData> corner = new TreeMap<>(four(NOSE, NOSE, closed));
-            corner.put(6, new AirframeData(sharp, true, null, null, open(Set.of(Place.LOWER_LEFT), no)));
-            corner.put(11, new AirframeData(round, true, null, null, open(no, Set.of(Place.LOWER_LEFT))));
+            corner.put(6, new AirframeData(sharp, true, null, null, open(Set.of(Place.LOWER_LEFT), no), null));
+            corner.put(11, new AirframeData(round, true, null, null, open(no, Set.of(Place.LOWER_LEFT)), null));
             List<Vector3D> first = ring(row, -0.5, HOOP), second = ring(row, 6, sharp), third = ring(row, 11, round), fourth = ring(row, 17.5, HOOP);
             double ends = 0;
             for (int k : new int[] {10, 11}) {
@@ -252,7 +260,7 @@ public final class BodyDragGameTests {
     public static void bodiesLieAnyWay(GameTestHelper helper) {
         WingForcesGameTests.fly(helper, sky -> {
             Outline low = new Outline(24, 28, 0, 0, -4), half = new Outline(28, 30, 0, 0, -4);
-            Map<Integer, AirframeData> two = Map.of(0, new AirframeData(HOOP, true, null, null, Cover.CANVAS), 5, new AirframeData(low, true, null, null, Cover.CANVAS));
+            Map<Integer, AirframeData> two = Map.of(0, new AirframeData(HOOP, true, null, null, Cover.CANVAS, null), 5, new AirframeData(low, true, null, null, Cover.CANVAS, null));
             for (Row row : List.of(new Row(HOME.offset(1, -1, 2), Direction.UP, Direction.SOUTH, 6, two), new Row(HOME.offset(2, -4, 6), Direction.WEST, Direction.UP, 6, two),
                     new Row(HOME.offset(1, -1, 6), Direction.DOWN, Direction.EAST, 6, two))) {
                 ServerSubLevel c = craft(sky, row, Map.of());
@@ -420,7 +428,7 @@ public final class BodyDragGameTests {
     public static void aBreezeOnTheBodyDoesntRollAPlaneAway(GameTestHelper helper) {
         WingForcesGameTests.fly(helper, sky -> {
             sky.floor(true);
-            Row row = FUSELAGE.with(Map.of(9, new AirframeData(new Outline(112, 112, 0, 0, -4), true, null, null, Cover.CANVAS)));
+            Row row = FUSELAGE.with(Map.of(9, new AirframeData(new Outline(112, 112, 0, 0, -4), true, null, null, Cover.CANVAS, null)));
             ServerSubLevel c = craft(sky, row, Map.of());
             sky.check(WingForces.dragOf(c).area() > 40, "a disc of 49 m2 has %.1f", WingForces.dragOf(c).area());
             WingForcesGameTests.wheels(sky, c, sky.panels(c).getFirst().rel());

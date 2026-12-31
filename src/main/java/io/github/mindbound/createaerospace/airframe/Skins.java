@@ -48,7 +48,7 @@ public final class Skins {
 
     /** Where the skin begins at this frame, along the row as {@link Look#plane}: where its body ends, a little before the hoop. */
     private static double near(Look look) {
-        return look.plane() + Math.signum(look.plane()) * OFF;
+        return look.plane() + look.outward() * OFF;
     }
 
     /** Where it goes to on a side. */
@@ -100,6 +100,16 @@ public final class Skins {
         Sheet s = startsAt(look, k) == zb > za ? Sheet.strip(a.get(low), a.get(high), za, b.get(low), b.get(high), zb) : Sheet.strip(b.get(low), b.get(high), zb, a.get(low), a.get(high), za);
         return s == null || !isThere(a, b, k) ? null
                 : s.with(List.of(at(a.get(k), za), at(a.get(m), za), at(b.get(m), zb), at(b.get(k), zb)));
+    }
+
+    /** The outline that a skin has the share {@code t} of the way from one to another. */
+    public static List<double[]> between(List<double[]> a, List<double[]> b, double t) {
+        List<double[]> out = new ArrayList<>();
+        for (int k = 0; k < a.size(); k++) {
+            double[] p = a.get(k), q = b.get(k);
+            out.add(new double[] {p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t});
+        }
+        return out;
     }
 
     /** Whether the strip after point k has any width between two outlines: that at the top of a round body has none. */

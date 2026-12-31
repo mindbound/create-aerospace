@@ -82,7 +82,7 @@ public final class AerospaceRegistry {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Wires.Laying>> LAYING =
             COMPONENTS.registerComponentType("laying", b -> b.networkSynchronized(Wires.Laying.STREAM_CODEC));
 
-    public static final DeferredBlock<Block> AIRFRAME_SPACER = BLOCKS.register("airframe_spacer", () -> new Block(AirframeBlock.spacerProperties()));
+    public static final DeferredBlock<Block> AIRFRAME_SPACER = BLOCKS.register("airframe_spacer", () -> new Block(AirframeBlock.defaultProperties()));
     public static final DeferredItem<AirframeItem> AIRFRAME_SPACER_ITEM = ITEMS.register("airframe_spacer", () -> new AirframeItem(AIRFRAME_SPACER.get(), new Item.Properties()));
     public static final DeferredBlock<AirframeBlock> AIRFRAME = BLOCKS.register("airframe", () -> new AirframeBlock(AirframeBlock.defaultProperties()));
     public static final DeferredItem<AirframeItem> AIRFRAME_ITEM = ITEMS.register("airframe", () -> new AirframeItem(AIRFRAME.get(), new Item.Properties()));

@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * A frame as it stands in a body: the plain cube of its model file, and round it, as block quads that belong to none of its sides, its hoop, its half of the bars to the
@@ -61,15 +62,20 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
         return data.get(AirframeBlockEntity.LOOK) instanceof Look.Drawn drawn ? made(drawn).types : ChunkRenderTypeSet.of(RenderType.solid());
     }
 
-    private record Made(AirframeModel by, Map<RenderType, List<BakedQuad>> quads, ChunkRenderTypeSet types) {}
+    private record Made(AirframeModel by, Map<RenderType, List<BakedQuad>> quads, ChunkRenderTypeSet types, boolean cube) {}
 
     @Override
     public @NotNull List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, @NotNull RandomSource rand, @NotNull ModelData data, @Nullable RenderType type) {
         Look.Drawn drawn = data.get(AirframeBlockEntity.LOOK);
-        if (drawn == null || type == null) { // no look: in hand; no type: the cracks while it is broken
+        if (drawn == null || type == null && made(drawn).cube) { // no look: in hand; no type: the cracks while it is broken
             return super.getQuads(state, side, rand, data, type);
         }
-        return side == null ? made(drawn).quads.getOrDefault(type, List.of()) : type == RenderType.solid() ? super.getQuads(state, side, rand, data, type) : List.of();
+        if (type == null && made(drawn).quads.values().stream().anyMatch(q -> !q.isEmpty())) {
+            return side == null ? made(drawn).quads.values().stream().flatMap(List::stream).toList() : List.of();
+        } else if (type == null) { // of a hull's thick skin a frame draws nothing
+            return super.getQuads(state, side, rand, data, null);
+        }
+        return side == null ? made(drawn).quads.getOrDefault(type, List.of()) : type == RenderType.solid() && made(drawn).cube ? super.getQuads(state, side, rand, data, type) : List.of();
     }
 
     private Made made(Look.Drawn drawn) {
@@ -78,7 +84,7 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
         }
         Map<RenderType, List<BakedQuad>> quads = new Painter(drawn.look).draw(drawn.look.walled() && drawn.look.solid());
         quads.computeIfAbsent(RenderType.solid(), t -> List.of()); // the cube's
-        Made made = new Made(this, quads, ChunkRenderTypeSet.of(quads.keySet()));
+        Made made = new Made(this, quads, ChunkRenderTypeSet.of(quads.keySet()), drawn.look.showsCube());
         drawn.quads = made;
         return made;
     }
@@ -190,14 +196,15 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
          */
         private void ring(Outline at, Outline to, double z, double toZ, double thick, boolean whole, boolean one, boolean end) {
             double t = thick / Math.abs(toZ - z), z1 = z + (toZ - z) * t;
-            List<double[]> outer = at.points(Skins.OFF), inner = at.points(Skins.OFF + HOOP), outer1 = between(outer, to.points(Skins.OFF), t), inner1 = between(inner, to.points(Skins.OFF + HOOP), t);
+            List<double[]> outer = at.points(Skins.OFF), inner = at.points(Skins.OFF + HOOP), outer1 = Skins.between(outer, to.points(Skins.OFF), t), inner1 = Skins.between(inner, to.points(Skins.OFF + HOOP), t);
             for (int k = 0; k < outer.size(); k++) {
                 if (kinds(one)[k] == null || isGone(one, k, 1, end)) {
                     continue;
                 }
                 int m = (k + 1) % outer.size();
                 double[] a = outer.get(k), b = outer.get(m), c = inner.get(k), d = inner.get(m), a1 = outer1.get(k), b1 = outer1.get(m), c1 = inner1.get(k), d1 = inner1.get(m);
-                Vector3d middle = new Vector3d((a[0] + b[0] + c[0] + d[0]) / 4, (a[1] + b[1] + c[1] + d[1]) / 4, (z + z1) / 2);
+                Vector3d middle = new Vector3d(0, 0, (z + z1) / 2);
+                Stream.of(a, b, c, d, a1, b1, c1, d1).forEach(p -> middle.add(p[0] / 8, p[1] / 8, 0));
                 if (kind(one, k, 1) != Kind.SKIN || isCap(one)) { // under the skin nobody sees it, and from far away it would flicker through
                     wood(Sheet.strip(a, b, z, a1, b1, z1), middle);
                 }
@@ -219,14 +226,6 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
             return kind(one, k, way) == Kind.OPEN && (end ? kind(one, Cover.Place.CAP) : kind(!one, k, way)) == Kind.OPEN;
         }
 
-        private static List<double[]> between(List<double[]> a, List<double[]> b, double t) {
-            List<double[]> out = new ArrayList<>();
-            for (int k = 0; k < a.size(); k++) {
-                out.add(new double[] {a.get(k)[0] + (b.get(k)[0] - a.get(k)[0]) * t, a.get(k)[1] + (b.get(k)[1] - a.get(k)[1]) * t});
-            }
-            return out;
-        }
-
         /**
          * The long bars from this hoop to another, the first {@code share} of them: at the corners, under the skin, and in it wherever a window or an opening ends. Both halves
          * of one count their grain from the same end.
@@ -241,9 +240,10 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
                     continue; // of points in one place the first has the rim
                 }
                 double[] a = from.points(0).get(k), b = to.points(0).get(k);
-                double steep = Math.hypot(1, Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.abs(far - plane)), thick = !rim ? BAR : k == 6 || k == 13 ? SILL : RIM;
+                double steep = Math.hypot(1, Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.abs(far - plane));
+                double thick = !rim ? BAR : k == 6 || k == 13 ? SILL : RIM;
                 if (!rim) { // its edge just under the skin's
-                    double under = Skins.OFF + BAR * Math.sqrt(0.5) * steep;
+                    double under = Skins.OFF + thick * Math.sqrt(0.5) * steep;
                     if (after == Kind.SKIN && under > Math.min(0.4, Math.min(Math.min(from.width(), from.height()), Math.min(to.width(), to.height())) / 32.0)) {
                         continue; // no room for it: under a skin as flat as a lid, or in a tip smaller than itself
                     }
@@ -252,8 +252,12 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
                     b = to.points(under).get(k);
                 }
                 Vector3d p = new Vector3d(a[0], a[1], plane), q = new Vector3d(b[0], b[1], far);
-                // its ends lie in the hoops; a rim, half of it outside them, goes on with that of the next bay
-                double way = Math.signum(far - plane) * 0.02, start = rim && isRim(!one, k) ? plane : plane + way, stop = share < 1 ? plane + (far - plane) * share : far - way;
+                // its ends lie in the hoops; a rim, half of it outside them, goes on with that of the next bay, but cut off square to the row a steep one would stand out over the larger hoop: it ends where only its outer edge comes to it
+                double sign = Math.signum(far - plane), over = rim ? thick / 2 * Math.sqrt(1 - 1 / (steep * steep)) : 0, way = sign * Math.max(0.02, over);
+                double start = rim && isRim(!one, k) ? plane + sign * over : plane + way, stop = share < 1 ? plane + (far - plane) * share : far - way;
+                if ((stop - start) * sign <= 0) {
+                    continue; // no room for it
+                }
                 Vector3d middle = new Vector3d(p).lerp(q, ((start + stop) / 2 - plane) / (far - plane));
                 for (Sheet s : back ? Sheet.bar(q, p, thick, start, stop) : Sheet.bar(p, q, thick, start, stop)) {
                     wood(s, middle);
@@ -291,8 +295,10 @@ public final class AirframeModel extends BakedModelWrapper<BakedModel> {
             return mix(look.light() & 0xFFFF, s.light() & 0xFFFF, t) | mix(look.light() >>> 16, s.light() >>> 16, t) << 16;
         }
 
+        // the game draws nothing darker than its own cell is, a level less than the brightest beside it: so in the middle, where the two halves meet, it is no darker than that for either
         private static int mix(int a, int b, double t) {
-            return (int) Math.round(a + (b - a) * t);
+            double middle = Math.max((a + b) / 2.0, Math.max(a, b) - 16);
+            return (int) Math.round(t < 0.5 ? a + (middle - a) * 2 * t : middle + (b - middle) * (2 * t - 1));
         }
 
         private Vector3d turn(Vector3d p) {

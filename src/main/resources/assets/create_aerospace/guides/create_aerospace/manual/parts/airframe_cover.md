@@ -34,7 +34,7 @@ You keep the block. Everything that the click will change lights up. The keys X 
 
 - **Glass** makes a window. Stained glass does too.
 - An **open panel** is a cockpit, a door or a hatch. An open one remembers what it was made of.
-- A window or an opening is as long as the space between its two airframes. Put an airframe where it should end.
+- A window or an opening is as long as the space between its two hoops. Put an airframe where it should end, and pull its hoop to the exact place.
 
 **Take the wrench out of your off hand** when you are done, or your next clicks change panels.
 

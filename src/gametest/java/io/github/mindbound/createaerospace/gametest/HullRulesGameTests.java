@@ -43,13 +43,23 @@ public final class HullRulesGameTests {
     /** A cabin whose skin runs a pixel inside of the cells round its room. */
     private static final Body TIGHT = new Body("a tight cabin", 5, Map.of(0, HullGameTests.data(new Outline(46, 46, 3, 3, 1), null, null), 4, HullGameTests.data(new Outline(46, 46, 3, 3, 1), null, null)));
 
-    private static List<Station> stations(Map<Integer, AirframeData> frames, boolean solid) {
+    static List<Station> stations(Map<Integer, AirframeData> frames, boolean solid) {
         AeroPanelFrame.Axes axes = AeroPanelFrame.axes(AirframeGameTests.frame(Direction.UP, Direction.EAST, false));
         List<Integer> at = frames.keySet().stream().sorted().toList();
-        Look.Side none = new Look.Side(0, null, false, 0);
-        return IntStream.range(0, at.size()).mapToObj(i -> new Station(BlockPos.ZERO.relative(axes.v(), at.get(i)), new Look(axes, frames.get(at.get(i)),
-                i + 1 < at.size() ? new Look.Side(at.get(i + 1) - at.get(i), frames.get(at.get(i + 1)).hoop(), i + 2 == at.size(), 0) : none,
-                i > 0 ? new Look.Side(at.get(i) - at.get(i - 1), frames.get(at.get(i - 1)).hoop(), i == 1, 0) : none, 0, true, solid))).toList();
+        double[] planes = new double[at.size()];
+        List<Station> out = List.of();
+        for (int round = 0; round < 2; round++) { // where a hoop stands doesn't go by where the next ones do
+            out = IntStream.range(0, at.size()).mapToObj(i -> new Station(BlockPos.ZERO.relative(axes.v(), at.get(i)), new Look(axes, frames.get(at.get(i)), side(frames, at, planes, i, 1), side(frames, at, planes, i, -1), 0, true, solid, false))).toList();
+            for (int i = 0; i < planes.length; i++) {
+                planes[i] = out.get(i).look().plane();
+            }
+        }
+        return out;
+    }
+
+    private static Look.Side side(Map<Integer, AirframeData> frames, List<Integer> at, double[] planes, int i, int way) {
+        int n = i + way;
+        return n < 0 || n >= at.size() ? new Look.Side(0, null, false, 0, 0) : new Look.Side(Math.abs(at.get(n) - at.get(i)), frames.get(at.get(n)).hoop(), n == 0 || n == at.size() - 1, 0, way * planes[n]);
     }
 
     /** One place, and what is in all others. */
@@ -161,6 +171,27 @@ public final class HullRulesGameTests {
             BlockPos belly = torch.below(), floor = torch.above(); // it stood on the ground, and its floor lies over it
             Set<BlockPos> under = Hull.torn(body, put(Hull.Place.FREE, floor, put(Hull.Place.HUNG, torch, put(Hull.Place.MISSING, belly, q -> inFlight(room, q)))));
             assertTrue(helper, under.equals(Set.of(belly)), "under a torch below a floor the belly at " + belly + " stays open in flight: " + under);
+        }
+        helper.succeed();
+    }
+
+    /** Thick pieces leave out the sides at which they go on into each other at a hoop, but not at a waist: there one looks between them from inside. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void thickPiecesShowTheirSidesAtAWaist(GameTestHelper helper) {
+        for (boolean waist : new boolean[] {false, true}) {
+            AirframeData ends = HullGameTests.data(HullGameTests.round(waist ? 2.5 : 1.5), null, null), middle = HullGameTests.data(HullGameTests.round(waist ? 1.5 : 2.5), null, null);
+            int[] at = {0, 0}; // sides at the middle hoop: all, and those left out
+            Hull.cells(stations(Map.of(0, ends, 4, middle, 8, ends), true), HullRulesGameTests::free).forEach((p, c) -> c.skins().stream().filter(k -> k.isSkin() && k.seen()).forEach(k -> {
+                List<double[]> corners = k.sheet().polygon();
+                for (int i = 0; i < corners.size(); i++) {
+                    double[] a = corners.get(i), b = corners.get((i + 1) % corners.size());
+                    if (Math.abs(p.getX() + k.sheet().at(a[0], a[1]).x - 4.5) < 1e-6 && Math.abs(p.getX() + k.sheet().at(b[0], b[1]).x - 4.5) < 1e-6) {
+                        at[0]++;
+                        at[1] += k.joined() >> i & 1;
+                    }
+                }
+            }));
+            assertTrue(helper, at[0] > 20 && at[1] == (waist ? 0 : at[0]), (waist ? "at a waist " : "where it is widest ") + at[1] + " of " + at[0] + " sides are left out");
         }
         helper.succeed();
     }

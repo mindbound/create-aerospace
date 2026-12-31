@@ -102,6 +102,9 @@ record CraftBody(List<BodyDrag.Box> boxes, List<BodyDrag.Hull> hulls) {
                 if (!state.isAir() && !CellBlock.isCell(state)) { // the frames that laid it speak for a hull
                     boolean free = isFree(state);
                     BlockPos pos = corner.offset(i & 15, i >> 8, i >> 4 & 15), p = pos.subtract(origin);
+                    if (level.getBlockEntity(pos) instanceof AirframeBlockEntity f && !Look.of(f).showsCube()) {
+                        continue; // it isn't seen outside the skin
+                    }
                     for (AABB b : state.getCollisionShape(level, pos).toAabbs()) {
                         // a fence stops one who jumps, half a block over what there is of it
                         out.add(new BodyDrag.Box(new Vector3D(p.getX() + Math.max(0, b.minX), p.getY() + Math.max(0, b.minY), p.getZ() + Math.max(0, b.minZ)),

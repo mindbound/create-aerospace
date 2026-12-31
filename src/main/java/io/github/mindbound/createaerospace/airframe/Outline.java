@@ -73,7 +73,7 @@ public record Outline(int width, int height, int upper, int lower, int bottom, i
         return Math.min(width, height) / 2;
     }
 
-    /** With one number changed as far as it goes. A hoop, unlike an end, keeps 4 pixels of its row's cell: its frame is drawn inside it. */
+    /** With one number changed as far as it goes. A hoop, unlike an end, keeps 4 pixels of its row's cell: it goes round its frame, or through it where that isn't drawn. */
     public Outline with(Grip grip, int value, boolean hoop) {
         return switch (grip) {
             case WIDTH -> new Outline(Mth.clamp(value, LEAST, MOST), height, upper, lower, bottom, sill);

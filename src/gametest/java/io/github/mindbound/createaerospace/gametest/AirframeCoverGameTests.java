@@ -211,7 +211,7 @@ public final class AirframeCoverGameTests {
             level.setBlock(on, WAYS.get(n % 4), 3);
             level.setBlock(on.east(5), WAYS.get(n / 4 % 4), 3);
             AirframeBlockEntity a = at(level, on), b = at(level, on.east(5));
-            a.setData(new AirframeData(any(r, true), true, new End(r.nextInt(49), any(r, false)), new End(r.nextInt(49), any(r, false)), marked(r)));
+            a.setData(new AirframeData(any(r, true), true, new End(r.nextInt(49), any(r, false)), new End(r.nextInt(49), any(r, false)), marked(r), null));
             b.setData(set(any(r, true)));
             Clicker player = new Clicker(level, on.south(3));
             player.holds(COVER, 1).click(on.east(5), Direction.UP, Vec3.atCenterOf(on.east(5)), false);
@@ -281,8 +281,8 @@ public final class AirframeCoverGameTests {
         for (BlockState way : WAYS) {
             level.setBlock(on, way, 3);
             AirframeBlockEntity f = at(level, on);
-            f.setData(new AirframeData(CABIN, true, new End(20, CABIN.half()), new End(20, CABIN.half()), Cover.CANVAS));
-            at(level, on.east(5)).setData(new AirframeData(new Outline(80, 70, 20, 10, -8), true, null, null, Cover.CANVAS));
+            f.setData(new AirframeData(CABIN, true, new End(20, CABIN.half()), new End(20, CABIN.half()), Cover.CANVAS, null));
+            at(level, on.east(5)).setData(new AirframeData(new Outline(80, 70, 20, 10, -8), true, null, null, Cover.CANVAS, null));
             Look look = Look.of(f);
             for (int k = 0; k < 64; k++) {
                 double angle = Math.PI * 2 * k / 64 + 0.01, middle = 1.5;
@@ -320,9 +320,9 @@ public final class AirframeCoverGameTests {
         BlockPos on = helper.absolutePos(new BlockPos(4, 2, 8));
         AirframeBlockEntity f = row(level, on, 6, 0, 5).getFirst(), lone = row(level, on.south(4), 1, 0).getFirst();
         Outline box = new Outline(40, 40, 0, 0, -4), tip = new Outline(12, 16, 0, 0, 4);
-        f.setData(new AirframeData(box, true, new End(20, tip), new End(20, tip), Cover.CANVAS));
-        at(level, on.east(5)).setData(new AirframeData(box, true, null, null, Cover.CANVAS));
-        lone.setData(new AirframeData(box, true, null, null, Cover.CANVAS));
+        f.setData(new AirframeData(box, true, new End(20, tip), new End(20, tip), Cover.CANVAS, null));
+        at(level, on.east(5)).setData(new AirframeData(box, true, null, null, Cover.CANVAS, null));
+        lone.setData(new AirframeData(box, true, null, null, Cover.CANVAS, null));
         double off = Skins.OFF, plane = Look.of(f).plane();
         int seen = 0;
         for (Skins.Piece p : Skins.of(Look.of(f))) {
@@ -341,6 +341,9 @@ public final class AirframeCoverGameTests {
         assertTrue(helper, seen == 3, seen + " pieces looked at");
         List<Double> caps = Skins.of(Look.of(lone)).stream().map(p -> p.sheet().o().z).sorted().toList();
         assertTrue(helper, caps.size() == 2 && Math.abs(caps.get(1) - caps.get(0) - Skins.HOOP - 2 * off) < 1e-9 && Math.abs(caps.get(1) + caps.get(0)) < 1e-9, "a lone frame's caps are at " + caps);
+        Look in = HullRulesGameTests.stations(Map.of(0, HullGameTests.data(HullGameTests.round(1), null, null, 24), 4, HullGameTests.data(HullGameTests.round(1), null, null)), true).getFirst().look(); // its hoop pulled into the body
+        List<Double> cap = Skins.of(in).stream().filter(p -> p.place() == Place.CAP).map(p -> p.sheet().o().z).toList();
+        assertTrue(helper, cap.size() == 1 && in.plane() * in.outward() < 0 && Math.abs(cap.getFirst() - in.plane() - in.outward() * off) < 1e-9, "the cap of a hoop at " + in.plane() + " is at " + cap);
         helper.succeed();
     }
 
@@ -430,8 +433,8 @@ public final class AirframeCoverGameTests {
         for (BlockState way : WAYS) {
             row(level, on, 9, 0, 8);
             Cover left = marked(r), right = marked(r);
-            at(level, on).setData(new AirframeData(CABIN, true, null, null, left));
-            at(level, on.east(8)).setData(new AirframeData(CABIN, true, null, null, right));
+            at(level, on).setData(new AirframeData(CABIN, true, null, null, left, null));
+            at(level, on.east(8)).setData(new AirframeData(CABIN, true, null, null, right, null));
             level.setBlock(on.east(4), way, 3);
             level.setBlock(on.east(12), way, 3);
             for (int k = 9; k < 12; k++) {
@@ -474,7 +477,7 @@ public final class AirframeCoverGameTests {
         BlockPos on = helper.absolutePos(new BlockPos(3, 2, 8));
         List<AirframeBlockEntity> f = row(level, on, 9, 0, 4, 8);
         for (AirframeBlockEntity g : f) {
-            g.setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS));
+            g.setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS, null));
         }
         Clicker player = new Clicker(level, on.south(2));
         player.holds(WRENCH, 1);
@@ -499,7 +502,7 @@ public final class AirframeCoverGameTests {
             assertTrue(helper, dropped(level, first, COVER) == 1 && dropped(level, first, AerospaceRegistry.AIRFRAME_ITEM.get()) == 1, "broken: " + dropped(level, first, COVER));
             // one of a newer Aerospace too
             level.setBlock(first, EAST, 3);
-            at(level, first).setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS));
+            at(level, first).setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS, null));
             CompoundTag newer = data(at(level, first));
             newer.putInt("Version", 9);
             load(level, at(level, first), newer);
@@ -508,7 +511,7 @@ public final class AirframeCoverGameTests {
             assertTrue(helper, dropped(level, first, COVER) == 2, "a newer Aerospace's cover is lost");
             // in creative nothing comes back, nor from a bare one
             level.setBlock(first, EAST, 3);
-            at(level, first).setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS));
+            at(level, first).setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS, null));
             player.getInventory().clearContent();
             player.setGameMode(GameType.CREATIVE);
             player.holds(WRENCH, 1).click(first, Direction.UP, Vec3.atCenterOf(first), true);
@@ -518,7 +521,7 @@ public final class AirframeCoverGameTests {
             for (int n = 0; n < 40; n++) {
                 BlockPos p = on.offset(n % 8, 5, 4 + n / 8);
                 level.setBlock(p, EAST, 2);
-                at(level, p).setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS));
+                at(level, p).setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS, null));
             }
             level.explode(null, on.getX() + 4, on.getY() + 7.5, on.getZ() + 6, 4, Level.ExplosionInteraction.BLOCK);
             long gone = BlockPos.betweenClosedStream(on.offset(0, 5, 4), on.offset(7, 5, 8)).filter(p -> level.getBlockState(p).isAir()).count();
@@ -549,7 +552,7 @@ public final class AirframeCoverGameTests {
 
     private static List<AirframeBlockEntity> covered(ServerLevel level, BlockPos on, Outline hoop) {
         List<AirframeBlockEntity> f = row(level, on, 13, 0, 4, 8, 12);
-        f.forEach(g -> g.setData(new AirframeData(hoop, true, null, null, Cover.CANVAS)));
+        f.forEach(g -> g.setData(new AirframeData(hoop, true, null, null, Cover.CANVAS, null)));
         return f;
     }
 
@@ -561,7 +564,7 @@ public final class AirframeCoverGameTests {
         List<AirframeBlockEntity> f = covered(level, on, CABIN);
         level.setBlock(on.east(8), WEST, 3); // sees left and right the other way round
         AirframeBlockEntity a = f.get(0), b = f.get(1), c = at(level, on.east(8)), d = f.get(3);
-        c.setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS));
+        c.setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS, null));
         Panel canvas = new Panel(null, false), open = new Panel(null, true), glass = new Panel(Blocks.GLASS, false);
         ServerPlayer hand = painter(helper, on.east(4), Items.AIR), glazier = painter(helper, on.east(4), Items.GLASS), painter = painter(helper, on.east(4), Items.RED_WOOL), draper = painter(helper, on.east(4), COVER);
         assertTrue(helper, AirframeNetwork.handle(hand, paint(b, true, Place.RIGHT, false)) == 2 && panel(b, true, Place.RIGHT).equals(open) && panel(c, true, Place.LEFT).equals(open), "opened: " + b.getData() + ", " + c.getData());
@@ -598,8 +601,8 @@ public final class AirframeCoverGameTests {
         // an end is one frame's; sneaking opens no more than that
         assertTrue(helper, AirframeNetwork.handle(hand, paint(a, false, Place.CAP, true)) == 1 && panel(a, false, Place.CAP).open() && !panel(d, true, Place.CAP).open() && !panel(a, true, Place.CAP).open(), "a cap: " + a.getData());
         // what doesn't show by itself goes along with what does
-        a.setData(new AirframeData(Outline.ROW, true, null, null, Cover.CANVAS));
-        b.setData(new AirframeData(Outline.ROW, true, null, null, Cover.CANVAS));
+        a.setData(new AirframeData(Outline.ROW, true, null, null, Cover.CANVAS, null));
+        b.setData(new AirframeData(Outline.ROW, true, null, null, Cover.CANVAS, null));
         AirframeNetwork.handle(painter, paint(a, true, Place.TOP, false));
         AirframeNetwork.handle(glazier, paint(a, true, Place.LEFT_LOW, false));
         for (Place p : Place.values()) {
@@ -673,7 +676,7 @@ public final class AirframeCoverGameTests {
         assertTrue(helper, go.apply(false).skipped() == 1 && a.getData().hoop().width() == 80, "a pull is undone over another's");
         a.setData(a.getData().withHoop(CABIN, true));
         assertTrue(helper, go.apply(true).restored() == 1 && a.getData().hoop().width() == 60 && isCovered(a), "a pull redone: " + a.getData());
-        assertTrue(helper, go.apply(false).restored() == 1 && a.getData().equals(new AirframeData(CABIN, true, null, null, Cover.CANVAS)), "undone it takes the cover: " + a.getData());
+        assertTrue(helper, go.apply(false).restored() == 1 && a.getData().equals(new AirframeData(CABIN, true, null, null, Cover.CANVAS, null)), "undone it takes the cover: " + a.getData());
         go.apply(true);
         assertTrue(helper, go.apply(true).restored() == 2 && panel(b, false, Place.TOP).material() == Blocks.GLASS, "paint redone: " + b.getData());
         b.setData(b.getData().withCover(null)); // taken off since
@@ -796,7 +799,7 @@ public final class AirframeCoverGameTests {
         ServerLevel level = helper.getLevel();
         BlockPos on = helper.absolutePos(new BlockPos(6, 2, 8));
         AirframeBlockEntity f = row(level, on, 1, 0).getFirst();
-        f.setData(new AirframeData(CABIN, false, null, null, Cover.CANVAS));
+        f.setData(new AirframeData(CABIN, false, null, null, Cover.CANVAS, null));
         ServerPlayer one = AeroPanelNetworkGameTests.playerWithWrench(helper, BlockPos.ZERO), other = AeroPanelNetworkGameTests.playerWithWrench(helper, BlockPos.ZERO);
         for (ServerPlayer p : List.of(one, other)) {
             p.moveTo(on.getX() + 0.5, on.getY(), on.getZ() - 1.5, 0, 30);
@@ -856,7 +859,7 @@ public final class AirframeCoverGameTests {
         AirframeBlockEntity f = row(level, on, 1, 0).getFirst(), g = row(level, on.south(4), 1, 0).getFirst();
         Random r = new Random(9);
         for (int n = 0; n < 200; n++) {
-            AirframeData d = new AirframeData(any(r, true), true, null, new End(3, any(r, false)), marked(r));
+            AirframeData d = new AirframeData(any(r, true), true, null, new End(3, any(r, false)), marked(r), null);
             f.setData(d);
             load(level, g, data(f));
             assertTrue(helper, g.getData().equals(d) && !g.hasKeptData(), "saved " + d + ", loaded " + g.getData());
@@ -871,7 +874,7 @@ public final class AirframeCoverGameTests {
         first.putBoolean("Set", true);
         load(level, g, first);
         assertTrue(helper, g.getData().equals(set(CABIN)) && !g.hasKeptData(), "the first version's: " + g.getData());
-        f.setData(new AirframeData(CABIN, true, null, null, new Cover(new Skin(Stream.of(Place.values()).map(p -> new Panel(p == Place.TOP ? Blocks.STONE : Blocks.GLASS, p == Place.LEFT)).toList()), Cover.CANVAS.other())));
+        f.setData(new AirframeData(CABIN, true, null, null, new Cover(new Skin(Stream.of(Place.values()).map(p -> new Panel(p == Place.TOP ? Blocks.STONE : Blocks.GLASS, p == Place.LEFT)).toList()), Cover.CANVAS.other()), null));
         CompoundTag good = data(f);
         assertTrue(helper, good.getCompound("Cover").getList("Blocks", Tag.TAG_STRING).size() == 2, "saved as " + good);
         CompoundTag gone = good.copy();
@@ -902,7 +905,7 @@ public final class AirframeCoverGameTests {
         row(level, on, 6, 0, 3, 5);
         level.setBlock(on.east(3), WEST, 3);
         for (BlockPos p : frames) {
-            at(level, on.offset(p)).setData(new AirframeData(any(r, true), true, new End(9, any(r, false)), new End(12, any(r, false)), null));
+            at(level, on.offset(p)).setData(new AirframeData(any(r, true), true, new End(9, any(r, false)), new End(12, any(r, false)), null, null));
         }
         at(level, on).setData(at(level, on).getData().withCover(marked(r)));
         at(level, on.east(5)).setData(at(level, on.east(5)).getData().withCover(marked(r)));
@@ -961,8 +964,8 @@ public final class AirframeCoverGameTests {
         for (Case c : cases) {
             BlockPos p = on.offset(0, cases.indexOf(c), 0);
             List<AirframeBlockEntity> f = row(level, p, c.length + 1, 0, c.length);
-            f.get(0).setData(new AirframeData(c.hoop, true, null, c.end, c.cover));
-            f.get(1).setData(new AirframeData(c.there, true, null, c.end, c.cover));
+            f.get(0).setData(new AirframeData(c.hoop, true, null, c.end, c.cover, null));
+            f.get(1).setData(new AirframeData(c.there, true, null, c.end, c.cover, null));
         }
         helper.startSequence().thenIdle(2 * LOOKED).thenExecute(() -> {
             for (Case c : cases) {

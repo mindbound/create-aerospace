@@ -220,12 +220,12 @@ public final class HullChangeGameTests {
                 assertTrue(helper, told.endsWith("cover.done.solid"), how.get(k) + ": " + told);
             }
             AirframeBlockEntity nose = aboard.get(2).getFirst(), end = aboard.get(3).getLast();
-            nose.setData(new AirframeData(nose.getData().hoop(), true, null, new AirframeData.End(44, HullGameTests.round(1)), nose.getData().cover()));
+            nose.setData(new AirframeData(nose.getData().hoop(), true, null, new AirframeData.End(44, HullGameTests.round(1)), nose.getData().cover(), null));
             level.setBlock(aboard.get(2).getLast().getBlockPos(), AerospaceRegistry.AIRFRAME_SPACER.get().defaultBlockState(), 3);
             List<BlockPos> cap = Hull.laidBy(level, end.getBlockPos()).stream().filter(p -> p.getX() > end.getBlockPos().getX()).toList();
             assertTrue(helper, cap.size() > 8, "an open end has no cells");
             cap.forEach(p -> level.setBlock(p, Blocks.AIR.defaultBlockState(), 2)); // as if they had come off
-            at(level, first.get(6).east(8)).setData(new AirframeData(CABIN, true, new AirframeData.End(40, new Outline(24, 24, 6, 6, 4)), null, Cover.CANVAS));
+            at(level, first.get(6).east(8)).setData(new AirframeData(CABIN, true, new AirframeData.End(40, new Outline(24, 24, 6, 6, 4)), null, Cover.CANVAS, null));
             for (int k : new int[] {4, 5, 6}) { // the craft is put away right then
                 BlockPos last = first.get(k).east(k == 6 ? 8 : 4);
                 BlockState state = level.getBlockState(last);
@@ -352,7 +352,7 @@ public final class HullChangeGameTests {
             assertTrue(helper, !(level.getBlockEntity(light.east(8)) instanceof AirframeBlockEntity) && List.of(0, 4).stream().noneMatch(x -> at(level, light.east(x)).getData().cover().side(true).at(Place.CAP).open()
                     || at(level, light.east(x)).getData().cover().side(false).at(Place.CAP).open()), "a light body has an open end");
             level.setBlock(solid.east(4), AirframeGameTests.EAST, 3);
-            at(level, solid.east(4)).setData(new AirframeData(CABIN, true, null, null, null));
+            at(level, solid.east(4)).setData(new AirframeData(CABIN, true, null, null, null, null));
         }).thenIdle(LAID).thenExecute(() -> {
             assertTrue(helper, level.isEmptyBlock(far) && level.isEmptyBlock(near), "no holes");
             Clicker player = HullGameTests.painter(level, solid);
@@ -416,7 +416,7 @@ public final class HullChangeGameTests {
         for (boolean wide : new boolean[] {true, false}) {
             Runnable build = () -> HullGameTests.BODIES.getFirst().build(level, on).forEach(f -> {
                 boolean last = f.getBlockPos().equals(on.east(8)) && !wide, one = AeroPanelFrame.axes(f.getBlockState()).v() == Direction.EAST;
-                f.setData(new AirframeData(wide ? new Outline(112, 88, 20, 14, -4) : CABIN, true, last && one ? nose : null, last && !one ? nose : null, Cover.CANVAS));
+                f.setData(new AirframeData(wide ? new Outline(112, 88, 20, 14, -4) : CABIN, true, last && one ? nose : null, last && !one ? nose : null, Cover.CANVAS, null));
                 f.setWalled(false);
             });
             build.run();
@@ -444,7 +444,7 @@ public final class HullChangeGameTests {
     public static void aHoopThatShrinksAboardLeavesNoGap(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos on = helper.absolutePos(new BlockPos(6, 60, 12));
-        AirframeData free = new AirframeData(AirframeData.DEFAULT.hoop(), false, null, null, Cover.CANVAS);
+        AirframeData free = new AirframeData(AirframeData.DEFAULT.hoop(), false, null, null, Cover.CANVAS, null);
         BlockPos.betweenClosed(on.offset(3, 1, 0), on.offset(5, 2, 0)).forEach(p -> level.setBlock(p, Blocks.BARREL.defaultBlockState(), 3));
         BlockPos.betweenClosed(on.offset(0, 0, 1), on.offset(8, 1, 2)).forEach(p -> level.setBlock(p, Blocks.BEDROCK.defaultBlockState(), 3)); // which no craft takes along here
         List<AirframeBlockEntity> aboard = new ArrayList<>(), ground = new Body("free", 9, Map.of(0, free, 4, free, 8, free)).build(level, on);
@@ -459,6 +459,48 @@ public final class HullChangeGameTests {
         }).thenIdle(LAID).thenExecute(() -> all[0] = true).thenIdle(3 * LAID).thenExecute(() -> {
             assertTrue(helper, aboard.size() == 3 && aboard.stream().allMatch(f -> f.getData().hoop().width() < wide[0]), "aboard the hoops are as wide as with the wall, " + wide[0]);
             assertClosed(helper, aboard, "with smaller hoops than on the ground");
+        }).thenSucceed();
+    }
+
+    /**
+     * In flight: a hoop pulled larger beside one that was pulled away from it, so that the bay between them goes on past that one's frame; a narrow frame between two wide ones swapped for a spacer; one put in there, that
+     * takes away the room a hoop beside it had. The hull closes wherever its skin runs now.
+     */
+    @GameTest(template = FIELD, timeoutTicks = 400)
+    public static void hoopsMoveInFlight(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Outline small = new Outline(24, 56, 0, 0, -4), wide = new Outline(80, 56, 0, 0, -4);
+        AirframeData narrow = HullGameTests.data(small, null, null), big = HullGameTests.data(wide, null, null), aside = HullGameTests.data(wide, null, null, 24);
+        List<Body> bodies = List.of(new Body("beside a hoop further off", 9, Map.of(0, narrow, 4, aside, 8, big)), new Body("without its waist", 9, Map.of(0, big, 4, narrow, 8, big)), new Body("with a frame more", 13, Map.of(0, narrow, 4, aside, 12, big)), new Body("pulled along the row", 9, Map.of(0, narrow, 4, big, 8, big)), new Body("that ends a pixel inside its last cell", 5, Map.of(0, narrow, 4, HullGameTests.data(wide, null, null, 7))));
+        List<BlockPos> first = new ArrayList<>();
+        List<List<AirframeBlockEntity>> aboard = new ArrayList<>();
+        List<ServerSubLevel[]> crafts = new ArrayList<>();
+        for (Body b : bodies) {
+            first.add(helper.absolutePos(new BlockPos(6, 60 + 22 * first.size(), 12)));
+            aboard.add(new ArrayList<>());
+            crafts.add(new ServerSubLevel[] {null});
+            b.build(level, first.getLast());
+        }
+        helper.onEachTick(() -> IntStream.range(0, 5).forEach(k -> HullDamageGameTests.holdStill(level, crafts.get(k), aboard.get(k))));
+        helper.startSequence().thenIdle(LAID).thenExecute(() -> {
+            for (int k = 0; k < 5; k++) {
+                crafts.get(k)[0] = HullWorldGameTests.assemble(level, first.get(k), bodies.get(k).length(), aboard.get(k));
+                first.set(k, aboard.get(k).getFirst().getBlockPos());
+            }
+        }).thenIdle(LAID).thenExecute(() -> {
+            at(level, first.get(0)).setData(big);
+            at(level, first.get(4)).setData(big);
+            level.setBlock(first.get(1).east(4), AerospaceRegistry.AIRFRAME_SPACER.get().defaultBlockState(), 3);
+            new Clicker(level, first.get(2).offset(6, 0, 4)).holds(AerospaceRegistry.AIRFRAME_ITEM.get(), 1).click(first.get(2).east(6), Direction.SOUTH, Vec3.atCenterOf(first.get(2).east(6)), false);
+            aboard.get(2).add(at(level, first.get(2).east(6)));
+            aboard.get(2).getLast().setData(big);
+            AirframeBlockEntity f = at(level, first.get(3).east(4));
+            f.setData(HullGameTests.data(wide, null, null, AeroPanelFrame.axes(f.getBlockState()).v() == Direction.EAST ? -24 : 24));
+        }).thenIdle(2 * LAID).thenExecute(() -> {
+            for (int k = 0; k < 5; k++) {
+                BlockPos on = first.get(k);
+                assertClosed(helper, (k == 0 || k == 3 ? List.of(0, 4, 8) : k == 1 ? List.of(0, 8) : k == 4 ? List.of(0, 4) : List.of(0, 4, 6, 12)).stream().map(x -> at(level, on.east(x))).toList(), bodies.get(k).name());
+            }
         }).thenSucceed();
     }
 

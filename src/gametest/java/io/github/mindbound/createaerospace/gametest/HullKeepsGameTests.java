@@ -69,16 +69,16 @@ public final class HullKeepsGameTests {
         AirframeBlockEntity f = AirframeGameTests.row(level, on, 1, 0).getFirst(), under = AirframeGameTests.row(level, on.south(6), 1, 0).getFirst();
         CompoundTag tag = f.saveWithFullMetadata(level.registryAccess()), safe = new CompoundTag();
         Stream.of("Walled", "Solid", "Grounded", "Renewed").forEach(k -> tag.putBoolean(k, true));
-        tag.putInt("Bays", 2);
+        tag.putIntArray("Bays", new int[] {0, 4});
         Stream.of("Due", "Holes").forEach(k -> tag.putLongArray(k, new long[] {new BlockPos(1, -1, 2).asLong()}));
         f.loadWithComponents(tag, level.registryAccess());
         CompoundTag again = f.saveWithFullMetadata(level.registryAccess());
         tag.getAllKeys().forEach(k -> assertTrue(helper, tag.get(k).equals(again.get(k)), "after a reload the hull has another look, holes that close, or none where the ground was that do as it lifts off: " + k + " was " + tag.get(k) + ", is " + again.get(k)));
         f.removeComponentsFromTag(again);
         assertTrue(helper, Stream.of("Grounded", "Due", "Holes", "Bays", "Renewed").noneMatch(again::contains) && again.getBoolean("Walled"), "picked up with its data it takes along what is so of the place where it stood: " + again);
-        tag.remove("Bays"); // of an earlier Aerospace
+        tag.putInt("Bays", 2); // an earlier Aerospace's
         f.loadWithComponents(tag, level.registryAccess());
-        assertTrue(helper, f.saveWithoutMetadata(level.registryAccess()).getInt("Bays") == -1, "all bays of an older save are new");
+        assertTrue(helper, f.saveWithoutMetadata(level.registryAccess()).getIntArray("Bays")[0] == -1, "all bays of an older save are new");
         f.writeSafe(safe, level.registryAccess());
         AirframeBlockEntity printed = new AirframeBlockEntity(under.getBlockPos(), under.getBlockState());
         printed.loadWithComponents(safe, level.registryAccess());

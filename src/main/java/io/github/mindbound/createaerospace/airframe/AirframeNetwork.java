@@ -206,7 +206,7 @@ public final class AirframeNetwork {
         AirframeData.Part part = AirframeData.Part.values()[pull.part];
         Set<BlockPos> asked = new HashSet<>(pull.frames);
         Map<BlockPos, AeroPanelHistory.Hoop> changes = new LinkedHashMap<>();
-        for (AirframeBlockEntity f : asked.size() > 1 && part == AirframeData.Part.HOOP ? AirframeRow.body(first) : List.of(first)) {
+        for (AirframeBlockEntity f : asked.size() > 1 && part == AirframeData.Part.HOOP && pull.grip != Outline.Grip.LENGTH.ordinal() ? AirframeRow.body(first) : List.of(first)) {
             AirframeData before = f.getData(), after = f.pulled(before, part, Outline.Grip.values()[pull.grip], pull.value);
             if (asked.contains(f.getBlockPos()) && !after.equals(before) && !f.hasKeptData() && level.mayInteract(player, f.getBlockPos())) {
                 f.setData(after);

@@ -72,7 +72,7 @@ public final class Hull {
     public record Cell(Direction out, int depth, List<Pieces.Skin> skins) {}
 
     /** So much of a cell may lie outside the outline and it is still room: a pixel. */
-    private static final double MARGIN = 1 / 16.0;
+    static final double MARGIN = 1 / 16.0;
     /** A cell with less skin than this, in square blocks, isn't worth a block: the next one draws it. */
     private static final double LEAST = 0.05;
     /** Skin so far under the cell that holds it, and small mobs on it would be under the cell too, and fall. */
@@ -369,6 +369,7 @@ public final class Hull {
             }
         }
         double from = sections.firstKey(), to = sections.lastKey(), in = 0.5 - MARGIN;
+        boolean none = IntStream.rangeClosed(first, last).noneMatch(z -> z - in >= from && z + in <= to);
         for (int z = Mth.floor(from + 0.5 + 1e-6); z - 0.5 < to - 1e-6; z++) {
             List<List<double[]>> cuts = new ArrayList<>(sections.subMap(z - in, true, z + in, true).values());
             boolean whole = z - in >= from && z + in <= to, any = false;
@@ -386,7 +387,7 @@ public final class Hull {
             }
             BlockPos middle = at(axes, 0, 0, z);
             int beyond = Math.max(first - z, z - last);
-            if (beyond <= 0 && !free.test(middle)) { // the row
+            if ((whole || none) && beyond <= 0 && !free.test(middle)) { // the row, but not where it stands out of the body's end; a very short body has nothing else
                 room.add(middle);
             } else if (!any && beyond > 2) { // a long needle; a short tip is drawn by the cells it grows from: more of them would weigh on the tail
                 List<double[]> there = cuts.get(cuts.size() - 2);
@@ -402,23 +403,21 @@ public final class Hull {
         if (a == null || b == null || a.getKey().equals(b.getKey())) {
             return (a == null ? b : a).getValue();
         }
-        double t = (z - a.getKey()) / (b.getKey() - a.getKey());
-        List<double[]> out = new ArrayList<>();
-        for (int k = 0; k < a.getValue().size(); k++) {
-            double[] p = a.getValue().get(k), q = b.getValue().get(k);
-            out.add(new double[] {p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t});
-        }
-        return out;
+        return Skins.between(a.getValue(), b.getValue(), (z - a.getKey()) / (b.getKey() - a.getKey()));
     }
 
-    private static boolean isInside(List<double[]> outline, double x, double y) { // it goes round clockwise
+    private static boolean isInside(List<double[]> outline, double x, double y) {
         for (int k = 0; k < outline.size(); k++) {
-            double[] a = outline.get(k), b = outline.get((k + 1) % outline.size());
-            if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) > 1e-9) {
+            if (isPast(outline.get(k), outline.get((k + 1) % outline.size()), x, y)) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** Whether a place lies outside of an edge of an outline, which goes round clockwise. */
+    static boolean isPast(double[] a, double[] b, double x, double y) {
+        return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) > 1e-9;
     }
 
     /** Takes a part of a panel, open or not: the cell it lies in, and the part in that one's own coordinates. */
@@ -1066,7 +1065,7 @@ public final class Hull {
     }
 
     private static Look bare(Look l) {
-        return new Look(l.axes(), l.data().withCover(null), l.one(), l.other(), l.light(), true, l.solid());
+        return new Look(l.axes(), l.data().withCover(null), l.one(), l.other(), l.light(), true, l.solid(), l.torn());
     }
 
     private static boolean isLaid(ServerLevel level, BlockPos frame) {

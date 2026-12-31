@@ -20,16 +20,18 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelHistory;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.airframe.AirframeBlock;
 import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
-import io.github.mindbound.createaerospace.airframe.AirframeData;
 import io.github.mindbound.createaerospace.airframe.AirframeData.End;
 import io.github.mindbound.createaerospace.airframe.AirframeData.Part;
-import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
+import io.github.mindbound.createaerospace.airframe.AirframeData;
 import io.github.mindbound.createaerospace.airframe.AirframeNetwork.Pull;
-import io.github.mindbound.createaerospace.airframe.AirframeRow;
+import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.AirframeRow.Found;
+import io.github.mindbound.createaerospace.airframe.AirframeRow;
+import io.github.mindbound.createaerospace.airframe.Cover;
+import io.github.mindbound.createaerospace.airframe.Hull;
 import io.github.mindbound.createaerospace.airframe.Look;
-import io.github.mindbound.createaerospace.airframe.Outline;
 import io.github.mindbound.createaerospace.airframe.Outline.Grip;
+import io.github.mindbound.createaerospace.airframe.Outline;
 import io.github.mindbound.createaerospace.airframe.Skins;
 import io.github.mindbound.createaerospace.gametest.WireGameTests.Clicker;
 import net.minecraft.core.BlockPos;
@@ -67,13 +69,17 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -227,7 +233,7 @@ public final class AirframeGameTests {
         Random r = new Random(7);
         for (int n = 0; n < 200; n++) {
             Outline hoop = any(r, true); // as pulled, as put round what stands there, as put between two others
-            AirframeData d = new AirframeData(n % 3 == 0 ? hoop : n % 3 == 1 ? hoop.holding(r.nextDouble() * 4, r.nextDouble() * 9) : hoop.toward(any(r, true), r.nextDouble()), r.nextBoolean(), r.nextInt(3) == 0 ? null : new End(r.nextInt(49), any(r, false)), r.nextInt(3) == 0 ? null : new End(r.nextInt(49), any(r, false)));
+            AirframeData d = new AirframeData(n % 3 == 0 ? hoop : n % 3 == 1 ? hoop.holding(r.nextDouble() * 4, r.nextDouble() * 9) : hoop.toward(any(r, true), r.nextDouble()), r.nextBoolean(), r.nextInt(3) == 0 ? null : new End(r.nextInt(49), any(r, false)), r.nextInt(3) == 0 ? null : new End(r.nextInt(49), any(r, false)), null, r.nextInt(3) == 0 ? null : r.nextInt(49) - 24);
             f.setData(d);
             load(level, g, data(f));
             assertTrue(helper, g.getData().equals(d) && !g.hasKeptData(), "saved " + d + ", loaded " + g.getData());
@@ -235,10 +241,12 @@ public final class AirframeGameTests {
         f.setData(new AirframeData(outline(40, 30), true, new End(20, outline(20, 20)), null));
         CompoundTag good = data(f);
         List<CompoundTag> odd = new ArrayList<>();
-        for (int k = 0; k < 8; k++) {
+        for (int k = 0; k < 10; k++) {
             CompoundTag t = good.copy();
             switch (k) {
-                case 0 -> t.putInt("Version", 3);
+                case 0 -> t.putInt("Version", 4);
+                case 7 -> t.putInt("Place", 25);
+                case 8 -> t.putInt("Place", Integer.MIN_VALUE);
                 case 1 -> t.putIntArray("Hoop", new int[] {500, 24, 6, 6, -4});
                 case 2 -> t.putIntArray("Hoop", new int[] {24, 24, 6, 6});
                 case 3 -> t.putIntArray("Hoop", new int[] {24, 24, 6, 6, 40});
@@ -261,6 +269,8 @@ public final class AirframeGameTests {
         f.accept(copy);
         assertTrue(helper, f.hasKeptData() && data(f).equals(odd.getLast()), "printed from a newer one it has " + data(f));
         load(level, f, good);
+        assertTrue(helper, good.getInt("Version") == 2 && !good.contains("Place"), "an Aerospace from before hoops moved along the row can't read " + good);
+        load(level, g, odd.getLast());
         level.setBlock(on.south(4).above(), STONE, 3); // nor does it go by what stands there
         CompoundTag last = odd.getLast();
         helper.startSequence().thenIdle(LOOKED).thenExecute(() -> {
@@ -578,7 +588,7 @@ public final class AirframeGameTests {
         f.getFirst().setData(set(new Outline(40, 40, 4, 8, -4)));
         f.getLast().setData(set(new Outline(80, 60, 20, 8, -12)));
         player.click(on.east(2), Direction.UP, Vec3.atCenterOf(on.east(2)), false);
-        assertTrue(helper, at(level, on.east(2)).getData().equals(set(new Outline(50, 45, 8, 8, -6))), "a quarter of the way: " + at(level, on.east(2)).getData());
+        assertTrue(helper, at(level, on.east(2)).getData().equals(set(new Outline(51, 45, 8, 8, -6))), "two blocks from the first, 2.5 from its hoop, of 9: " + at(level, on.east(2)).getData());
         level.setBlock(on.east(5).above(), STONE, 3);
         level.setBlock(on.east(5).above(2), STONE, 3);
         level.setBlock(on.east(5).above(3), STONE, 3);
@@ -617,7 +627,6 @@ public final class AirframeGameTests {
         List<AirframeBlockEntity> f = row(level, on, 9, 0, 4, 8);
         AirframeBlockEntity other = row(level, on.south(5), 1, 0).getFirst(), first = f.getFirst();
         ServerPlayer player = wrench(helper, on);
-        assertTrue(helper, AirframeNetwork.handle(player, pull(1, Part.HOOP, Grip.LENGTH, 40, first)) == 0 && !first.getData().set(), "a hoop has a length");
         Pull good = pull(1, Part.HOOP, Grip.WIDTH, 40, first);
         assertTrue(helper, AirframeNetwork.handle(player, good) == 1 && first.getData().equals(set(outline(40, 20))), "pulled: " + first.getData());
         AirframeData was = first.getData();
@@ -746,10 +755,14 @@ public final class AirframeGameTests {
             c.setData(new AirframeData(c.getData().hoop(), true, new End(9, Outline.ROW), null));
             assertTrue(helper, go.apply(false).skipped() == 1 && c.getData().end(true) != null, "undone over another's end");
             c.setData(AirframeData.DEFAULT);
+            AirframeNetwork.handle(player, pull(13, Part.HOOP, Grip.WIDTH, 44, c));
+            c.setData(new AirframeData(c.getData().hoop(), true, null, null, null, 4));
+            assertTrue(helper, go.apply(false).skipped() == 1 && Integer.valueOf(4).equals(c.getData().place()), "undone over a hoop that someone else has moved along the row");
+            c.setData(AirframeData.DEFAULT);
             AirframeNetwork.handle(player, pull(12, Part.HOOP, Grip.WIDTH, 44, c));
             go.apply(false);
             CompoundTag newer = data(c);
-            newer.putInt("Version", 3);
+            newer.putInt("Version", 4);
             load(level, c, newer);
             assertTrue(helper, go.apply(true).skipped() == 1 && c.hasKeptData() && data(c).equals(newer), "redone over a newer Aerospace's data");
             load(level, c, data(a));
@@ -837,8 +850,9 @@ public final class AirframeGameTests {
         level.setBlock(on.offset(3, 0, 1), frame(Direction.UP, Direction.EAST, true), 3);
         level.setBlock(on.offset(8, 0, 1), EAST, 3);
         level.setBlock(on.offset(5, 1, 1), SEAT, 3);
-        at(level, on.offset(0, 0, 1)).setData(new AirframeData(new Outline(30, 40, 8, 3, -6), true, new End(20, new Outline(12, 10, 2, 2, 4)), new End(9, Outline.ROW)));
-        at(level, on.offset(8, 0, 1)).setData(new AirframeData(new Outline(22, 50, 1, 9, -2), true, new End(33, new Outline(8, 14, 3, 1, 20)), null));
+        at(level, on.offset(0, 0, 1)).setData(new AirframeData(new Outline(30, 40, 8, 3, -6), true, new End(20, new Outline(12, 10, 2, 2, 4)), new End(9, Outline.ROW), null, -5)); // it looks west
+        at(level, on.offset(3, 0, 1)).setData(new AirframeData(Outline.ROW, false, null, null, null, 11));
+        at(level, on.offset(8, 0, 1)).setData(new AirframeData(new Outline(22, 50, 1, 9, -2), true, new End(33, new Outline(8, 14, 3, 1, 20)), null, null, -16));
     }
 
     private static final List<BlockPos> BUILT = List.of(new BlockPos(0, 0, 1), new BlockPos(3, 0, 1), new BlockPos(8, 0, 1));
@@ -897,7 +911,7 @@ public final class AirframeGameTests {
         for (int k = 0; k <= 8; k++) {
             level.setBlock(row.offset(k, 0, 0), k == 2 || k == 6 ? k == 2 ? WEST : EAST : Blocks.SLIME_BLOCK.defaultBlockState(), 3);
         }
-        AirframeData a = new AirframeData(new Outline(30, 40, 8, 3, -6), true, new End(20, new Outline(12, 10, 2, 2, 4)), null), b = set(new Outline(22, 50, 1, 9, -2));
+        AirframeData a = new AirframeData(new Outline(30, 40, 8, 3, -6), true, new End(20, new Outline(12, 10, 2, 2, 4)), null, null, -9), b = set(new Outline(22, 50, 1, 9, -2));
         at(level, row.east(2)).setData(a);
         at(level, row.east(6)).setData(b);
         Vec3 middle = Vec3.atCenterOf(row);
@@ -998,6 +1012,143 @@ public final class AirframeGameTests {
         helper.succeed();
     }
 
+    /**
+     * A hoop pulled along the row: both frames of a bay see it in the same place, whichever way each looks; two never meet; it goes no further than there is room, keeps what it was pulled to for when there is more,
+     * and stands still whatever comes and goes further off. Each of a player's other works on the frame leaves it where it is.
+     */
+    @GameTest(template = FIELD)
+    public static void hoopsMoveAlongTheirRow(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos on = helper.absolutePos(new BlockPos(2, 2, 4));
+        Random r = new Random(3);
+        for (int n = 0; n < 300; n++) {
+            TreeSet<Integer> at = new TreeSet<>(Set.of(0));
+            for (int k = r.nextInt(4); k >= 0; k--) {
+                at.add(at.last() + 1 + r.nextInt(n % 2 == 0 ? 2 : 5));
+            }
+            for (int k = 0; k <= at.last(); k++) {
+                level.setBlock(on.east(k), at.contains(k) ? frame(Direction.UP, r.nextBoolean() ? Direction.EAST : Direction.WEST, r.nextBoolean()) : SPACER, 2);
+            }
+            List<AirframeBlockEntity> f = at.stream().map(k -> at(level, on.east(k))).toList();
+            f.forEach(g -> g.setData(new AirframeData(Outline.ROW, true, null, null, null, r.nextInt(4) == 0 ? null : r.nextInt(49) - 24)));
+            double[] stands = f.stream().mapToDouble(g -> x(g, on) + east(g) * Look.of(g).plane()).toArray();
+            for (int k = 0; k < f.size(); k++) {
+                AirframeBlockEntity g = f.get(k);
+                Look look = Look.of(g);
+                boolean to = east(g) > 0;
+                String how = Arrays.toString(stands) + " in " + at;
+                double off = stands[k] - x(g, on), itself = k == 0 ? -0.5 : k == f.size() - 1 ? 0.5 : 0;
+                assertTrue(helper, g.getData().place() == null ? off == itself : off * g.getData().place() * east(g) >= 0 && Math.abs(off) <= Math.abs(g.getData().place()) / 16.0, "hoop " + k + " was pulled to " + g.getData().place() + ", " + how);
+                assertTrue(helper, k == 0 || stands[k] - stands[k - 1] >= 0.25, "two hoops meet: " + how);
+                for (int next : new int[] {k - 1, k + 1}) {
+                    assertTrue(helper, next < 0 || next == f.size() || x(g, on) + east(g) * look.plane(next > k == to) == stands[next], "from frame " + k + " hoop " + next + " is seen at " + look.plane(next > k == to) + ", " + how);
+                }
+            }
+            BlockPos.betweenClosed(on, on.east(at.last())).forEach(p -> level.setBlock(p, Blocks.AIR.defaultBlockState(), 2 | Block.UPDATE_KNOWN_SHAPE));
+        }
+        List<AirframeBlockEntity> f = row(level, on, 13, 0, 6, 12);
+        AirframeBlockEntity first = f.getFirst(), middle = f.get(1);
+        ServerPlayer player = wrench(helper, middle.getBlockPos());
+        AeroPanelHistory history = AeroPanelHistory.of(player.getUUID());
+        assertTrue(helper, AirframeNetwork.handle(player, pull(1, Part.HOOP, Grip.LENGTH, -100, middle, first)) == 1 && middle.getData().equals(new AirframeData(Outline.ROW, false, null, null, null, -24)) && first.getData().place() == null, "pulled: " + middle.getData() + ", and with it " + first.getData());
+        level.setBlock(on.east(4), WEST, 3); // two blocks on
+        assertTrue(helper, middle.getData().place() == -24 && Look.of(middle).plane() == -14 / 16.0, "beside a new frame it stands at " + Look.of(middle).plane());
+        assertTrue(helper, AirframeNetwork.handle(player, pull(3, Part.HOOP, Grip.LENGTH, -24, middle)) == 1 && middle.getData().place() == -14, "pulled there: " + middle.getData());
+        history.undo(player.server);
+        level.setBlock(on.east(4), SPACER, 3);
+        level.setBlock(on.east(12), SPACER, 3); // the body ends at it now
+        assertTrue(helper, Look.of(middle).plane() == -1.5, "with room again it stands at " + Look.of(middle).plane());
+        for (Runnable work : List.<Runnable>of(() -> AirframeNetwork.handle(player, pull(4, Part.HOOP, Grip.WIDTH, 40, middle)), () -> AirframeNetwork.handle(player, pull(5, Part.OTHER, Grip.LENGTH, 20, middle)), () -> AirframeNetwork.handle(player, pull(6, Part.ONE, Grip.LENGTH, 20, middle)),
+                () -> middle.setData(middle.getData().withCover(Cover.CANVAS)), () -> middle.setData(middle.getData().withCover(null)), () -> history.undo(player.server))) {
+            work.run();
+            assertTrue(helper, middle.getData().place() == -24, "after other work it is at " + middle.getData().place());
+        }
+        history.undo(player.server);
+        history.undo(player.server);
+        history.undo(player.server);
+        assertTrue(helper, middle.getData().place() == null, "undone: " + middle.getData());
+        assertTrue(helper, AirframeNetwork.handle(player, pull(7, Part.HOOP, Grip.LENGTH, 24, middle)) == 1 && middle.getData().place() == 24, "at the body's end: " + middle.getData());
+        assertTrue(helper, AirframeNetwork.handle(player, pull(7, Part.HOOP, Grip.LENGTH, 8, middle)) == 1 && middle.getData().place() == null, "back at the outer face it doesn't stand by itself: " + middle.getData());
+        level.setBlock(on.east(5), Blocks.AIR.defaultBlockState(), 3);
+        assertTrue(helper, AirframeNetwork.handle(player, pull(8, Part.HOOP, Grip.LENGTH, 10, middle)) == 0 && Look.of(middle).plane() == 0, "alone it moves");
+        helper.succeed();
+    }
+
+    /** What stands on a frame whose hoop was pulled away is in the next one's bay, and that one goes round it. */
+    @GameTest(template = FIELD, timeoutTicks = 600)
+    public static void aHoopHoldsWhatAPulledOneLeft(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos on = helper.absolutePos(new BlockPos(4, 2, 8));
+        List<AirframeBlockEntity> f = row(level, on, 9, 0, 4, 8);
+        BlockPos.betweenClosed(on.offset(4, 1, 0), on.offset(4, 3, 0)).forEach(p -> level.setBlock(p, STONE, 3));
+        helper.startSequence().thenIdle(LOOKED).thenExecute(() -> {
+            assertTrue(helper, f.get(0).getData().hoop().top() == 20 && f.get(1).getData().hoop().top() == 68, "by themselves: " + f.stream().map(g -> g.getData().hoop()).toList());
+            f.get(1).setData(new AirframeData(f.get(1).getData().hoop(), false, null, null, null, 24));
+        }).thenIdle(LOOKED).thenExecute(() -> {
+            assertTrue(helper, f.get(0).getData().hoop().top() == 68 && f.get(1).getData().hoop().top() == 68 && f.get(2).getData().hoop().top() == 20, "with one pulled away: " + f.stream().map(g -> g.getData().hoop()).toList());
+            BlockPos.betweenClosed(on.offset(4, 1, 0), on.offset(4, 3, 0)).forEach(p -> level.setBlock(p, Blocks.AIR.defaultBlockState(), 3));
+        }).thenIdle(LOOKED).thenExecute(() -> {
+            assertTrue(helper, f.get(1).getData().hoop().top() == 20 && Integer.valueOf(24).equals(f.get(1).getData().place()), "with a smaller hoop again: " + f.get(1).getData());
+            BlockPos.betweenClosed(on.offset(4, 1, 0), on.offset(4, 3, 0)).forEach(p -> level.setBlock(p, STONE, 3));
+            f.get(1).setData(new AirframeData(f.get(1).getData().hoop(), false, null, null, null, -24));
+        }).thenIdle(LOOKED).thenExecute(() -> {
+            assertTrue(helper, f.get(0).getData().hoop().top() == 20 && f.get(2).getData().hoop().top() == 68, "pulled away from the other one: " + f.stream().map(g -> g.getData().hoop()).toList());
+            BlockPos.betweenClosed(on.offset(4, 1, 0), on.offset(4, 3, 0)).forEach(p -> level.setBlock(p, Blocks.AIR.defaultBlockState(), 3));
+            BlockPos.betweenClosed(on.offset(3, 1, 0), on.offset(3, 3, 0)).forEach(p -> level.setBlock(p, STONE, 3));
+            f.get(1).setData(new AirframeData(f.get(1).getData().hoop(), false, null, null, null, -16));
+        }).thenIdle(LOOKED).thenExecute(() -> {
+            assertTrue(helper, f.get(0).getData().hoop().top() == 68, "what a hoop was pulled into is half in the bay before it: " + f.get(0).getData().hoop());
+            level.setBlock(on.east(9), SPACER, 3);
+            BlockPos.betweenClosed(on.offset(9, 1, 0), on.offset(9, 3, 0)).forEach(p -> level.setBlock(p, STONE, 3));
+        }).thenIdle(LOOKED).thenExecute(() -> {
+            assertTrue(helper, f.get(2).getData().hoop().top() == 20, "what stands past the end: " + f.get(2).getData().hoop());
+            f.get(2).setData(new AirframeData(f.get(2).getData().hoop(), false, null, null, null, 24));
+        }).thenIdle(LOOKED).thenExecute(() -> {
+            assertTrue(helper, f.get(2).getData().hoop().top() == 68, "its hoop pulled out over that: " + f.get(2).getData().hoop());
+            BlockPos.betweenClosed(on.offset(3, 1, 0), on.offset(3, 3, 0)).forEach(p -> level.setBlock(p, Blocks.AIR.defaultBlockState(), 3));
+            level.setBlock(on.west(), SPACER, 3);
+            BlockPos.betweenClosed(on.offset(-1, 1, 0), on.offset(-1, 3, 0)).forEach(p -> level.setBlock(p, STONE, 3));
+        }).thenIdle(LOOKED).thenExecute(() -> {
+            assertTrue(helper, f.get(0).getData().hoop().top() == 20, "what stands before the other end: " + f.get(0).getData().hoop());
+            f.get(0).setData(new AirframeData(f.get(0).getData().hoop(), false, null, null, null, -24));
+        }).thenIdle(LOOKED).thenExecute(() -> assertTrue(helper, f.get(0).getData().hoop().top() == 68, "the other end's hoop pulled out over that: " + f.get(0).getData().hoop())).thenSucceed();
+    }
+
+    private static double x(AirframeBlockEntity f, BlockPos on) {
+        return f.getBlockPos().getX() - on.getX();
+    }
+
+    private static int east(AirframeBlockEntity f) {
+        return AeroPanelFrame.axes(f.getBlockState()).v() == Direction.EAST ? 1 : -1;
+    }
+
+    /** A frame's own block is drawn where it lies inside the skin or stands out past the body's end, not where it would come through; and nothing beside it is left undrawn for it. */
+    @GameTest(template = "empty")
+    public static void noFrameComesThroughTheSkin(GameTestHelper helper) {
+        Outline wide = new Outline(40, 40, 6, 6, -8), just = new Outline(16, 16, 0, 0, 0), round = new Outline(20, 20, 10, 10, -2), narrow = new Outline(12, 40, 2, 2, -8), high = new Outline(24, 30, 4, 4, 4);
+        End nose = new End(24, new Outline(6, 6, 2, 2, 5)), blunt = new End(24, wide);
+        record Case(String what, boolean drawn, AirframeData frame) {}
+        for (Case c : List.of(new Case("bare", true, new AirframeData(narrow, true, null, null)), new Case("wide", true, HullGameTests.data(wide, null, null)), new Case("as large as the row", true, HullGameTests.data(just, null, null)),
+                new Case("round", false, HullGameTests.data(round, null, null)), new Case("narrow", false, HullGameTests.data(narrow, null, null)), new Case("over the row's bottom", false, HullGameTests.data(high, null, null)), new Case("under the row's top", false, HullGameTests.data(new Outline(40, 14, 2, 2, -4), null, null)),
+                new Case("wide, a long way behind", true, HullGameTests.data(wide, null, null, 8)), new Case("narrow, a long way behind", true, HullGameTests.data(narrow, null, null, 8)), new Case("in the nose", false, HullGameTests.data(wide, null, nose, 8)), new Case("in a blunt nose", true, HullGameTests.data(wide, null, blunt, 8)), new Case("a long way behind a hoop whose nose widens", true, HullGameTests.data(new Outline(20, 20, 0, 0, -2), null, blunt, -24)))) {
+            assertTrue(helper, HullRulesGameTests.stations(Map.of(0, c.frame.cover() == null ? c.frame : withOpen(c.frame), 4, HullGameTests.data(wide, null, null)), true).getFirst().look().showsCube(), c.what + ", all its panels open: its block isn't drawn");
+            Look look = HullRulesGameTests.stations(Map.of(0, c.frame, 4, HullGameTests.data(wide, null, null)), true).getFirst().look();
+            assertTrue(helper, new Look(look.axes(), look.data(), look.one(), look.other(), 0, true, false, true).showsCube(), c.what + ", its skin shot away: its block isn't drawn");
+            assertTrue(helper, look.showsCube() == c.drawn, c.what + (c.drawn ? ": its block isn't drawn" : ": its block is drawn"));
+        }
+        assertTrue(helper, !HullRulesGameTests.stations(Map.of(0, HullGameTests.data(wide, null, null), 1, HullGameTests.data(new Outline(14, 40, 0, 0, -8), null, null), 2, HullGameTests.data(wide, null, null)), true).get(1).look().showsCube(), "in a waist that is narrower than a block at the hoop alone its block is drawn");
+        for (Integer place : new Integer[] {null, -2}) { // the next hoop, a very small one, comes nearer
+            assertTrue(helper, HullRulesGameTests.stations(Map.of(0, HullGameTests.data(wide, null, null), 1, HullGameTests.data(wide, null, null), 2, HullGameTests.data(HullGameTests.round(0.25), null, null, place)), true).get(1).look().showsCube() == (place == null), "beside one at " + place);
+        }
+        assertTrue(helper, !EAST.canOcclude() && !EAST.isSuffocating(helper.getLevel(), helper.absolutePos(BlockPos.ZERO)), "its neighbors aren't drawn toward it, or who gets into it sees nothing");
+        assertTrue(helper, !Hull.room(HullRulesGameTests.stations(Map.of(0, HullGameTests.data(wide, null, null, 4), 4, HullGameTests.data(wide, null, null)), true)).contains(BlockPos.ZERO), "a block that stands out of the body's end is in its room");
+        helper.succeed();
+    }
+
+    private static AirframeData withOpen(AirframeData d) {
+        return new AirframeData(d.hoop(), d.set(), d.one(), d.other(), HullGameTests.with(Arrays.stream(Cover.Place.values()).collect(Collectors.toMap(p -> p, p -> new Cover.Panel(null, true)))), d.place());
+    }
+
     /** What is drawn has the brightest light round its cell and right outside each side of its hoop, or a body with its cells walled in would be black by day. */
     @GameTest(template = "empty", timeoutTicks = 600)
     public static void hoopsAreLitFromOutside(GameTestHelper helper) {
@@ -1016,7 +1167,17 @@ public final class AirframeGameTests {
                 level.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
             }).thenWaitUntil(() -> assertTrue(helper, level.getBrightness(LightLayer.BLOCK, p) == 0, "still light at " + p.subtract(on)));
         }
-        steps.thenExecute(() -> level.setBlock(on, Blocks.AIR.defaultBlockState(), 3)).thenSucceed();
+        for (BlockPos p : List.of(on.offset(1, 3, 0), on.offset(1, -3, 0))) { // beside a hoop that was pulled away from its frame
+            steps = steps.thenExecute(() -> {
+                row(level, on, 7, 0, 6);
+                at(level, on).setData(new AirframeData(new Outline(80, 80, 4, 4, -32), true, null, null, null, 20));
+                level.setBlock(p, Blocks.LIGHT.defaultBlockState(), 3);
+            }).thenWaitUntil(() -> assertTrue(helper, level.getBrightness(LightLayer.BLOCK, p) == 15, "no light at " + p.subtract(on))).thenExecute(() -> {
+                assertTrue(helper, (Look.of(at(level, on)).light() >> 4 & 15) == 15 && (Look.of(at(level, on.east(6))).side(false).light() >> 4 & 15) == 15, "a pulled hoop lit from " + p.subtract(on) + " has the light " + (Look.of(at(level, on)).light() >> 4 & 15));
+                level.setBlock(p, Blocks.AIR.defaultBlockState(), 3);
+            }).thenWaitUntil(() -> assertTrue(helper, level.getBrightness(LightLayer.BLOCK, p) == 0, "still light at " + p.subtract(on)));
+        }
+        steps.thenExecute(() -> BlockPos.betweenClosed(on, on.east(6)).forEach(q -> level.setBlock(q, Blocks.AIR.defaultBlockState(), 3))).thenSucceed();
     }
 
     /** At the edge of what is loaded a frame waits: it doesn't load the next chunk to look into it, and doesn't go by the half it sees. */

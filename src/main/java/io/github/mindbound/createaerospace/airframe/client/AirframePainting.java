@@ -32,6 +32,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -95,6 +96,13 @@ public final class AirframePainting {
         return Minecraft.getInstance().hitResult instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK ? h.getBlockPos() : null;
     }
 
+    /** How far off the crosshair leaves a block again. */
+    private static double behind(BlockPos p, Vec3 eye, Vec3 look) {
+        Pose3dc pose = pose(p);
+        Vec3 from = pose == null ? eye : pose.transformPositionInverse(eye), way = pose == null ? look : pose.transformNormalInverse(look);
+        return new AABB(p).clip(from.add(way.scale(64)), from).map(from::distanceTo).orElse(0.0);
+    }
+
     private static @Nullable Lit pick(ClientLevel level, LocalPlayer player, float partialTick) {
         Vec3 eye = Sable.HELPER.getEyePositionInterpolated(player, partialTick), look = player.getViewVector(partialTick);
         double most = player.blockInteractionRange();
@@ -102,7 +110,12 @@ public final class AirframePainting {
             LevelPoseProviderExtension poses = (LevelPoseProviderExtension) level; // where a craft is drawn, not where its tick ends
             poses.sable$pushPoseSupplier(craft -> ((ClientSubLevel) craft).renderPose());
             try {
-                most = Math.min(most, Math.sqrt(Sable.HELPER.distanceSquaredWithSubLevels(level, h.getLocation(), eye)) + (hit() instanceof BlockPos p && AirframeRow.isOfRow(level.getBlockState(p)) ? IN_ROW : 0));
+                double far = Math.sqrt(Sable.HELPER.distanceSquaredWithSubLevels(level, h.getLocation(), eye));
+                if (hit() instanceof BlockPos p && AirframeRow.isOfRow(level.getBlockState(p))) {
+                    boolean unseen = level.getBlockEntity(p) instanceof AirframeBlockEntity f && f.drawn() instanceof Look l && !l.showsCube();
+                    far = Math.max(far + IN_ROW, unseen ? behind(p, eye, look) : 0);
+                }
+                most = Math.min(most, far);
             } finally {
                 poses.sable$popPoseSupplier();
             }
@@ -251,10 +264,14 @@ public final class AirframePainting {
             buffers.endBatch(RenderType.debugQuads());
         } else if (player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH) && !AeroPanelKeys.isShaping() && hit() instanceof BlockPos hit && AirframeRow.isOfRow(level.getBlockState(hit))
                 && AirframeRow.at(level, hit) instanceof AirframeBlockEntity first && first.getData().cover() != null) {
-            VertexConsumer to = buffers.getBuffer(WireRenderer.BEHIND); // the row can't be seen: which block the wrench is on, and where the frames are
-            box(to, matrix, camera, hit, 0x60FFFFFF);
-            AirframeRow.body(first).forEach(f -> box(to, matrix, camera, f.getBlockPos(), 0x60FFE040));
-            buffers.endBatch(WireRenderer.BEHIND);
+            for (RenderType type : List.of(WireRenderer.BEHIND, RenderType.debugQuads())) { // the row can't be seen: which block the wrench is on, and where the frames are, also those that would come through the skin
+                VertexConsumer to = buffers.getBuffer(type);
+                if (type == WireRenderer.BEHIND) {
+                    box(to, matrix, camera, hit, 0x60FFFFFF);
+                }
+                AirframeRow.body(first).stream().filter(f -> type == WireRenderer.BEHIND || f.drawn() instanceof Look l && !l.showsCube()).forEach(f -> box(to, matrix, camera, f.getBlockPos(), 0x60FFE040));
+                buffers.endBatch(type);
+            }
         }
     }
 

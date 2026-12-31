@@ -12,6 +12,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -199,10 +200,10 @@ public final class AirframeRow {
 
     // ---- a hoop's first size -----------------------------------------------------------------------------------------
 
-    /** What a player's hand gives a new frame: where the skin runs between the next frames, or that one's hoop if there is only one; {@code pulled}: only of those that have been. Null: there is none. */
-    static @Nullable Outline between(Next one, Next other, boolean pulled) {
+    /** What a player's hand gives a new frame: where the skin runs between the next hoops, or that one's if there is only one; {@code pulled}: only of those that have been. Null: there is none. */
+    static @Nullable Outline between(Look here, Next one, Next other, boolean pulled) {
         Outline a = chosen(one, pulled), b = chosen(other, pulled);
-        return a != null && b != null ? a.toward(b, one.distance / (double) (one.distance + other.distance)) : a != null ? a : b;
+        return a != null && b != null ? a.toward(b, here.plane(true) / (here.plane(true) - here.plane(false))) : a != null ? a : b;
     }
 
     private static @Nullable Outline chosen(Next n, boolean pulled) {
@@ -218,13 +219,14 @@ public final class AirframeRow {
 
     /**
      * A hoop made large enough for what stands in the frame's bays and in its own cell: all that hangs together with the row, from its own height up, but for the next
-     * frames' cells, which are theirs. Null: part of that isn't loaded.
+     * frames' cells, which are theirs, unless their hoops were pulled away from here; and where the body ends as far as its own hoop stands. Null: part of that isn't loaded.
      */
     static @Nullable Outline holding(Outline start, AirframeBlockEntity frame, Next one, Next other) {
         Level level = frame.getLevel();
         BlockPos pos = frame.getBlockPos();
         AeroPanelFrame.Axes axes = AeroPanelFrame.axes(frame.getBlockState());
-        int from = other.isBay() ? 1 - other.distance : 0, to = one.isBay() ? one.distance - 1 : 0;
+        double plane = Look.of(frame).plane();
+        int from = other.isBay() ? 1 - other.distance - away(frame, other, false) : Math.min(0, Mth.floor(plane + 0.5)), to = one.isBay() ? one.distance - 1 + away(frame, one, true) : Math.max(0, Mth.ceil(plane - 0.5));
         Slice[] slices = new Slice[to - from + 1];
         Set<BlockPos> seen = new HashSet<>();
         Deque<BlockPos> open = new ArrayDeque<>();
@@ -258,6 +260,12 @@ public final class AirframeRow {
             up = Math.max(up, s.tooFar ? s.onRow : s.up);
         }
         return start.holding(aside, Math.max(up, room(slices)));
+    }
+
+    // how many cells more this side's bay has, as the next hoop was pulled away from here, out of its own cell
+    private static int away(AirframeBlockEntity frame, Next next, boolean one) {
+        double by = Look.far(frame, one) - next.distance;
+        return by > 0.5 ? Mth.ceil(by) : 0;
     }
 
     private static void add(Slice to, BlockState s, AABB box, int x, int y, AeroPanelFrame.Axes axes) {

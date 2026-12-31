@@ -23,6 +23,7 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.client.model.data.ModelProperty;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -52,7 +53,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     private volatile @Nullable Look drawn; // client
     private int age;
     private boolean walled, solid;
-    private int bays = -1; // server, saved: on which sides there was one when the hull was last laid; -1: it never was
+    private int[] bays = {-1, -1}; // server, saved: how far off the next frame on each side was when the hull was last laid, 0: there was none; -1: it never was
     private long parted; // server: since when a block is missing there, 0: none is
     final Set<BlockPos> freed = new HashSet<>(); // server: places beside its skin that a block has left in flight since the hull was last laid
     final Set<BlockPos> blown = new HashSet<>(); // server: places of other blocks that were blown away since
@@ -124,7 +125,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
                 }
                 renewed |= isOpen(data.cover(), one) && !isOpen(to.cover(), one);
             }
-            renewed |= !to.hoop().equals(data.hoop()) || !Objects.equals(to.one(), data.one()) || !Objects.equals(to.other(), data.other());
+            renewed |= !to.hoop().equals(data.hoop()) || !Objects.equals(to.one(), data.one()) || !Objects.equals(to.other(), data.other()) || !Objects.equals(to.place(), data.place());
         }
         change(to);
     }
@@ -133,16 +134,17 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         return c != null && c.side(one).at(Cover.Place.CAP).open();
     }
 
-    /** Whether a place lies past this frame on one of its sides. */
+    /** Whether the middle of a place lies past this frame's hoop on one of its sides. */
     private boolean isPast(BlockPos p, boolean one) {
-        return one ? step(p).getZ() > 0 : step(p).getZ() < 0;
+        int way = one ? 1 : -1;
+        return way * step(p).getZ() > way * Look.of(this).plane();
     }
 
-    /** Whether a place is no further than the next frames, if there are any. */
+    /** Whether a place is no further than the next hoops, if there are any. */
     private boolean isBeside(BlockPos p) {
-        AirframeRow.Next one = next(true), other = next(false);
         int z = step(p).getZ();
-        return (!one.isBay() || z <= one.distance()) && (!other.isBay() || z >= -other.distance());
+        double far = z == 0 ? 0 : Look.far(this, z > 0);
+        return far == 0 || Math.abs(z) < far + 0.5 + Hull.MARGIN + 1e-6;
     }
 
     /** Whether this frame may have skin in a place that it hadn't when the hull was last laid. */
@@ -155,9 +157,9 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     }
 
     void rememberBays() {
-        int is = (next(true).isBay() ? 1 : 0) | (next(false).isBay() ? 2 : 0);
-        renewed |= bays >= 0 && is != bays;
-        if (is != bays) {
+        int[] is = Stream.of(true, false).map(this::next).mapToInt(n -> n.isBay() ? n.distance() : 0).toArray();
+        renewed |= bays[0] >= 0 && !Arrays.equals(is, bays);
+        if (!Arrays.equals(is, bays)) {
             bays = is;
             setChanged();
         }
@@ -173,7 +175,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     }
 
     private boolean hadBay(boolean one) {
-        return bays > 0 && (bays & (one ? 1 : 2)) != 0;
+        return bays[one ? 0 : 1] > 0;
     }
 
     /** Whether a block was taken out of the row beside it just now: someone may be about to put another there, and the hull waits with all that hangs on it. */
@@ -191,9 +193,10 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         if (!walled || !hadBay(one) || next(one).isBay() || kept != null) {
             return;
         }
-        bays &= one ? 2 : 1;
+        AirframeData still = data.place() == null ? data : data.withPlace((int) Math.round(16 * Look.plane(data, bays[0], bays[1]))); // with more room now it stays where it stood
+        bays[one ? 0 : 1] = 0;
         torn = true;
-        change(new AirframeData(data.hoop(), data.set(), one ? null : data.one(), one ? data.other() : null, data.cover() instanceof Cover c ? capped(c, one, true) : null));
+        change(still.withEnds(one ? null : data.one(), one ? data.other() : null).withCover(data.cover() instanceof Cover c ? capped(c, one, true) : null));
     }
 
     private static Cover capped(Cover c, boolean one, boolean open) {
@@ -228,7 +231,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
 
     void addHole(BlockPos pos) {
         if (holes.add(step(pos))) {
-            setChanged();
+            told(holes.size() == 1);
         }
     }
 
@@ -237,9 +240,18 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         Set<BlockPos> out = holes().filter(which).collect(Collectors.toSet());
         if (!out.isEmpty()) {
             holes.removeIf(h -> out.contains(hole(h)));
-            setChanged();
+            told(holes.isEmpty());
         }
         return out;
+    }
+
+    // with a hole its own block is drawn
+    private void told(boolean seen) {
+        if (seen) {
+            change(data);
+        } else {
+            setChanged();
+        }
     }
 
     /** Whether the places beside it in its row are loaded. */
@@ -270,9 +282,10 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     void placed() {
         AirframeRow.Next one = next(true), other = next(false);
         if (!data.set() && kept == null) {
-            if (AirframeRow.between(one, other, true) instanceof Outline o && AirframeRow.holding(o, this, one, other) instanceof Outline all) {
+            Look here = Look.of(this);
+            if (AirframeRow.between(here, one, other, true) instanceof Outline o && AirframeRow.holding(o, this, one, other) instanceof Outline all) {
                 change(data.withHoop(all, true));
-            } else if (AirframeRow.between(one, other, false) instanceof Outline o) {
+            } else if (AirframeRow.between(here, one, other, false) instanceof Outline o) {
                 change(data.withHoop(o.row(), false));
             }
         }
@@ -342,8 +355,11 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         return !isCovered() ? ItemRequirement.NONE : new ItemRequirement(ItemRequirement.ItemUseType.CONSUME, AerospaceRegistry.AIRFRAME_COVER.get());
     }
 
-    /** What a pull makes of {@code from}: an end begins as a cone, or as wide as the hoop round an engine that stands there. */
+    /** What a pull makes of {@code from}: a hoop slides as far as there is room now, an end begins as a cone, or as wide as the hoop round an engine that stands there. */
     public AirframeData pulled(AirframeData from, AirframeData.Part part, Outline.Grip grip, int value) {
+        if (part == AirframeData.Part.HOOP && grip == Outline.Grip.LENGTH) {
+            return from.withPlace(Look.of(this).placed(value));
+        }
         boolean free = part == AirframeData.Part.HOOP || AirframeRow.isNothing(level, worldPosition.relative(AirframeRow.along(getBlockState(), part == AirframeData.Part.ONE)));
         return from.pulled(part, grip, value, free ? from.hoop().half() : from.hoop());
     }
@@ -443,7 +459,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         tag.putBoolean(GROUNDED, grounded);
         tag.putLongArray(DUE, due.stream().mapToLong(BlockPos::asLong).toArray());
         tag.putLongArray(HOLES, holes.stream().mapToLong(BlockPos::asLong).toArray());
-        tag.putInt(BAYS, bays);
+        tag.putIntArray(BAYS, bays.clone());
         tag.putBoolean(RENEWED, renewed);
     }
 
@@ -462,7 +478,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         LongStream.of(tag.getLongArray(DUE)).mapToObj(BlockPos::of).forEach(due::add);
         holes.clear();
         LongStream.of(tag.getLongArray(HOLES)).mapToObj(BlockPos::of).forEach(holes::add);
-        bays = tag.contains(BAYS) ? tag.getInt(BAYS) : -1;
+        bays = tag.getIntArray(BAYS) instanceof int[] b && b.length == 2 ? b.clone() : new int[] {-1, -1}; // it was one number once
         renewed = tag.getBoolean(RENEWED);
         if (level != null && level.isClientSide && (!Objects.equals(before, data) || was != walled || looked != solid) && predicted == null) {
             redrawAll();

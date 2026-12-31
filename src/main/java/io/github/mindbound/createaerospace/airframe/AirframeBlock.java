@@ -63,12 +63,7 @@ public class AirframeBlock extends BaseEntityBlock implements IWrenchable, Trans
     }
 
     public static Properties defaultProperties() {
-        return Properties.of().mapColor(MapColor.WOOD).strength(1.5F, 3.0F).sound(SoundType.WOOD).ignitedByLava();
-    }
-
-    /** One can see through a spacer. */
-    public static Properties spacerProperties() {
-        return defaultProperties().noOcclusion().isSuffocating((s, l, p) -> false).isViewBlocking((s, l, p) -> false);
+        return Properties.of().mapColor(MapColor.WOOD).strength(1.5F, 3.0F).sound(SoundType.WOOD).ignitedByLava().noOcclusion().isSuffocating((s, l, p) -> false).isViewBlocking((s, l, p) -> false); // one sees through a spacer, and a frame isn't always drawn
     }
 
     /** The step nearest to what a frame with this data weighs, its bays so long and to such hoops; null: no bay is there, and the body ends as the data says. */

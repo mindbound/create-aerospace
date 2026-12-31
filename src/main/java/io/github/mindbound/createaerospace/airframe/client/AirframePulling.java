@@ -66,7 +66,7 @@ public final class AirframePulling {
     /** A click this many times as far from a handle as one that takes it was meant for it, and doesn't end the mode. */
     private static final double NEAR_MISS = 5;
     private static final float SIZE = 0.05f;
-    /** So far beside the hoop a sill is pulled, or its point would often lie on the width's. */
+    /** So far beside the hoop a sill is pulled, or its point would often lie on the width's, and the hoop itself along its row. */
     private static final double BESIDE = 0.4;
 
     /** @param at where it is, {@code way}: along which line it is pulled, both in the level's own space (a craft's plot) */
@@ -147,6 +147,10 @@ public final class AirframePulling {
             }
             Look look = Look.of(f);
             add(found, f, look, AirframeData.Part.HOOP, look.data().hoop(), look.plane());
+            if (look.side(true).distance() + look.side(false).distance() > 0) { // on the skin's top line, toward a bay
+                double aside = aside(look), top = look.data().hoop().top(), share = aside / (look.plane(aside > 0) - look.plane());
+                found.add(new Handle(f.getBlockPos(), AirframeData.Part.HOOP, Outline.Grip.LENGTH, false, at(f.getBlockPos(), look.axes(), 0, (top + (look.side(aside > 0).hoop().top() - top) * share) / 16, look.plane() + aside), turn(look.axes(), 0, 0, 1)));
+            }
             for (boolean one : new boolean[] {true, false}) {
                 if (look.side(one).distance() > 0) {
                     continue;
@@ -158,10 +162,10 @@ public final class AirframePulling {
                 if (end != null) {
                     add(found, f, look, part, end.outline(), z);
                 }
-                // a little further out, so that it can be told from the others and is never inside the frame itself
+                // a little further out, so that it can be told from the others and is never inside the frame's own block
                 double[] p = (end == null ? look.data().hoop() : end.outline()).place(Outline.Grip.LENGTH, false);
                 Vec3 v = Vec3.atLowerCornerOf(look.axes().v().getNormal());
-                found.add(new Handle(f.getBlockPos(), part, Outline.Grip.LENGTH, false, at(f.getBlockPos(), look.axes(), p[0], p[1], sign * (Math.max(0.5, sign * z) + 0.125)), v.scale(sign)));
+                found.add(new Handle(f.getBlockPos(), part, Outline.Grip.LENGTH, false, at(f.getBlockPos(), look.axes(), p[0], p[1], sign * (look.showsCube() ? Math.max(0.5, sign * z) : sign * z) + sign * 0.125), v.scale(sign)));
             }
         }
         body = all;
@@ -169,16 +173,20 @@ public final class AirframePulling {
     }
 
     private static void add(List<Handle> to, AirframeBlockEntity f, Look look, AirframeData.Part part, Outline outline, double z) {
-        double aside = look.side(true).distance() > 0 || look.side(false).distance() == 0 ? BESIDE : -BESIDE;
         for (Outline.Grip grip : Outline.Grip.values()) {
             if (grip == Outline.Grip.SILL && look.data().cover() == null) {
                 continue; // nothing shows it
             }
             for (boolean right : grip == Outline.Grip.LENGTH ? new boolean[0] : grip == Outline.Grip.TOP || grip == Outline.Grip.BOTTOM ? new boolean[] {false} : new boolean[] {false, true}) {
                 double[] p = outline.place(grip, right), w = Outline.way(grip, right);
-                to.add(new Handle(f.getBlockPos(), part, grip, right, at(f.getBlockPos(), look.axes(), p[0], p[1], grip == Outline.Grip.SILL ? z + aside : z), turn(look.axes(), w[0], w[1], 0)));
+                to.add(new Handle(f.getBlockPos(), part, grip, right, at(f.getBlockPos(), look.axes(), p[0], p[1], grip == Outline.Grip.SILL ? z + aside(look) : z), turn(look.axes(), w[0], w[1], 0)));
             }
         }
+    }
+
+    private static double aside(Look look) {
+        boolean one = look.side(true).distance() > 0;
+        return !one && look.side(false).distance() == 0 ? BESIDE : Math.clamp((look.plane(one) - look.plane()) / 3, -BESIDE, BESIDE); // nearer to this hoop than to the next
     }
 
     private static Vec3 turn(AeroPanelFrame.Axes axes, double x, double y, double z) {
@@ -264,9 +272,10 @@ public final class AirframePulling {
         if (f == null) {
             return;
         }
-        int value = f.shown().of(h.part, h.grip);
+        boolean slides = h.part == AirframeData.Part.HOOP && h.grip == Outline.Grip.LENGTH;
+        int value = slides ? place(f) : f.shown().of(h.part, h.grip);
         Map<BlockPos, AirframeData> frames = new LinkedHashMap<>(Map.of(h.pos, f.shown()));
-        if (h.part == AirframeData.Part.HOOP && (AeroPanelKeys.ALL_HOOPS.isDown() || AeroPanelKeys.held(AeroPanelKeys.ALL_HOOPS))) {
+        if (h.part == AirframeData.Part.HOOP && !slides && (AeroPanelKeys.ALL_HOOPS.isDown() || AeroPanelKeys.held(AeroPanelKeys.ALL_HOOPS))) {
             for (BlockPos p : body) {
                 if (frame(p) instanceof AirframeBlockEntity g && !g.hasKeptData() && g.shown().of(h.part, h.grip) == value) {
                     frames.putIfAbsent(p, g.shown());
@@ -274,6 +283,11 @@ public final class AirframePulling {
             }
         }
         drag = new Drag(h, frames, AeroPanelNetwork.frameOf(f.getBlockState()), value);
+    }
+
+    // where a hoop stands, in pixels: it may have been pulled further when there was more room
+    private static int place(AirframeBlockEntity f) {
+        return (int) Math.round(16 * Look.of(f).plane());
     }
 
     private static boolean isAlong(Handle h, Vec3[] ray) {
@@ -378,9 +392,10 @@ public final class AirframePulling {
             return Component.translatable("create_aerospace.airframe.pull.along");
         }
         Outline.Grip grip = d.handle.grip;
-        int now = f.shown().of(d.handle.part, grip);
+        boolean slides = grip == Outline.Grip.LENGTH && d.handle.part == AirframeData.Part.HOOP;
+        int now = slides ? place(f) : f.shown().of(d.handle.part, grip);
         double blocks = (grip == Outline.Grip.TOP || grip == Outline.Grip.SILL ? now - 16 : grip == Outline.Grip.BOTTOM ? -now : now) / 16.0;
-        Component text = Component.translatable("create_aerospace.airframe.pull." + grip.name().toLowerCase(Locale.ROOT), String.format(Locale.ROOT, "%.2f", blocks));
+        Component text = Component.translatable("create_aerospace.airframe.pull." + (slides ? "place" : grip.name().toLowerCase(Locale.ROOT)), String.format(Locale.ROOT, "%.2f", slides ? Math.abs(blocks) : blocks));
         if (d.frames.size() > 1) {
             text = Component.translatable("create_aerospace.airframe.pull.all", text, d.frames.size());
         }

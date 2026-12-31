@@ -24,6 +24,7 @@
   "create_aerospace.airframe.pull.lower": "Lower corners: %s blocks round",
   "create_aerospace.airframe.pull.sill": "Sill: %s blocks above the row",
   "create_aerospace.airframe.pull.length": "End: %s blocks long",
+  "create_aerospace.airframe.pull.place": "Hoop: %s blocks from the middle of its airframe",
   "create_aerospace.airframe.pull.all": "%s (%s hoops)",
   "create_aerospace.airframe.pull.limit": "%s, no further",
   "create_aerospace.airframe.pull.along": "Step to the side to pull this one",
