@@ -51,7 +51,7 @@ public final class WireRenderer {
     private static final double FAR = 128, PIECE = 2, HALF = 1 / 64.0;
     /** The same for a wire between spools; how long a light and a dark stretch of it are together, half of what a drum winds on in a turn; and how near they are drawn. */
     private static final double HALF_BELT = 1 / 40.0, STRETCH = Math.PI * WirePath.DRUM, STRETCHES = 32;
-    private static final int STEEL = 0xFF767C85, STEEL_DARK = 0xFF5F656E, STEEL_LIGHT = 0xFFB4BCC6, RED = 0xFFD0483C, BLUE = 0xFF4C7CD0, CUT = 0xFFF09020, LIT = 0xFFFFE860, FAINT = 0x80FFFFFF;
+    private static final int STEEL = 0xFF797E7B, STEEL_DARK = 0xFF626662, STEEL_LIGHT = 0xFFB4C1B8, RED = 0xFFD0483C, BLUE = 0xFF4C7CD0, CUT = 0xFFF09020, LIT = 0xFFFFE860, FAINT = 0x80FFFFFF;
 
     private abstract static class Types extends RenderStateShard {
         private Types() {

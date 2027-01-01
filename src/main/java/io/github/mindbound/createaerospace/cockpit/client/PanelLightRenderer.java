@@ -11,7 +11,7 @@ import net.minecraft.util.FastColor;
 final class PanelLightRenderer implements ComponentRenderer<PanelLight> {
 
     private static final float PX = 1 / 8f;
-    private static final int CASE = 0xFF2A2C31, LIT_EDGE = 0xFF7C818B, DARK_EDGE = 0xFF1B1C20, SCREW = 0xFF5C6068, OFF = 0xFF6B675C, ON = 0xFFFFE3A6;
+    private static final int CASE = 0xFF2A2A2E, LIT_EDGE = 0xFF817E7E, DARK_EDGE = 0xFF1A1919, SCREW = 0xFF676161, OFF = 0xFF6B675C, ON = 0xFFFFE3A6;
 
     @Override
     public void render(PanelLight part, PartRenderContext context) {

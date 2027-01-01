@@ -30,8 +30,8 @@ final class InstrumentRenderer implements ComponentRenderer<InstrumentPart> {
     /** The colors of what moves, one set for each face. */
     private record Look(int side, int ink, int soft, int hand, int hub, int window, int digits) {}
 
-    private static final Look BLACK = new Look(0xFF2A2C31, 0xFFF2F0E6, 0xFF85888F, AMBER, 0xFF4A4D55, 0xFF050506, 0xFFF2F0E6),
-            CREAM = new Look(0xFF4C4A47, 0xFF26211C, 0xFF948A74, 0xFFB3261E, 0xFF5A3A22, 0xFF26211C, 0xFFF2F0E6);
+    private static final Look BLACK = new Look(0xFF2A2A2E, 0xFFF2F0E6, 0xFF85888F, AMBER, 0xFF4F4F4F, 0xFF050506, 0xFFF2F0E6),
+            CREAM = new Look(0xFF4B4948, 0xFF26211C, 0xFF948A74, 0xFFB3261E, 0xFF5A3A22, 0xFF26211C, 0xFFF2F0E6);
 
     @Override
     public void render(InstrumentPart part, PartRenderContext context) {
