@@ -12,14 +12,11 @@ The first [covers](airframe_cover.md) on a body give it a solid skin: a hull of 
 
 ## Solid or light
 
-A skin can also be **light**: then it is only drawn. Hold a **wrench in your off hand**, and nothing, a cover or a block in the other. Look at the body so that a panel lights up, and press a key:
+A skin can also be **light**: then it is only drawn. Choose **Solid or light** on the wheel of a [Rigging Tool](rigging_tool.md), look at the body so that it lights up, and click. This has no undo.
 
-| Key | What it changes |
-|---|---|
-| X | solid, or light |
-| C | how a solid skin looks: thin sheets on hoops, or thick pieces without hoops |
+A solid skin has two looks: thin sheets on hoops, or thick pieces without hoops. Look at the body, open the wheel and click **Thick pieces** beside it.
 
-Each body has a setting of its own. It works in flight too, once you let go of the stick. You can change the keys in the controls under "Create: Aerospace".
+Each body has a setting of its own. It works in flight too, once you let go of the stick.
 
 A skin that turns light lets go of whatever hangs on it: lamps, ladders and levers drop. Turned solid again it doesn't put them back.
 
@@ -28,13 +25,13 @@ A skin that turns light lets go of whatever hangs on it: lamps, ladders and leve
 | Players, mobs, items | stay on their side | go through |
 | Rain and snow | stay outside | come in |
 | Things on the skin | hold, inside and outside | can't be put there |
-| Clicks without a wrench | end at the skin | go to what is behind it |
+| Your clicks | end at the skin | go to what is behind it |
 | Weight of a cabin 3.5 blocks wide and high | about 1.1 kpg for each block of its length | about 0.3 kpg |
 | [Drag](../physics/drag.md) | the same | the same |
 
 A small aircraft may be too heavy for its engine with a solid skin: give it a light one. A boat, an airship or a large cabin wants a solid one.
 
-A body that got its covers before there were solid skins stays light until you press the key.
+A body that got its covers before there were solid skins stays light until you switch it.
 
 ## Doors and windows
 
@@ -46,7 +43,7 @@ A piston can push a block into an opening and pull it out again, so a sticky pis
 
 If you bump your head on the way out, pull the top of the hoops up a little.
 
-While you hold a wrench, a cover, an airframe or a spacer in your **main hand**, your clicks go through the skin to the row, the engine and the wires inside.
+While you hold a wrench, a cover, an airframe or a spacer in your **main hand**, your clicks go through the skin to the row, the engine and the wires inside. So they do with a [Rigging Tool](rigging_tool.md) set to one of its sectors for wires.
 
 ## Put things on it
 
@@ -70,7 +67,7 @@ Without one of these mods only the blocks themselves float or sink, whether the 
 
 An explosion, a shell or a drill takes pieces out of the hull. So does a player who breaks one. These holes stay, also when the craft lands or changes. If a chest or planks stood in the skin and are shot out, their place stays open, too. If a block of the row is shot away, the body ends there and stays open.
 
-**To mend a body, click its row with an airframe cover.** All holes close at once, and it costs nothing. If a block of the row is missing, put it back first; an airframe that you put back takes one cover. To close an end that was shot off, click the open end with an empty hand and the wrench in your off hand, as any open panel.
+**To mend a body, click its row with an airframe cover.** All holes close at once, and it costs nothing. If a block of the row is missing, put it back first; an airframe that you put back takes one cover. To close an end that was shot off, click the open end with the Rigging Tool set to **Open or close**, as any [open panel](airframe_cover.md).
 
 ## Good to know
 

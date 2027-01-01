@@ -400,9 +400,16 @@ public final class PanelControlsGameTests {
         put(console, Device.STICK, 6, 8);
         tick(console);
         Object shape = console.shape();
-        two.setItemInHand(InteractionHand.OFF_HAND, AllItems.WRENCH.asStack());
-        assertTrue(helper, click(two, look(two, console, part(console, Device.STICK), 0.5, 3, 1.9), InteractionHand.MAIN_HAND).consumesAction() && two.getUUID().equals(controls(console).pilot(Device.STICK)) && console.shape().equals(shape), "with a wrench in the other hand: " + two.told);
-        controls(console).letGo(Device.STICK);
+        for (ItemStack in : List.of(AllItems.WRENCH.asStack(), AerospaceRegistry.RIGGING_TOOL.toStack())) {
+            two.setItemInHand(InteractionHand.OFF_HAND, in);
+            assertTrue(helper, click(two, look(two, console, part(console, Device.STICK), 0.5, 3, 1.9), InteractionHand.MAIN_HAND).consumesAction() && two.getUUID().equals(controls(console).pilot(Device.STICK)) && console.shape().equals(shape), "with " + in + " in the other hand: " + two.told);
+            controls(console).letGo(Device.STICK);
+        }
+        two.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        two.setItemInHand(InteractionHand.MAIN_HAND, AerospaceRegistry.RIGGING_TOOL.toStack());
+        click(two, look(two, console, part(console, Device.STICK), 0.5, 3, 1.9), InteractionHand.MAIN_HAND);
+        assertTrue(helper, controls(console).pilot(Device.STICK) == null, "taken with the tool in hand");
+        two.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         level.removeBlock(beside, false);
         two.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
 
@@ -522,7 +529,7 @@ public final class PanelControlsGameTests {
         BlockPos tail = HOME.offset(flaps.get("elevator").bearing());
         AeroPanelBlockEntity p = panel(level, tail);
         Wires.Wire plain = p.wires().getFirst();
-        p.replaceWire(plain, new Wires.Wire(plain.end(), plain.hooks(), !plain.away(), plain.hidden()));
+        p.replaceWire(plain, new Wires.Wire(plain.end(), plain.hooks(), !plain.away(), plain.hidden(), false));
         c.loadWithComponents(c.saveWithoutMetadata(level.registryAccess()), level.registryAccess());
         tick(c);
         ((PlateBlockEntity) c).addPiece(PlateGameTests.state(Direction.WEST, Direction.WEST));
@@ -571,7 +578,7 @@ public final class PanelControlsGameTests {
         }
         // crossed by hand it stays so, also when another plate is put into its block; a wire whose flap isn't whole keeps its way whatever happens
         plain = p.wires().getFirst();
-        p.replaceWire(plain, new Wires.Wire(plain.end(), plain.hooks(), !plain.away(), plain.hidden()));
+        p.replaceWire(plain, new Wires.Wire(plain.end(), plain.hooks(), !plain.away(), plain.hidden(), false));
         tick(c);
         tick(c);
         sky.check(Wires.isCrossed(level, p, p.wires().getFirst()), "crossed by hand it is plain again");
@@ -583,7 +590,7 @@ public final class PanelControlsGameTests {
         AeroPanelBlockEntity loose = panel(level, HOME.offset(7, 0, 3));
         loose.setBearing();
         for (boolean away : new boolean[] {true, false}) {
-            loose.setWires(List.of(new Wires.Wire(loose.toHere(new Spot(on, Wires.ROLL)), List.of(), away, false)));
+            loose.setWires(List.of(new Wires.Wire(loose.toHere(new Spot(on, Wires.ROLL)), List.of(), away, false, false)));
             sky.check(edit(c, "delete", "Id", part(c, Device.STICK).id()), "not deleted");
             tick(c);
             sky.check(put(c, Device.STICK, 6, 8) != null, "no room");
@@ -629,7 +636,7 @@ public final class PanelControlsGameTests {
                     PanelFaceGeometry face = PanelFaceGeometry.of(state, c.shape(), p.side());
                     Vec3 back = face.v(), right = back.cross(face.normal()).scale(-1), red = right.scale(mirrored ? -1 : 1); // the reader's right
                     Vec3 pointer = part == Wires.YAW ? red : face.normal(), swings = part == Wires.ROLL ? red : part == Wires.PITCH ? back : back.scale(-1);
-                    WirePath path = WirePath.of(level, a, new Wires.Wire(a.toHere(new Spot(pos, part)), List.of(), false, false));
+                    WirePath path = WirePath.of(level, a, new Wires.Wire(a.toHere(new Spot(pos, part)), List.of(), false, false, false));
                     int last = path.places().size() - 1;
                     Vec3 in = path.places().get(last).subtract(path.places().get(last - 1)).normalize(), strand = path.red().getLast();
                     double swing = strand.cross(in).normalize().cross(pointer).dot(swings);
@@ -641,7 +648,7 @@ public final class PanelControlsGameTests {
         // where a hook was there is a console now: none of its parts is that hook
         Spot hook = new Spot(pos, 5);
         assertTrue(helper, Wires.place(level, new Spot(pos, Wires.ROLL)) != null && Wires.place(level, hook) == null && Wires.place(level, new Spot(pos, Wires.SERVO)) == null && Wires.place(level, new Spot(pos, Wires.SPOOL)) == null
-                && Wires.isCut(level, a, new Wires.Wire(a.toHere(new Spot(pos, Wires.ROLL)), List.of(a.toHere(hook)), false, false)), "a wire holds on a console as on a hook");
+                && Wires.isCut(level, a, new Wires.Wire(a.toHere(new Spot(pos, Wires.ROLL)), List.of(a.toHere(hook)), false, false, false)), "a wire holds on a console as on a hook");
         level.removeBlock(pos, false);
         helper.succeed();
     }
@@ -865,7 +872,7 @@ public final class PanelControlsGameTests {
             for (BlockPos b : List.of(left, fin)) {
                 AeroPanelBlockEntity p = panel(sky.level, r.at(b));
                 p.setBearing();
-                p.setWires(List.of(new Wires.Wire(p.toHere(new Spot(on, b == left ? Wires.ROLL : Wires.YAW)), List.of(), true, false)));
+                p.setWires(List.of(new Wires.Wire(p.toHere(new Spot(on, b == left ? Wires.ROLL : Wires.YAW)), List.of(), true, false, false)));
             }
             sky.check(edit(c, "set_frequency", "Id", part(c, Device.STICK).id(), "Slot", 2, "Item", Items.APPLE), "no link");
             int[] got = {0};

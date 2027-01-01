@@ -29,7 +29,7 @@ Together they weigh 0.1 kpg, so the engine and the tail stay as they are.
 ## Put them in
 
 1. **Take the plane apart.** Land on flat ground. Put a Physics Assembler on the 13th block, pull its lever, and break the assembler. The skin and the Honey Glue stay.
-2. **Open the skin.** It hides the row. Stand on the row near the tail, take a wrench in your **off hand** and keep the other hand empty. Then sneak and click the **top** of the skin ahead of you: it opens from end to end. Put the wrench away, and leave the skin open until the graph is done.
+2. **Open the skin.** It hides the row. Stand on the row near the tail, take a [Rigging Tool](../parts/rigging_tool.md) in your **off hand** and keep the other hand empty. Then sneak and click the **top** of the skin ahead of you: it opens from end to end. Put the tool away, and leave the skin open until the graph is done.
 3. Put the computer and the servo on the row. Leave the servo centering.
 4. Lay a [control wire](../parts/control_wire.md) from the servo to each aileron. Lay the one to the **left** aileron twice, so that it is crossed. Now a pull to the red side leans the plane to the right. The wires from the stick stay as they are: the pulls of both add up.
 

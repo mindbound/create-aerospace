@@ -23,7 +23,7 @@ This glider has been flown many times while the mod was made. It weighs 40 kpg, 
 | Tail | 6 aero panels | 1 deep, 3 out on each side |
 | Fin | 2 aero panels | 2 high, on the tail end |
 
-You also need a wing design diagram, a wrench, and Create Simulated's Physics Assembler with some Honey Glue. Cover the panels with any block you like: the material changes only how they look.
+You also need a wing design diagram and Create Simulated's Physics Assembler with some Honey Glue. Cover the panels with any block you like: the material changes only how they look.
 
 ## Build it
 

@@ -77,7 +77,7 @@ class ManualTest {
             }
         });
         try (Stream<Path> models = Files.list(ASSETS.resolve("models/item"))) {
-            assertEquals(models.map(f -> f.getFileName().toString().replace(".json", "")).filter(n -> !n.equals("manual")).sorted().toList(), List.copyOf(of.keySet()));
+            assertEquals(models.map(f -> f.getFileName().toString()).filter(n -> n.endsWith(".json")).map(n -> n.replace(".json", "")).filter(n -> !n.equals("manual")).sorted().toList(), List.copyOf(of.keySet()));
         }
     }
 
@@ -94,5 +94,13 @@ class ManualTest {
     @Test
     void codeIsWrittenLineByLine() throws IOException {
         pages().forEach((page, text) -> assertTrue(!text.contains("```"), page + " has a code block: put each line in backticks and a backslash behind it"));
+    }
+
+    // what Create's wrench and keys of their own did until the Rigging Tool came
+    @Test
+    void nothingIsSaidOfWhatTheWrenchDid() throws IOException {
+        Pattern old = Pattern.compile("(?i)left alt|wrench in (your|the) off hand|the keys? X|press \\**[XC]\\b");
+        pages().forEach((page, text) -> assertTrue(!old.matcher(text).find(), page + " tells of the old way"));
+        assertTrue(!old.matcher(Files.readString(ASSETS.resolve("lang/en_us.json"))).find(), "a message tells of the old way");
     }
 }

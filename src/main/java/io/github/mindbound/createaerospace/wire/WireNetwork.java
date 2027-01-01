@@ -5,6 +5,7 @@ import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
+import io.github.mindbound.createaerospace.rigging.RiggingTool;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import io.github.mindbound.createaerospace.wire.client.PilotSeat;
 import io.netty.buffer.ByteBuf;
@@ -17,7 +18,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import org.jetbrains.annotations.Nullable;
@@ -34,11 +34,11 @@ public final class WireNetwork {
 
     private WireNetwork() {}
 
-    public static final String VERSION = "3";
+    public static final String VERSION = "4";
     /** Beyond the player's own reach, in blocks: what is lit lies beside the line of sight, and a craft moves on meanwhile. */
     static final double SLOP = 3;
 
-    /** @param end the far end of the wire that the panel or spool at {@code keeper} keeps, as it keeps it; none: the panel's bearing */
+    /** @param end the far end of the wire that the panel or spool at {@code keeper} keeps, as it keeps it; none: the panel's bearing. If there are hooks and devices at {@code keeper}, one of those */
     public record Edit(BlockPos keeper, Optional<Wires.Spot> end, Wires.Change what) implements CustomPacketPayload {
         public static final Type<Edit> TYPE = new Type<>(CreateAerospace.id("wire_edit"));
         public static final StreamCodec<ByteBuf, Edit> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Edit::keeper,
@@ -119,11 +119,22 @@ public final class WireNetwork {
     /** Null, or why nothing was done. */
     public static @Nullable String handle(ServerPlayer player, Edit edit) {
         ServerLevel level = player.serverLevel();
-        if (player.isSpectator() || !player.mayBuild() || !player.isHolding(s -> s.is(Tags.Items.TOOLS_WRENCH))) {
+        if (player.isSpectator() || !player.mayBuild() || !RiggingTool.isHeld(player)) {
             return "the player can't";
         }
         if (!AeroPanelNetwork.chargeWork(player, 1)) {
             return "rate limit";
+        }
+        if (edit.end.isPresent() && level.isLoaded(edit.keeper) && level.getBlockEntity(edit.keeper) instanceof FittingsBlockEntity f) {
+            int part = edit.end.get().part(), tile = f.tileOf(part);
+            if (tile < 0 || !level.mayInteract(player, edit.keeper) || !player.canInteractWithBlock(edit.keeper, SLOP)) {
+                return "no part the player may change";
+            }
+            if (edit.what == Wires.Change.TAKE) {
+                FittingsBlock.takePart(level, f, tile, player);
+                return null;
+            }
+            return edit.what == Wires.Change.PART && f.toggleHidden(part) ? null : "nothing to do";
         }
         if (!level.isLoaded(edit.keeper) || !(level.getBlockEntity(edit.keeper) instanceof WireKeeper keeper) || !level.mayInteract(player, edit.keeper)) {
             return "no panel or spool the player may change";
@@ -137,7 +148,7 @@ public final class WireNetwork {
         if ((wire == null ? eye.distanceTo(Wires.placeOrCell(level, keeper.spot())) : WirePath.of(level, keeper, wire).distance(eye)) > player.blockInteractionRange() + SLOP) {
             return "out of reach";
         }
-        List<ItemStack> off = Wires.change(keeper, edit.end.orElse(null), edit.what);
+        List<ItemStack> off = Wires.change(keeper, edit.end.orElse(null), edit.what, pos -> level.mayInteract(player, pos));
         if (off == null) {
             return "nothing to do";
         }

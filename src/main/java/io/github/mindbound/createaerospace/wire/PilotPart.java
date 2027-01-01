@@ -134,7 +134,7 @@ public final class PilotPart extends PanelElement {
         }
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.PASS);
-        if (!wire && FittingsBlock.isForWires(player.getOffhandItem()) && !player.getOffhandItem().is(Tags.Items.TOOLS_WRENCH)) { // a wrench there would tilt the console
+        if (!wire && FittingsBlock.isForWires(player.getOffhandItem()) && !FittingsBlock.isForTurning(player.getOffhandItem())) { // a wrench there would tilt the console
             return; // that hand is asked next
         }
         int at = part.partAt(aimed.pick().zone());

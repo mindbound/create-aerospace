@@ -17,6 +17,9 @@ import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.AirframeRow;
 import io.github.mindbound.createaerospace.airframe.Look;
 import io.github.mindbound.createaerospace.airframe.Outline;
+import io.github.mindbound.createaerospace.rigging.client.Rigging;
+import io.github.mindbound.createaerospace.rigging.client.Rigging.Function;
+import io.github.mindbound.createaerospace.rigging.client.Rigging.Switch;
 import io.github.mindbound.createaerospace.wire.client.WireRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -33,7 +36,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -41,14 +43,16 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * A body's hoops pulled into shape with the wrench, the sibling of the panels' {@link AeroPanelShapingMode}: a click on a frame shows points on every hoop of its body, and
+ * A body's hoops pulled into shape with the Rigging Tool, the sibling of the panels' {@link AeroPanelShapingMode}: a click on a frame or a skin shows points on every hoop of its body, and
  * the one under the crosshair is pulled along its own line while the key is held. With {@link AeroPanelKeys#ALL_HOOPS} held all hoops of the same size at that point go with
  * it. What a pull will make of the frames is shown at once and told to the server once a tick.
  *
@@ -68,6 +72,7 @@ public final class AirframePulling {
     private static final float SIZE = 0.05f;
     /** So far beside the hoop a sill is pulled, or its point would often lie on the width's, and the hoop itself along its row. */
     private static final double BESIDE = 0.4;
+    private static final List<Outline.Grip> CORNERS = List.of(Outline.Grip.UPPER, Outline.Grip.LOWER);
 
     /** @param at where it is, {@code way}: along which line it is pulled, both in the level's own space (a craft's plot) */
     private record Handle(BlockPos pos, AirframeData.Part part, Outline.Grip grip, boolean right, Vec3 at, Vec3 way) {
@@ -99,7 +104,7 @@ public final class AirframePulling {
     private static @Nullable Drag drag;
     private static @Nullable Handle lit;
     private static boolean held; // since a click this mode took: the game repeats it every 4 ticks while the key is down
-    private static int ticks, quietUntil; // the hint stays away for a while after an undo: the server's answer stands in its place
+    private static int ticks;
     /** Frames that show what a pull will make of them, and the tick that ends at the latest. */
     private static final Map<BlockPos, Integer> settling = new HashMap<>();
 
@@ -217,8 +222,12 @@ public final class AirframePulling {
         return k < 0 ? null : handles.get(k);
     }
 
-    private static boolean hasWrench(LocalPlayer player) {
-        return player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH);
+    private static boolean pulls() {
+        return Rigging.now() == Function.PULL_POINTS;
+    }
+
+    public static boolean isDragging() {
+        return drag != null;
     }
 
     /** Before the panels' mode, whose panel may be behind a handle. */
@@ -230,11 +239,8 @@ public final class AirframePulling {
             return;
         }
         BlockPos hit = minecraft.hitResult instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK ? h.getBlockPos() : null;
-        // a spacer of a body too: under a cover one can't tell them apart
-        BlockPos frame = hit != null && AirframeRow.isOfRow(level.getBlockState(hit)) && AirframeRow.at(level, hit) instanceof AirframeBlockEntity f ? f.getBlockPos() : null;
-        boolean onFrame = frame != null;
         if (event.isAttack()) {
-            if (isOn() && onFrame && body.contains(frame)) { // no block of the row broken by a stray click
+            if (isOn() && hit != null && AirframeRow.isOfRow(level.getBlockState(hit)) && AirframeRow.at(level, hit) instanceof AirframeBlockEntity f && body.contains(f.getBlockPos())) { // no block of the row broken by a stray click
                 cancel(event);
             }
         } else if (event.isUseItem() && held && minecraft.options.keyUse.isDown()) {
@@ -243,8 +249,8 @@ public final class AirframePulling {
             if (drag == null && event.getHand() == InteractionHand.MAIN_HAND) {
                 if (lit != null) {
                     start(player, lit);
-                } else if (onFrame && !player.isShiftKeyDown()) {
-                    enter(level, frame);
+                } else if (!player.isShiftKeyDown() && AirframePainting.frameAt() instanceof AirframeBlockEntity f) {
+                    enter(level, f.getBlockPos());
                 } else if (pick(player, ray(player, minecraft.getTimer().getGameTimeDeltaPartialTick(false)), NEAR_MISS) == null) {
                     leave();
                     if (hit != null && AeroPanelSharing.isPanel(level.getBlockState(hit))) {
@@ -254,8 +260,8 @@ public final class AirframePulling {
             }
             held = true;
             cancel(event); // also a miss: it would turn the engine behind the hoop
-        } else if (event.isUseItem() && event.getHand() == InteractionHand.MAIN_HAND && onFrame && hasWrench(player) && !player.isShiftKeyDown() && player.mayBuild()) {
-            enter(level, frame);
+        } else if (event.isUseItem() && event.getHand() == InteractionHand.MAIN_HAND && pulls() && !player.isShiftKeyDown() && AirframePainting.frameAt() instanceof AirframeBlockEntity f) {
+            enter(level, f.getBlockPos());
             cancel(event);
         }
     }
@@ -275,7 +281,7 @@ public final class AirframePulling {
         boolean slides = h.part == AirframeData.Part.HOOP && h.grip == Outline.Grip.LENGTH;
         int value = slides ? place(f) : f.shown().of(h.part, h.grip);
         Map<BlockPos, AirframeData> frames = new LinkedHashMap<>(Map.of(h.pos, f.shown()));
-        if (h.part == AirframeData.Part.HOOP && !slides && (AeroPanelKeys.ALL_HOOPS.isDown() || AeroPanelKeys.held(AeroPanelKeys.ALL_HOOPS))) {
+        if (h.part == AirframeData.Part.HOOP && !slides && Rigging.isOn(Switch.ALL_HOOPS, AeroPanelKeys.ALL_HOOPS)) {
             for (BlockPos p : body) {
                 if (frame(p) instanceof AirframeBlockEntity g && !g.hasKeptData() && g.shown().of(h.part, h.grip) == value) {
                     frames.putIfAbsent(p, g.shown());
@@ -299,7 +305,7 @@ public final class AirframePulling {
         if (Double.isNaN(s) || isAlong(d.handle, ray)) {
             return;
         }
-        boolean coarse = AeroPanelKeys.SNAP.isDown() || AeroPanelKeys.held(AeroPanelKeys.SNAP);
+        boolean coarse = Rigging.isOn(Switch.WHOLE_PIXELS, AeroPanelKeys.SNAP);
         int step = (coarse ? 4 : 1) * (d.handle.grip == Outline.Grip.WIDTH ? 2 : 1); // a side moves by whole pixels
         d.grabbed = Double.isNaN(d.grabbed) ? s : d.grabbed;
         double by = s - d.grabbed;
@@ -329,6 +335,29 @@ public final class AirframePulling {
         }
     }
 
+    /** The frames whose hoops a click on this one makes round: with "all hoops" every one of its body with the same corners. */
+    static List<AirframeBlockEntity> rounded(AirframeBlockEntity f) {
+        Outline like = f.shown().hoop();
+        return !Rigging.isOn(Switch.ALL_HOOPS, AeroPanelKeys.ALL_HOOPS) ? List.of(f)
+                : AirframeRow.body(f).stream().filter(g -> !g.hasKeptData() && CORNERS.stream().allMatch(c -> g.shown().hoop().of(c) == like.of(c))).toList();
+    }
+
+    /** Makes them as round as they go, with their ends; undone as one. */
+    static void round(AirframeBlockEntity clicked) {
+        Set<BlockPos> frames = new LinkedHashSet<>(List.of(clicked.getBlockPos())); // first: how far away it is counts for all
+        for (AirframeBlockEntity f : rounded(clicked)) {
+            f.predict(f.rounded(f.shown()));
+            settling.put(f.getBlockPos(), ticks + SETTLE_TICKS);
+            frames.add(f.getBlockPos());
+        }
+        PacketDistributor.sendToServer(new AirframeNetwork.Round(List.copyOf(frames)));
+    }
+
+    /** An undo went out: pull and undo handled in one tick, the pulled hoop never comes back from the server. */
+    public static void undone() {
+        settling.replaceAll((pos, until) -> Math.min(until, ticks + 5));
+    }
+
     // Shows the server's data again once it is what was foreseen, or after a while: then the server held something back.
     private static void settle(@Nullable ClientLevel level) {
         settling.entrySet().removeIf(e -> {
@@ -354,25 +383,17 @@ public final class AirframePulling {
         if (!isOn()) {
             return;
         }
-        if (player == null || minecraft.level != in || minecraft.screen != null || !hasWrench(player) || isTooFar(player)) {
+        if (player == null || minecraft.level != in || !pulls() || isTooFar(player)) {
             leave();
             return;
         }
         if (drag != null && minecraft.options.keyUse.isDown()) {
             send(drag);
         } else if (drag != null) {
-            finish(); // an undo pressed meanwhile goes out a tick later, or the client would wait for what it never gets
-        } else {
-            for (boolean redo : new boolean[] {false, true}) {
-                while ((redo ? AeroPanelKeys.REDO : AeroPanelKeys.UNDO).consumeClick()) {
-                    PacketDistributor.sendToServer(new AeroPanelNetwork.History(redo));
-                    quietUntil = ticks + 40;
-                    settling.replaceAll((pos, until) -> Math.min(until, ticks + 5)); // pull and undo handled in one tick: the pulled hoop never comes back from the server
-                }
-            }
+            finish();
         }
         look();
-        if (isOn() && (drag != null || ticks >= quietUntil)) {
+        if (isOn() && (drag != null || !Rigging.isQuiet())) {
             minecraft.gui.setOverlayMessage(hint(), false);
         }
     }

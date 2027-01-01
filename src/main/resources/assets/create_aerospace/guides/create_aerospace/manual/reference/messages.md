@@ -48,7 +48,7 @@ What the diagram, the airframes, the cockpit plates, the dials and the wires say
 | the design is a fin's, and this is a wing | pick the right surface, or start from "As built" |
 | too soon after the last one | wait a moment and try again |
 | This is the wing as built | change the design first: pick a preset, drag a handle or split a segment |
-| This wing is too large for a design | a design reaches 64 blocks from the root. Shape such a wing with the wrench |
+| This wing is too large for a design | a design reaches 64 blocks from the root. Shape such a wing with the [Rigging Tool](../parts/shaping.md) |
 | the section can't be laid on … panels | a thinner section, less angle or less dihedral. Panels outside the design also stop it: remove them or widen the design |
 | the craft has more panels than the diagram reaches | a design works on craft with up to 1024 panels |
 
@@ -86,8 +86,8 @@ What the diagram, the airframes, the cockpit plates, the dials and the wires say
 | … frames still need a cover | get that many more covers and click again |
 | The holes in this skin are closed | nothing: every airframe has its cover, and the click [mended](../parts/solid_skin.md) the hull. It cost nothing |
 | Part of this body isn't loaded: come closer | walk along the body and try again |
-| A light skin has one look only: make it solid first | press X, then C |
-| To copy a block onto the skin, hold a wrench in your off hand | your block went in behind the skin. If you meant to paint, take it out and hold the wrench |
+| To copy a block onto the skin, hold a Rigging Tool in your off hand | your block went in behind the skin. If you meant to paint, take it out and hold the tool |
+| Hold a full block or an Airframe Cover in your other hand to paint with it | with the [Rigging Tool](../parts/rigging_tool.md) in your main hand, the block to paint with belongs in your off hand |
 | Only full blocks can cover a panel | use another block. Slabs, stairs, panes and chests won't do |
 
 ## About cockpit plates

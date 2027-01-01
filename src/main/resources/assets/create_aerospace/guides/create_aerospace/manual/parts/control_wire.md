@@ -55,18 +55,19 @@ One servo can also move a whole row of flaps. Wire it to the first, and lay wire
 
 ## Seeing them
 
-Hold a wrench or any wire part and all wires show through walls. A wire from a servo, a stick or pedals has a red and a blue strand. A wire from flap to flap or from spool to spool is light gray.
+Hold any wire part and all wires show through walls. A wire from a servo, a stick or pedals has a red and a blue strand. A wire from flap to flap or from spool to spool is light gray. A hidden wire is dashed.
 
-An **orange** wire pulls and turns nothing, and without another one its flap goes to neutral. Point at it with a wrench in your main hand to read why:
+Hold a [Rigging Tool](rigging_tool.md) with one of its sectors for wires chosen, and each network has a color of its own instead.
+
+An **orange** wire pulls and turns nothing, and without another one its flap goes to neutral. Choose **One wire** on the tool's wheel and point at it to read why:
 
 - **It is cut**: a part on its way is gone. Lay the wire again between the same ends to mend it. You need a wire in your hand, but it isn't used up.
-- **An end is on no flap, or on one that isn't whole**: put the missing panels back and draw that flap again on the diagram. Laying the wire again doesn't help.
+- **It ends on no whole flap**: the flap lacks a panel, or there is none. So put the missing panels back and draw that flap again on the diagram. Laying the wire again doesn't help.
 
-With a wrench in your main hand, point at a wire within reach until it lights up. This works inside a wing too, but not through other blocks:
+To hide wires or to take them off, choose what you want on the wheel. Then point at a wire within reach until it lights up, and click. This works through walls and wings:
 
-| Do | To |
+| On the wheel | A click |
 |---|---|
-| click | hide the wire, or show it again |
-| sneak and click | take it off. You get the item back |
-
-This doesn't work while you are [shaping](shaping.md) a panel. Click the air first to leave that.
+| One wire | hides the wire, or shows it again |
+| Whole network | hides all wires that one servo, the pedals, or one direction of a stick pulls, with the hooks, servos and bearings that only they use, or brings them back as they were |
+| Take off | takes it off. You get the item back |

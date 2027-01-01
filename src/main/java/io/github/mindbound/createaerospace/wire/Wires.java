@@ -39,8 +39,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.BinaryOperator;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * Control wires: the pull of a servo, a control stick or rudder pedals led over hooks to the wire bearing on a flap's hinge, and from there on to further flaps; and the same wire
@@ -75,7 +78,7 @@ public final class Wires {
         }
 
         /** A stick's roll or pitch, or the pedals. */
-        boolean isPilots() {
+        public boolean isPilots() {
             return part >= ROLL && part <= YAW;
         }
     }
@@ -85,9 +88,13 @@ public final class Wires {
      * @param hooks  what it is led over, from its keeper on
      * @param away   a pull on the red strand turns the flap here away from its panels' FACING; between two bearings: both turn away together. Told by the
      *               FACINGs, as those are mirrored with the craft: a mirrored rudder then turns the mirrored way. Between two spools: it isn't crossed ({@link #alike})
-     * @param hidden not drawn but for who looks for it
+     * @param hidden hidden by itself, {@code stowed}: with its whole network. Either way it is drawn only for who looks for it; told apart, so that a network comes back as it was
      */
-    public record Wire(Spot end, List<Spot> hooks, boolean away, boolean hidden) {
+    public record Wire(Spot end, List<Spot> hooks, boolean away, boolean hidden, boolean stowed) {
+        public boolean isShown() {
+            return !hidden && !stowed;
+        }
+
         CompoundTag write() {
             CompoundTag tag = new CompoundTag();
             int[] n = new int[4 + 4 * hooks.size()];
@@ -101,6 +108,7 @@ public final class Wires {
             tag.putIntArray("Spots", n);
             tag.putBoolean("Away", away);
             tag.putBoolean("Hidden", hidden);
+            tag.putBoolean("Stowed", stowed);
             return tag;
         }
 
@@ -120,20 +128,20 @@ public final class Wires {
                 }
                 spots.add(s);
             }
-            return new Wire(spots.getFirst(), List.copyOf(spots.subList(1, spots.size())), tag.getBoolean("Away"), tag.getBoolean("Hidden"));
+            return new Wire(spots.getFirst(), List.copyOf(spots.subList(1, spots.size())), tag.getBoolean("Away"), tag.getBoolean("Hidden"), tag.getBoolean("Stowed"));
         }
 
         Wire going(boolean away) {
-            return new Wire(end, hooks, away, hidden);
+            return new Wire(end, hooks, away, hidden, stowed);
         }
 
-        Wire toggled() {
-            return new Wire(end, hooks, away, !hidden);
+        public Wire marked(boolean hidden, boolean stowed) {
+            return new Wire(end, hooks, away, hidden, stowed);
         }
 
         /** The same with every place told another way. */
         Wire with(UnaryOperator<Spot> how) {
-            return new Wire(how.apply(end), hooks.stream().map(how).toList(), away, hidden);
+            return new Wire(how.apply(end), hooks.stream().map(how).toList(), away, hidden, stowed);
         }
     }
 
@@ -288,7 +296,7 @@ public final class Wires {
     // The wires of a stick or pedals there, as far as it is known which way they are to pull.
     private static List<Kept> pilots(Level level, BlockPos pos, FittingsBlockEntity.Device d) {
         List<Kept> there = new ArrayList<>();
-        for (AeroPanelBlockEntity p : WingPanels.near(level, pos)) {
+        for (AeroPanelBlockEntity p : WingPanels.near(level, pos, AeroPanelBlockEntity.class)) {
             p.wires().stream().filter(w -> p.fromHere(w.end).pos.equals(pos) && FittingsBlockEntity.Device.of(w.end.part) == d && canJudge(level, p.getBlockPos(), w.end.part)).map(w -> new Kept(p, w)).forEach(there::add);
         }
         return there;
@@ -370,6 +378,78 @@ public final class Wires {
             net.put(flap.pos, pulls);
         }
         return net;
+    }
+
+    // ---- networks --------------------------------------------------------------------------------------------------
+
+    /** What a network is called by: the pilot's before a servo, and where nothing pulls the first flap or spool; then by its place, or it would change from one look to the next. */
+    public static final Comparator<Spot> FIRST = Comparator.comparing((Spot s) -> !s.isPilots()).thenComparing(s -> !s.isSource()).thenComparing(Spot::part).thenComparing(Spot::pos);
+
+    /** @param own its network, {@code line} that of the flaps or spools it is joined to: another one's if several pull the same flap */
+    private record Net(Spot own, Spot line) {}
+
+    /**
+     * The network of each wire. A wire to something that pulls is that one's: a stick and a servo for trim on one elevator are two networks. One that goes on from flap to flap belongs to the
+     * first that pulls them, and those between spools to the first spool of their line. Cut wires count: their network is still to be told.
+     */
+    public static Map<Kept, Spot> networks(Level level, Collection<? extends WireKeeper> keepers) {
+        Map<Kept, Spot> own = new HashMap<>();
+        nets(level, keepers).forEach((k, net) -> own.put(k, net.own));
+        return own;
+    }
+
+    private static Map<Kept, Net> nets(Level level, Collection<? extends WireKeeper> keepers) {
+        Map<Kept, Spot> here = new HashMap<>(), there = new HashMap<>();
+        Map<Spot, Spot> first = new HashMap<>(); // of a flap or a spool, the first that is joined to it
+        for (WireKeeper keeper : keepers) {
+            for (Wire w : keeper.wires()) {
+                Kept k = new Kept(keeper, w);
+                Spot from = node(level, keeper.spot()), end = keeper.fromHere(w.end), to = at(level, end.pos) == null ? end : node(level, end); // asked for a flap that isn't loaded it would load the chunk
+                here.put(k, from);
+                there.put(k, to);
+                first.merge(from, to.isSource() ? to : from, BinaryOperator.minBy(FIRST));
+                if (!to.isSource()) {
+                    first.merge(to, to, BinaryOperator.minBy(FIRST));
+                }
+            }
+        }
+        for (boolean more = true; more; ) {
+            more = false;
+            for (Map.Entry<Kept, Spot> e : there.entrySet()) {
+                if (!e.getValue().isSource()) {
+                    Spot a = here.get(e.getKey()), b = e.getValue(), least = BinaryOperator.minBy(FIRST).apply(first.get(a), first.get(b));
+                    more |= !least.equals(first.put(a, least)) | !least.equals(first.put(b, least));
+                }
+            }
+        }
+        Map<Kept, Net> nets = new HashMap<>();
+        there.forEach((k, to) -> nets.put(k, new Net(to.isSource() ? to : first.get(here.get(k)), first.get(here.get(k)))));
+        return nets;
+    }
+
+    /**
+     * Any of them put away: all come back, each as it was. Else all are put away, or shown if each of them is hidden by itself. Only those a player may change count, or one that stays as it is
+     * would turn each click the same way.
+     */
+    private static void toggleNetwork(Kept clicked, Predicate<BlockPos> mayChange) {
+        Level level = clicked.keeper.getLevel();
+        // shortcut: on the ground a craft parked within some 64 blocks is looked through, too; its wires are never of this network
+        List<WireKeeper> near = WingPanels.near(level, clicked.keeper.getBlockPos(), WireKeeper.class);
+        Map<Kept, Net> nets = nets(level, near);
+        Spot net = nets.get(clicked).own;
+        List<Kept> all = nets.keySet().stream().filter(k -> nets.get(k).own.equals(net) && mayChange.test(k.keeper.getBlockPos())).toList();
+        Set<Spot> lines = all.stream().map(k -> nets.get(k).line).collect(Collectors.toSet());
+        boolean back = all.stream().anyMatch(k -> k.wire.stowed), away = !back && all.stream().anyMatch(k -> k.wire.isShown());
+        for (WireKeeper keeper : near) {
+            List<Wire> now = keeper.wires().stream().map(w -> {
+                Net n = nets.get(new Kept(keeper, w));
+                // from flap to flap they may have been put away as another network's, which has come to pull them or no longer does
+                return n.own.equals(net) ? w.marked(w.hidden && (back || away), away) : back && n.own.equals(n.line) && lines.contains(n.line) && !w.end.isSource() ? w.marked(w.hidden, false) : w;
+            }).toList();
+            if (!now.equals(keeper.wires()) && mayChange.test(keeper.getBlockPos())) {
+                keeper.setWires(now);
+            }
+        }
     }
 
     // ---- putting on -----------------------------------------------------------------------------------------------
@@ -527,7 +607,7 @@ public final class Wires {
         }
         List<Spot> hooks = spots.subList(1, spots.size());
         List<Wire> wires = new ArrayList<>(keeper.wires());
-        wires.add(new Wire(to, (on ? hooks : hooks.reversed()).stream().map(keeper::toHere).toList(), cut == null ? plain(level, here.pos, end) : cut.wire.away, cut != null && cut.wire.hidden));
+        wires.add(new Wire(to, (on ? hooks : hooks.reversed()).stream().map(keeper::toHere).toList(), cut == null ? plain(level, here.pos, end) : cut.wire.away, cut != null && cut.wire.hidden, cut != null && cut.wire.stowed));
         keeper.setWires(wires);
         stack.remove(AerospaceRegistry.LAYING);
         if (cut == null) {
@@ -537,7 +617,8 @@ public final class Wires {
         return cut != null ? "mended" : end.isPilots() || end.part == SPOOL ? "done." + name(end) : "done";
     }
 
-    private record Kept(WireKeeper keeper, Wire wire) {}
+    /** A wire and the one that keeps it. */
+    public record Kept(WireKeeper keeper, Wire wire) {}
 
     // The wires that one end keeps to the other: a spool, or a flap, whichever of its bearings and to whichever of the other's.
     private static List<Kept> between(Level level, Spot one, Spot other) {
@@ -562,13 +643,19 @@ public final class Wires {
 
     /** What can be done to a wire or a bearing that needn't be in sight. */
     public enum Change {
-        HIDE, TAKE;
+        /** A wire is hidden, or shown if it isn't drawn. */
+        HIDE,
+        TAKE,
+        /** The same for all wires of its network: put away together they come back as each of them was. */
+        NETWORK,
+        /** A hook or a servo is hidden or shown. */
+        PART;
 
-        static final StreamCodec<ByteBuf, Change> STREAM_CODEC = ByteBufCodecs.VAR_INT.map(i -> values()[Math.floorMod(i, 2)], Change::ordinal);
+        static final StreamCodec<ByteBuf, Change> STREAM_CODEC = ByteBufCodecs.VAR_INT.map(i -> values()[Math.floorMod(i, values().length)], Change::ordinal);
     }
 
-    /** Changes the wire kept to {@code end} (steps), or a panel's bearing (null: with all the wires it keeps). What comes off; null: there is no such thing. */
-    static @Nullable List<ItemStack> change(WireKeeper keeper, @Nullable Spot end, Change what) {
+    /** Changes the wire kept to {@code end} (steps), or a panel's bearing (null: with all the wires it keeps). What comes off; null: there is no such thing. {@code mayChange}: which others, too. */
+    static @Nullable List<ItemStack> change(WireKeeper keeper, @Nullable Spot end, Change what, Predicate<BlockPos> mayChange) {
         if (end == null) {
             if (!(keeper instanceof AeroPanelBlockEntity panel) || !panel.hasBearing() || what != Change.TAKE) {
                 return null;
@@ -578,10 +665,14 @@ public final class Wires {
             return parts;
         }
         Wire wire = keeper.wires().stream().filter(w -> w.end.equals(end)).findFirst().orElse(null);
-        if (wire == null) {
+        if (wire == null || what == Change.PART) {
             return null;
         }
-        keeper.replaceWire(wire, what == Change.TAKE ? null : wire.toggled());
+        if (what == Change.NETWORK) {
+            toggleNetwork(new Kept(keeper, wire), mayChange);
+            return List.of();
+        }
+        keeper.replaceWire(wire, what == Change.TAKE ? null : wire.marked(wire.isShown(), false));
         return what == Change.TAKE ? List.of(new ItemStack(AerospaceRegistry.CONTROL_WIRE.get())) : List.of();
     }
 }

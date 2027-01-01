@@ -197,15 +197,20 @@ public final class PilotGameTests {
             assertTrue(helper, f.pilot(Device.STICK) == null, "taken with " + in + " in the other hand");
         }
         one.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
-        one.holds(AerospaceRegistry.WIRE_BEARING.get(), 1).click(stick);
-        assertTrue(helper, f.pilot(Device.STICK) == null, "taken with a wire bearing in hand");
+        for (ItemStack in : List.of(new ItemStack(AerospaceRegistry.WIRE_BEARING.get()), AerospaceRegistry.RIGGING_TOOL.toStack())) {
+            one.setItemInHand(InteractionHand.MAIN_HAND, in);
+            one.click(stick);
+            assertTrue(helper, f.pilot(Device.STICK) == null, "taken with " + in + " in hand");
+        }
         one.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         one.click(on, Direction.UP, f.box(Wires.ROLL).getCenter().add(on.getX(), on.getY() + 0.09, on.getZ()), true);
         assertTrue(helper, f.pilot(Device.STICK) == null, "taken by a player who sneaks");
         f.steer(Device.STICK, one, 1, 1);
         assertTrue(helper, f.pull(Wires.ROLL) == 0 && f.pull(Wires.PITCH) == 0, "steered without having it");
 
+        one.setItemInHand(InteractionHand.OFF_HAND, AerospaceRegistry.RIGGING_TOOL.toStack()); // there it is for a skin
         one.holds(Items.BREAD, 1).click(stick);
+        one.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         assertTrue(helper, one.getUUID().equals(f.pilot(Device.STICK)) && one.getUUID().equals(f.pilot(Device.PEDALS)) && g.pilot(Device.PEDALS) == null, "it comes with the nearest pedals: " + f.pilot(Device.PEDALS) + ", " + g.pilot(Device.PEDALS));
         assertTrue(helper, one.heard.equals(List.of(new WireNetwork.Hold(on, true, true), new WireNetwork.Hold(on, false, true))), "told on taking: " + one.heard);
         assertTrue(helper, one.click(stick).isEmpty() && one.getUUID().equals(f.pilot(Device.STICK)), "clicked again: " + one.told);
@@ -333,7 +338,7 @@ public final class PilotGameTests {
             c.steer(Device.STICK, player, 0.6f, 0.4f);
             c.steer(Device.PEDALS, player, 0.8f, 0);
             Vec3 right = way(c.ahead(Wires.ROLL).getClockWise());
-            var net = Wires.net(level, WingPanels.near(level, at));
+            var net = Wires.net(level, WingPanels.near(level, at, AeroPanelBlockEntity.class));
             flaps.forEach((name, flap) -> {
                 BlockPos b = HOME.offset(StructureTemplate.calculateRelativePosition(turned, flap.bearing));
                 WingHinges.Hinge h = WingHinges.at(level, b);
@@ -511,7 +516,7 @@ public final class PilotGameTests {
         WireGameTests.hold(f, 4);
         AeroPanelBlockEntity a = panel(level, at.offset(1, 0, 1));
         a.setBearing();
-        a.setWires(List.of(Wires.ROLL, Wires.PITCH, Wires.YAW, Wires.SERVO).stream().map(part -> new Wires.Wire(a.toHere(new Spot(on, part)), List.of(), part != Wires.YAW, false)).toList());
+        a.setWires(List.of(Wires.ROLL, Wires.PITCH, Wires.YAW, Wires.SERVO).stream().map(part -> new Wires.Wire(a.toHere(new Spot(on, part)), List.of(), part != Wires.YAW, false, false)).toList());
         List<Wires.Pull> pulls = Wires.net(level, panels).get(at.offset(1, 0, 0));
         assertTrue(helper, pulls.size() == 4 && pulls.stream().map(Wires.Pull::source).distinct().count() == 4, "pulled by " + pulls);
         Clicker pilot = new Clicker(level, on.above());
@@ -537,7 +542,7 @@ public final class PilotGameTests {
             for (BlockPos b : List.of(left, fin)) {
                 AeroPanelBlockEntity p = panel(sky.level, r.at(b));
                 p.setBearing();
-                p.setWires(List.of(new Wires.Wire(p.toHere(new Spot(on, b == left ? Wires.ROLL : Wires.YAW)), List.of(), true, false)));
+                p.setWires(List.of(new Wires.Wire(p.toHere(new Spot(on, b == left ? Wires.ROLL : Wires.YAW)), List.of(), true, false, false)));
             }
             Clicker pilot = new Clicker(sky.level, on);
             class Now {

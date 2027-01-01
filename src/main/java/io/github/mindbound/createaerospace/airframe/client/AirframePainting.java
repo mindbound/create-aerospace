@@ -15,9 +15,12 @@ import io.github.mindbound.createaerospace.airframe.Cover;
 import io.github.mindbound.createaerospace.airframe.Look;
 import io.github.mindbound.createaerospace.airframe.Skins;
 import io.github.mindbound.createaerospace.cell.CellBlock;
+import io.github.mindbound.createaerospace.rigging.RiggingTool;
+import io.github.mindbound.createaerospace.rigging.client.Rigging;
+import io.github.mindbound.createaerospace.rigging.client.Rigging.Function;
 import io.github.mindbound.createaerospace.wire.client.PilotSeat;
+import io.github.mindbound.createaerospace.wire.client.WirePicking;
 import io.github.mindbound.createaerospace.wire.client.WireRenderer;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -40,7 +43,6 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.settings.KeyModifier;
 import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -52,8 +54,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * A body's skin under the crosshair. With a wrench in the off hand a click is the nearest panel's, open or not: an empty main hand opens and closes it, a block is what it is
- * made of then. Without one every click goes through the skin, to what is behind it. What a click will change is worked out once a frame, as a flying craft is drawn, and lit.
+ * A body's skin under the crosshair, and what a click does to it: with the Rigging Tool in the main hand what its wheel says, with it in the off hand an empty main hand opens and closes the
+ * nearest panel, and a block is what it is made of then. Without the tool every click goes through the skin, to what is behind it. What a click will change is worked out once a frame, as a
+ * flying craft is drawn, and lit.
  */
 public final class AirframePainting {
 
@@ -63,26 +66,41 @@ public final class AirframePainting {
     private static final double FAR = 12;
     /** A thin tail's skin lies this deep in the blocks of its row, which are not in its way; nor are the steps of a hull's own cells. */
     private static final double IN_ROW = 0.5;
+    private static final int YELLOW = 0x50FFE040, RED = 0x50FF4040;
+
+    /** What a click does; the first three to the nearest panel, open or not, the others to a body, and through what is open. */
+    private enum Act { OPEN, BAYS, PAINT, SOLID, ROUND }
 
     /** @param one which of its frame's sides, {@code place} what shows there */
     private record Lit(AirframeBlockEntity frame, boolean one, Cover.Place place) {}
 
     private static @Nullable Lit lit;
     private static boolean held; // since a click that must not be repeated: the game does so every 4 ticks while the key is down
-    private static int ticks, quietUntil; // as the pulling mode's
-    private static final boolean[] DOWN = new boolean[2]; // the keys for solid and for the look, a tick ago
 
     /** Whether a panel is under the crosshair of someone whose hands are for the skin. */
     public static boolean isAtPanel() {
-        return lit != null && isOn();
+        return lit != null && act() != null;
     }
 
-    /** Whether the hands are for the skin. */
-    private static boolean isOn() {
+    private static @Nullable Act act() {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
-        return player != null && minecraft.screen == null && player.mayBuild() && player.getOffhandItem().is(Tags.Items.TOOLS_WRENCH) && !AeroPanelKeys.isShaping() && !PilotSeat.isFlying()
-                && (player.getMainHandItem().getItem() instanceof BlockItem && !player.getMainHandItem().has(DataComponents.FOOD) || AirframeNetwork.paints(player)); // carrots are to be eaten
+        if (player == null || minecraft.screen != null || !player.mayBuild() || AeroPanelKeys.isShaping() || PilotSeat.isFlying()) {
+            return null;
+        }
+        ItemStack main = player.getMainHandItem();
+        if (RiggingTool.isTool(main)) {
+            return switch (Rigging.now()) {
+                case OPEN_CLOSE -> Act.OPEN;
+                case EVERY_BAY -> Act.BAYS;
+                case PAINT -> Act.PAINT;
+                case SOLID_LIGHT -> Act.SOLID;
+                case ROUND_HOOP -> Act.ROUND;
+                case null, default -> null;
+            };
+        }
+        return !RiggingTool.isTool(player.getOffhandItem()) ? null : main.isEmpty() ? Act.OPEN
+                : main.getItem() instanceof BlockItem && !main.has(DataComponents.FOOD) || AirframeNetwork.paints(player) ? Act.PAINT : null; // carrots are to be eaten
     }
 
     // ---- the crosshair -----------------------------------------------------------------------------------------------
@@ -111,7 +129,8 @@ public final class AirframePainting {
         return out;
     }
 
-    private static @Nullable Lit pick(ClientLevel level, LocalPlayer player, float partialTick) {
+    /** @param open whether what is open counts, or the view goes on through it */
+    private static @Nullable Lit pick(ClientLevel level, LocalPlayer player, float partialTick, boolean open) {
         Vec3 eye = Sable.HELPER.getEyePositionInterpolated(player, partialTick), look = player.getViewVector(partialTick);
         double most = player.blockInteractionRange();
         if (Minecraft.getInstance().hitResult instanceof HitResult h && h.getType() != HitResult.Type.MISS && !(hit() instanceof BlockPos p && CellBlock.isCell(level.getBlockState(p)))) { // a cell is the skin itself
@@ -135,7 +154,7 @@ public final class AirframePainting {
                 Vector3d e = in(at, from).add(0, 0.5, 0), w = in(at, way);
                 for (Skins.Piece p : Skins.of(at)) {
                     double t = p.sheet().meet(e, w);
-                    if (t < most) { // not NaN
+                    if (t < most && (open || !panel(new Lit(f, p.one(), p.place())).open())) { // not NaN
                         most = t;
                         found = new Lit(f, p.one(), p.place());
                     }
@@ -145,14 +164,30 @@ public final class AirframePainting {
         return found;
     }
 
+    /** The frame whose skin is under the crosshair, or that of the row's block there: a spacer's too, as under a cover one can't tell them apart. */
+    public static @Nullable AirframeBlockEntity frameAt() {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
+        LocalPlayer player = minecraft.player;
+        if (level == null || player == null) {
+            return null;
+        }
+        Lit at = pick(level, player, minecraft.getTimer().getGameTimeDeltaPartialTick(false), false);
+        return at != null ? at.frame : hit() instanceof BlockPos p && AirframeRow.isOfRow(level.getBlockState(p)) ? AirframeRow.at(level, p) : null;
+    }
+
     private static Cover.Panel panel(Lit lit) {
         return Objects.requireNonNull(lit.frame.shown().cover()).side(lit.one).at(lit.place);
     }
 
-    /** Whether the next click is the nearest panel's own: a torch goes in through an open one, and a cover on canvas is for the bare frames behind it. */
-    private static boolean takesClick(LocalPlayer player) {
-        return isAtPanel() && lit.frame.shown().cover() != null
-                && (!AirframeNetwork.paints(player) ? !panel(lit).open() : !player.getMainHandItem().is(AerospaceRegistry.AIRFRAME_COVER) || !panel(lit).equals(Cover.Panel.CANVAS));
+    /** What the next click does to what is lit; null: it goes on. In the off hand the tool lets a torch through an open panel, and a cover on canvas to the bare frames behind it. */
+    private static @Nullable Act click(LocalPlayer player) {
+        Act act = act();
+        if (act == null || lit == null || act != Act.ROUND && lit.frame.shown().cover() == null) {
+            return null;
+        }
+        return act != Act.PAINT || RiggingTool.isTool(player.getMainHandItem()) || (!AirframeNetwork.paints(player) ? !panel(lit).open()
+                : !player.getMainHandItem().is(AerospaceRegistry.AIRFRAME_COVER) || !panel(lit).equals(Cover.Panel.CANVAS)) ? act : null;
     }
 
     /** A direction in the level, or a place from the middle of a frame's cell, in the body's own axes. */
@@ -174,27 +209,35 @@ public final class AirframePainting {
             return;
         }
         boolean mainHand = event.getHand() == InteractionHand.MAIN_HAND;
-        ItemStack stack = player.getItemInHand(event.getHand()), off = player.getOffhandItem();
+        ItemStack stack = player.getItemInHand(event.getHand());
         BlockPos hit = hit();
-        BlockState at = hit == null ? null : level.getBlockState(hit);
         if (held) {
             cancel(event);
-        } else if (mainHand && takesClick(player)) {
-            if (AirframeNetwork.paints(player)) {
-                PacketDistributor.sendToServer(new AirframeNetwork.Paint(lit.frame.getBlockPos(), AeroPanelNetwork.frameOf(lit.frame.getBlockState()), lit.one, (byte) lit.place.ordinal(), player.isShiftKeyDown()));
-                player.swing(InteractionHand.MAIN_HAND);
+        } else if (mainHand && click(player) instanceof Act act) {
+            if (WirePicking.isRepeat()) {
+                // pressed elsewhere and held: nothing is done to what the crosshair comes by
+            } else if (act == Act.SOLID) {
+                PacketDistributor.sendToServer(new AirframeNetwork.Switch(lit.frame.getBlockPos(), false));
+                Rigging.quiet();
+            } else if (act == Act.ROUND) {
+                AirframePulling.round(lit.frame);
+            } else if (act != Act.PAINT || AirframeNetwork.paints(player)) {
+                PacketDistributor.sendToServer(new AirframeNetwork.Paint(lit.frame.getBlockPos(), AeroPanelNetwork.frameOf(lit.frame.getBlockState()), lit.one, (byte) lit.place.ordinal(), isAll(act, player), act != Act.PAINT));
             }
+            player.swing(InteractionHand.MAIN_HAND);
             held = true;
             cancel(event);
-        } else if (at != null && !mainHand && player.getMainHandItem().isEmpty() && stack.is(Tags.Items.TOOLS_WRENCH) && AirframeRow.isOfRow(at)) {
-            cancel(event); // a miss: Create's wrench works from the off hand too, and would take a cover off, or a block out of the row
-        } else if (at != null && AirframeRow.isOfRow(at) && (stack.is(AerospaceRegistry.AIRFRAME_COVER) || stack.is(Tags.Items.TOOLS_WRENCH) && player.isShiftKeyDown())) {
+        } else if (hit != null && AirframeRow.isOfRow(level.getBlockState(hit)) && (stack.is(AerospaceRegistry.AIRFRAME_COVER) || stack.is(Tags.Items.TOOLS_WRENCH) && player.isShiftKeyDown())) {
             held = true; // this one goes on; the next would take the frame out after its cover
-            quietUntil = ticks + 40; // the server says how many frames still need a cover
-        } else if (mainHand && !off.is(Tags.Items.TOOLS_WRENCH) && AirframeNetwork.material(player) != null
-                && pick(level, player, minecraft.getTimer().getGameTimeDeltaPartialTick(false)) instanceof Lit l && !panel(l).open() && !l.frame.isWalled()) {
+            Rigging.quiet(); // the server says how many frames still need a cover
+        } else if (mainHand && !RiggingTool.isHeld(player) && AirframeNetwork.material(player) != null
+                && pick(level, player, minecraft.getTimer().getGameTimeDeltaPartialTick(false), true) instanceof Lit l && !panel(l).open() && !l.frame.isWalled()) {
             player.displayClientMessage(Component.translatable("create_aerospace.airframe.paint.how"), true); // the block goes in behind the skin
         }
+    }
+
+    private static boolean isAll(Act act, LocalPlayer player) {
+        return act == Act.BAYS || player.isShiftKeyDown();
     }
 
     private static void cancel(InputEvent.InteractionKeyMappingTriggered event) {
@@ -203,39 +246,24 @@ public final class AirframePainting {
     }
 
     static void onClientTick(ClientTickEvent.Post event) {
-        ticks++;
         if (Minecraft.getInstance().level == null) {
             lit = null;
-            return;
-        }
-        for (boolean redo : AeroPanelKeys.isShaping() ? new boolean[0] : new boolean[] {false, true}) { // also with the panel gone from under the crosshair since the key was pressed
-            while ((redo ? AeroPanelKeys.REDO : AeroPanelKeys.UNDO).consumeClick()) {
-                PacketDistributor.sendToServer(new AeroPanelNetwork.History(redo));
-                quietUntil = ticks + 40;
-            }
-        }
-        for (boolean look : new boolean[] {false, true}) {
-            KeyMapping key = look ? AeroPanelKeys.THICK : AeroPanelKeys.SOLID;
-            boolean pressed = false, down = AeroPanelKeys.held(key) && (key.getKeyModifier() == KeyModifier.NONE || key.getKeyModifier().isActive(null)); // no click is counted while Shift or Ctrl is down
-            while (key.consumeClick()) { // the keyboard repeats a held key: that is no click either
-                pressed = true;
-            }
-            if ((pressed || down) && !DOWN[look ? 1 : 0] && isAtPanel()) {
-                PacketDistributor.sendToServer(new AirframeNetwork.Switch(lit.frame.getBlockPos(), look));
-                quietUntil = ticks + 40;
-            }
-            DOWN[look ? 1 : 0] = down;
-        }
-        if (ticks >= quietUntil && takesClick(Minecraft.getInstance().player)) {
-            Minecraft.getInstance().gui.setOverlayMessage(hint(lit), false);
+        } else if (!Rigging.isQuiet() && click(Minecraft.getInstance().player) instanceof Act act) {
+            Minecraft.getInstance().gui.setOverlayMessage(hint(act, lit), false);
         }
     }
 
-    private static Component hint(Lit lit) {
+    private static Component hint(Act act, Lit lit) {
         LocalPlayer player = Objects.requireNonNull(Minecraft.getInstance().player);
-        ItemStack main = player.getMainHandItem();
-        String what = !AirframeNetwork.paints(player) ? "full" : main.is(AerospaceRegistry.AIRFRAME_COVER) ? "canvas" : !main.isEmpty() ? "with"
-                : (panel(lit).open() ? "close" : "open") + (AirframeRow.across(lit.frame, lit.one) == null ? ".end" : ""); // an end's panel is in no other bay
+        ItemStack with = RiggingTool.other(player);
+        boolean end = AirframeRow.across(lit.frame, lit.one) == null; // an end's panel is in no other bay
+        String what = switch (act) {
+            case OPEN -> (panel(lit).open() ? "close" : "open") + (end ? ".end" : "");
+            case BAYS -> (panel(lit).open() ? "close" : "open") + (end ? ".end" : ".bays");
+            case PAINT -> with.isEmpty() ? "empty" : !AirframeNetwork.paints(player) ? "full" : with.is(AerospaceRegistry.AIRFRAME_COVER) ? "canvas" : "with";
+            case SOLID -> lit.frame.isWalled() ? "light" : "solid";
+            case ROUND -> "round";
+        };
         return Component.translatable("create_aerospace.airframe.paint." + what, AeroPanelKeys.UNDO.getTranslatedKeyMessage());
     }
 
@@ -249,37 +277,56 @@ public final class AirframePainting {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || player == null || level == null) {
             return;
         }
-        lit = isOn() ? pick(level, player, event.getPartialTick().getGameTimeDeltaPartialTick(false)) : null;
+        Act now = act();
+        lit = now == null ? null : pick(level, player, event.getPartialTick().getGameTimeDeltaPartialTick(false), now.ordinal() <= Act.PAINT.ordinal());
+        if (lit == null && now == Act.ROUND && frameAt() instanceof AirframeBlockEntity bare) {
+            lit = new Lit(bare, true, Cover.Place.values()[0]); // no panel, but the row's own block
+        }
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         Vec3 camera = event.getCamera().getPosition();
         Matrix4f matrix = event.getPoseStack().last().pose();
-        if (takesClick(player)) {
+        if (click(player) instanceof Act act) {
             VertexConsumer to = buffers.getBuffer(RenderType.debugQuads());
-            boolean paints = AirframeNetwork.paints(player);
-            AirframeRow.Across across = AirframeRow.across(lit.frame, lit.one);
-            Lit half = across == null ? lit : new Lit(across.frame(), across.one(), across.mirrored() ? lit.place.mirrored() : lit.place); // the panel's other one
-            AirframeNetwork.painted(player, lit.frame, lit.one, lit.place, player.isShiftKeyDown() && paints).forEach((f, after) -> {
-                if (f.drawn() instanceof Look look && f.getData().cover() instanceof Cover c) {
-                    for (Skins.Piece p : Skins.of(look)) {
-                        Lit piece = new Lit(f, p.one(), p.place());
-                        if (piece.equals(lit) || piece.equals(half) || paints && !c.side(p.one()).at(p.place()).equals(after.cover().side(p.one()).at(p.place()))) {
-                            fill(to, matrix, camera, f.getBlockPos(), p.sheet().polygon().stream().map(q -> out(look, p.sheet().at(q[0], q[1]))).toList(), paints ? 0x50FFE040 : 0x50FF4040);
-                        }
+            if (act == Act.SOLID || act == Act.ROUND) {
+                for (AirframeBlockEntity f : act == Act.SOLID ? AirframeRow.body(lit.frame) : AirframePulling.rounded(lit.frame)) {
+                    if (f.drawn() instanceof Look look && f.shown().cover() != null) {
+                        Skins.of(look).stream().filter(p -> !panel(new Lit(f, p.one(), p.place())).open()).forEach(p -> fill(to, matrix, camera, f.getBlockPos(), polygon(look, p), YELLOW));
+                    } else {
+                        box(to, matrix, camera, f.getBlockPos(), YELLOW);
                     }
                 }
-            });
+            } else {
+                boolean useless = act == Act.PAINT && !AirframeNetwork.paints(player);
+                AirframeRow.Across across = AirframeRow.across(lit.frame, lit.one);
+                Lit half = across == null ? lit : new Lit(across.frame(), across.one(), across.mirrored() ? lit.place.mirrored() : lit.place); // the panel's other one
+                AirframeNetwork.painted(player, lit.frame, lit.one, lit.place, isAll(act, player) && !useless, act != Act.PAINT).forEach((f, after) -> {
+                    if (f.drawn() instanceof Look look && f.getData().cover() instanceof Cover c) {
+                        for (Skins.Piece p : Skins.of(look)) {
+                            Lit piece = new Lit(f, p.one(), p.place());
+                            if (piece.equals(lit) || piece.equals(half) || !useless && !c.side(p.one()).at(p.place()).equals(after.cover().side(p.one()).at(p.place()))) {
+                                fill(to, matrix, camera, f.getBlockPos(), polygon(look, p), useless ? RED : YELLOW);
+                            }
+                        }
+                    }
+                });
+            }
             buffers.endBatch(RenderType.debugQuads());
-        } else if (player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH) && !AeroPanelKeys.isShaping() && hit() instanceof BlockPos hit && AirframeRow.isOfRow(level.getBlockState(hit))
-                && AirframeRow.at(level, hit) instanceof AirframeBlockEntity first && first.getData().cover() != null) {
-            for (RenderType type : List.of(WireRenderer.BEHIND, RenderType.debugQuads())) { // the row can't be seen: which block the wrench is on, and where the frames are, also what would come through the skin
+        } else if (!AeroPanelKeys.isShaping() && (Rigging.now() == Function.PULL_POINTS ? frameAt() : player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH) && hit() instanceof BlockPos p && AirframeRow.isOfRow(level.getBlockState(p))
+                ? AirframeRow.at(level, p) : null) instanceof AirframeBlockEntity first && first.getData().cover() != null) {
+            BlockPos hit = hit() instanceof BlockPos p && AirframeRow.isOfRow(level.getBlockState(p)) ? p : null;
+            for (RenderType type : List.of(WireRenderer.BEHIND, RenderType.debugQuads())) { // the row can't be seen: which block the crosshair is on, and where the frames are, also what would come through the skin
                 VertexConsumer to = buffers.getBuffer(type);
-                if (type == WireRenderer.BEHIND || AirframeBlockEntity.isHidden(hit)) {
+                if (hit != null && (type == WireRenderer.BEHIND || AirframeBlockEntity.isHidden(hit))) {
                     box(to, matrix, camera, hit, 0x60FFFFFF);
                 }
                 AirframeRow.body(first).stream().filter(f -> type == WireRenderer.BEHIND || f.drawn() instanceof Look l && !l.showsCube()).forEach(f -> box(to, matrix, camera, f.getBlockPos(), 0x60FFE040));
                 buffers.endBatch(type);
             }
         }
+    }
+
+    private static List<Vec3> polygon(Look look, Skins.Piece p) {
+        return p.sheet().polygon().stream().map(q -> out(look, p.sheet().at(q[0], q[1]))).toList();
     }
 
     /** A place in the body from the middle of its frame's cell, in the level. */
@@ -313,7 +360,7 @@ public final class AirframePainting {
 
     /** The lit panel is all that shows what a click is for. */
     static void onHighlight(RenderHighlightEvent.Block event) {
-        if (Minecraft.getInstance().player instanceof LocalPlayer player && takesClick(player)) {
+        if (Minecraft.getInstance().player instanceof LocalPlayer player && click(player) != null) {
             event.setCanceled(true);
         }
     }

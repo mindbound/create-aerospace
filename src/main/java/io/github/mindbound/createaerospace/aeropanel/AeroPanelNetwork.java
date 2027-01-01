@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.aeropanel;
 
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.rigging.RiggingTool;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -10,7 +11,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -33,7 +33,7 @@ public final class AeroPanelNetwork {
 
     private AeroPanelNetwork() {}
 
-    public static final String VERSION = "1";
+    public static final String VERSION = "2";
     /** Reach beyond the player's block interaction range, in blocks: a dragged point can sit off its block. */
     public static final double REACH_SLOP = 4.0;
     /** Rate limit: a bucket of edit tokens per player, refilled each server tick. */
@@ -218,8 +218,8 @@ public final class AeroPanelNetwork {
         if (player.isSpectator() || !player.mayBuild()) {
             return "the player can't build";
         }
-        if (!player.isHolding(stack -> stack.is(Tags.Items.TOOLS_WRENCH))) {
-            return "no wrench in hand";
+        if (!RiggingTool.isHeld(player)) {
+            return "no Rigging Tool in hand";
         }
         return null;
     }

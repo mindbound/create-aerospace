@@ -129,7 +129,7 @@ public final class WingHingeGameTests {
                         AeroPanelBlockEntity was = new AeroPanelBlockEntity(q.pos(), q.state());
                         was.setData(q.data());
                         was.setBearing();
-                        was.setWires(List.of(new Wires.Wire(was.toHere(servo), List.of(was.toHere(hook)), true, true)));
+                        was.setWires(List.of(new Wires.Wire(was.toHere(servo), List.of(was.toHere(hook)), true, true, false)));
                         AeroPanelBlockEntity now = load(helper, to, state, was.saveWithoutMetadata(registries(helper)));
                         assertTrue(helper, now.getData().equals(q.data()), how + "saved as " + q.data().hinge() + ", read as " + now.getData().hinge());
                         assertTrue(helper, now.hasBearing() && now.wires().equals(was.wires()), how + "wires " + now.wires());

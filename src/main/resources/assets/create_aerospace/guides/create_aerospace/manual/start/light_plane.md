@@ -27,6 +27,7 @@ Build [the glider](first_glider.md) and [steer it](steering.md) first. This page
 | Cockpit | 3 [cockpit plates](../parts/cockpit_plate.md), a seat | on the 5th and the 6th block |
 | On the plates | the [blueprints](../parts/cockpit_blueprints.md) Stick and Pedals, Six Flight Instruments and Engine Controls | on the floor, ahead, on the left |
 | Skin | 4 airframe covers, a block of glass | on the airframes; the glass is for the canopy |
+| Tools | a [Rigging Tool](../parts/rigging_tool.md), Create's wrench | the first for hoops and skin, the other one for link and propeller |
 
 The numbers count from the nose. The propeller is the first block, and the tail stands beside the 15th and last.
 
@@ -51,7 +52,7 @@ As on the glider, but with these angles. They tilt wing and tail against the bod
 | Tail | 0012 | incidence **4** degrees: **+** 8 times | |
 | Fin | 0012 | | |
 
-The hoops shape the body, and the body has [drag](../physics/drag.md): the slimmer it is, the better. Click an airframe with a wrench and pull them as in the picture:
+The hoops shape the body, and the body has [drag](../physics/drag.md): the slimmer it is, the better. Click an airframe with the [Rigging Tool](../parts/rigging_tool.md), which pulls points unless you choose something else, and make them as in the picture:
 
 - The top of the second one is 2.5 blocks above the row, so that the body closes over your head. The seat is right under it.
 - The top of the first one is at 0.75. The skin rises from there to the second one and clears the front plate. Its end goes 2 blocks forward, round the engine. It starts as large as the hoop: pull it in to a tip one block wide and high.
@@ -68,14 +69,14 @@ Join everything with Honey Glue, from the propeller to the tail and down to the 
 ## Cover it
 
 1. Click the row with the four [covers](../parts/airframe_cover.md) in your hand. The skin closes all round, also over the seat.
-2. Take a wrench in your **off hand**, look at the skin and press **X**. Now it is [light](../parts/solid_skin.md): a solid one is too heavy for this engine.
-3. Take glass in your other hand. Click the upper half of the side between the 4th and the 6th block, on the left and on the right.
-4. Put the wrench away and sit down. Take it in your off hand again, look up ahead of you and click the top with the glass. Now you sit under a canopy and see where you fly.
-5. Put the wrench away, or your next clicks change panels, and don't reach the switch and the stick.
+2. Take the Rigging Tool, hold **Tab**, point at **Solid or light** and let go. Click the skin. Now it is [light](../parts/solid_skin.md): a solid one is too heavy for this engine.
+3. Move the tool to your **off hand** and take glass in your main hand. Click the upper half of the side between the 4th and the 6th block, on the left and on the right.
+4. Put the tool away and sit down. Take it in your off hand again, look up ahead of you and click the top with the glass. Now you sit under a canopy and see where you fly.
+5. Put the tool away, or your next clicks change panels, and don't reach the switch and the stick.
 
 Clicked with an empty hand, the same panels would open. But with an open cockpit the body drag is 4.6 m² in place of 2.0. With this engine the plane then runs along the ground at 8 m/s and never gets off it.
 
-Look at the diagram before you fly. It lies on the 9th block, under the skin, but without the wrench your click goes through:
+Look at the diagram before you fly. It lies on the 9th block, under the skin, but without the tool your click goes through:
 
 | Figure | About |
 |---|---|

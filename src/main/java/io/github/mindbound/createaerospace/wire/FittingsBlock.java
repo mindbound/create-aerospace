@@ -9,6 +9,7 @@ import com.simibubi.create.content.schematics.requirement.ItemRequirement;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlock;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
+import io.github.mindbound.createaerospace.rigging.RiggingTool;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -209,18 +210,28 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
     public static boolean isSwitched(Level level, Player player, BlockHitResult hit) {
         FittingsBlockEntity f = at(level, hit.getBlockPos());
         return f != null && f.partAt(tileAt(f.getBlockState(), hit)) == Wires.SERVO && player.mayBuild() && player.getMainHandItem().isEmpty()
-                && !isForWires(player.getOffhandItem());
+                && !isForWiresBeside(player.getOffhandItem());
+    }
+
+    /** The same of the off hand: there the Rigging Tool is for a body's skin. */
+    private static boolean isForWiresBeside(ItemStack stack) {
+        return isForWires(stack) && !RiggingTool.isTool(stack);
     }
 
     static boolean isForWires(ItemStack stack) {
-        return stack.getItem() instanceof FittingItem || stack.getItem() instanceof ControlWireItem || stack.is(AerospaceRegistry.WIRE_BEARING) || stack.is(Tags.Items.TOOLS_WRENCH);
+        return stack.getItem() instanceof FittingItem || stack.getItem() instanceof ControlWireItem || stack.is(AerospaceRegistry.WIRE_BEARING) || isForTurning(stack);
+    }
+
+    /** A wrench, or the Rigging Tool: no part of a wire drive. */
+    static boolean isForTurning(ItemStack stack) {
+        return stack.is(Tags.Items.TOOLS_WRENCH) || RiggingTool.isTool(stack);
     }
 
     /** A click on the stick or the pedals takes the controls, whatever else is in hand; an empty hand's on the servo, as on a comparator, sets whether it holds. */
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (at(level, pos) instanceof FittingsBlockEntity f && Device.of(f.partAt(tileAt(state, hit))) instanceof Device d && d != Device.SERVO
-                && !isForWires(player.getMainHandItem()) && !isForWires(player.getOffhandItem()) && !player.isSecondaryUseActive() && !player.isFakePlayer()) {
+                && !isForWires(player.getMainHandItem()) && !isForWiresBeside(player.getOffhandItem()) && !player.isSecondaryUseActive() && !player.isFakePlayer()) {
             if (!level.isClientSide && f.takeControls(d, player) instanceof String why) {
                 player.displayClientMessage(Component.translatable("create_aerospace." + why), true);
             }
@@ -264,7 +275,16 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
         if (f == null || player == null || f.partAt(tile) == Wires.NONE) {
             return InteractionResult.PASS;
         }
-        if (!level.isClientSide && !NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, pos, state, player)).isCanceled()) {
+        if (!level.isClientSide) {
+            takePart(level, f, tile, player);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /** Into the player's hands, unless somebody else's claim forbids it. */
+    static void takePart(Level level, FittingsBlockEntity f, int tile, Player player) {
+        BlockPos pos = f.getBlockPos();
+        if (!NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, pos, f.getBlockState(), player)).isCanceled()) {
             ItemStack part = f.take(tile);
             if (!player.isCreative()) {
                 player.getInventory().placeItemBackInInventory(part);
@@ -274,7 +294,6 @@ public class FittingsBlock extends BaseEntityBlock implements IWrenchable, Trans
             }
             IWrenchable.playRemoveSound(level, pos);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /**

@@ -47,7 +47,7 @@ A flap can hang on the stick and on a [servo](servo.md) at the same time. Their 
 
 ## Flying with them
 
-Click the stick or the pedals, with no wrench and no part for the wires in your hands. If the others stand within 3 blocks, you get both.
+Click the stick or the pedals, with no wrench, no Rigging Tool and no part for the wires in your hands. If the others stand within 3 blocks, you get both.
 
 | Do this | And |
 |---|---|

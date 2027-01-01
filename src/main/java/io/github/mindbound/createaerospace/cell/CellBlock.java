@@ -17,6 +17,7 @@ import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
 import io.github.mindbound.createaerospace.airframe.AirframeItem;
 import io.github.mindbound.createaerospace.airframe.AirframeRow;
 import io.github.mindbound.createaerospace.airframe.Hull;
+import io.github.mindbound.createaerospace.rigging.RiggingTool;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -202,14 +203,14 @@ public class CellBlock extends BaseEntityBlock implements TransformableBlock, Bl
         return pos != BlockPos.ZERO && !(level instanceof ContraptionWorld) && !(level instanceof LevelChunk) && level.getBlockEntity(pos) instanceof CellBlockEntity c && c.pieces() instanceof Pieces p ? aimed ? p.aimed() : p.shape() : slab(state);
     }
 
-    /** The crosshair of someone with a wrench, a cover, a frame or a spacer in the main hand goes through: that hand is for the row, engines and wires inside. */
+    /** The crosshair of someone with a wrench, the Rigging Tool, a cover, a frame or a spacer in the main hand goes through: that hand is for the row, engines and wires inside. */
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return context instanceof EntityCollisionContext c && c.getEntity() instanceof Player p && isForTheRow(p.getMainHandItem()) ? Shapes.empty() : shape(state, level, pos, true);
     }
 
     private static boolean isForTheRow(ItemStack stack) {
-        return stack.is(Tags.Items.TOOLS_WRENCH) || stack.is(AerospaceRegistry.AIRFRAME_COVER) || stack.getItem() instanceof AirframeItem;
+        return stack.is(Tags.Items.TOOLS_WRENCH) || RiggingTool.isTool(stack) || stack.is(AerospaceRegistry.AIRFRAME_COVER) || stack.getItem() instanceof AirframeItem;
     }
 
     /** An open panel's cell makes room for any block; a closed one for what belongs in a hull: a row that goes on, and a wing's root. */

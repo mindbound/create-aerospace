@@ -20,7 +20,7 @@ The row holds the craft together. The hoops show the shape of the body, and give
 1. Lay a row of spacers, from the nose to the tail. Other blocks may stand in the row too: an engine, for example. Only air may not.
 2. Build what goes inside on top of the row and beside it: a floor, a seat, a stick.
 3. Click the **side** of a spacer with an airframe. The two change places, and you get the spacer back. Put one at each end of the body, one at each place where its shape changes, and no two more than 8 blocks apart.
-4. Click an airframe with a wrench and pull the hoops into shape.
+4. Click an airframe with a [Rigging Tool](rigging_tool.md) set to **Pull points** and pull the hoops into shape.
 5. Close them with [airframe covers](airframe_cover.md). A body with a skin has far less drag, and its walls are [solid](solid_skin.md).
 
 A new hoop is large enough for what stands there, and it grows when you build something taller. Wings, sails, propellers and thrusters don't count: they stick out of a body. Neither do doors, trapdoors, fence gates, glass panes and iron bars: they stand in an opening of the skin. To have one inside, pull the hoop around it. Once you have pulled a hoop it stays as you left it. It also stays once it has been on a craft or came from a schematic.
@@ -31,7 +31,7 @@ To put a spacer back in place of an airframe, sneak and click the airframe's sid
 
 ## Pull a hoop
 
-Click an airframe with a wrench in your main hand. Points appear on all hoops of the body. Aim at one, hold the right mouse button and move the mouse.
+Choose **Pull points** on the [Rigging Tool](rigging_tool.md)'s wheel and click an airframe, a spacer or the closed skin. Points appear on all hoops of the body. Aim at one, hold the right mouse button and move the mouse.
 
 | Point | What it changes |
 |---|---|
@@ -52,16 +52,16 @@ A hoop can **move along the row**, up to 1.5 blocks from the middle of its airfr
 | C | goes in quarters of a block | during the pull |
 | Ctrl+Z, Ctrl+Y | undo, redo | |
 
-Click the air to leave. You can change these keys in the controls, under "Create: Aerospace".
+To leave, click the air or choose something else on the wheel. There you can also turn on the first two for good. You can change these keys in the controls, under "Create: Aerospace".
 
-You can do this on a craft too, and in flight.
+You can do this on a craft too, and in flight once you let go of the stick.
 
 ## Good to know
 
 - A spacer weighs 0.15 kpg, an airframe 0.2 kpg and a little for its hoop and its end: 0.5 kpg with a hoop 4 blocks wide and 4 high. Stone would be 2 kpg a block. A body this light usually needs its engine in the nose to [balance](../physics/balance.md).
 - A hoop can be 7 blocks wide and high.
 - Hoops and bars are only drawn, and you can walk through them. A [solid skin](solid_skin.md) stops you. But the air feels the body: without a skin it [drags](../physics/drag.md) as if its hoops were filled with blocks.
-- In a slim body with a cover, airframes and spacers aren't drawn where their blocks would come through the skin. They are still there: hold a wrench in your main hand and look at the row, and its airframes and the block you aim at show through. Other blocks in the row are always drawn.
+- In a slim body with a cover, airframes and spacers aren't drawn where their blocks would come through the skin. They are still there: hold a wrench, or the Rigging Tool set to Pull points, in your main hand and look at the row. Its airframes and the block you aim at show through. Other blocks in the row are always drawn.
 - Sneak and click with a wrench to pick up an airframe or a spacer. A covered airframe gives you its cover first. On a craft, change it for the other one instead: without this block the craft falls in two.
 - Join the row with Honey Glue before you assemble the craft, like all its other blocks.
 - Two airframes join only if they stand the same way. If one is turned, take it out and put it in again: it then follows its neighbor.

@@ -153,7 +153,7 @@ public final class AirframeGameTests {
     }
 
     private static ServerPlayer wrench(GameTestHelper helper, BlockPos near) {
-        ServerPlayer player = AeroPanelNetworkGameTests.playerWithWrench(helper, BlockPos.ZERO);
+        ServerPlayer player = AeroPanelNetworkGameTests.playerWithTool(helper, BlockPos.ZERO);
         player.moveTo(near.getX() + 0.5, near.getY(), near.getZ() - 1.5, 0, 30);
         return player;
     }
@@ -773,6 +773,35 @@ public final class AirframeGameTests {
             level.setBlock(c.getBlockPos(), SPACER, 3);
             assertTrue(helper, go.apply(true).skipped() == 1, "redone on no frame");
         }).thenSucceed();
+    }
+
+    /** A click rounds every hoop it lights up, with their ends, however far down the body they are; undone as one. */
+    @GameTest(template = FIELD)
+    public static void aBodyIsRoundedAtOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos on = helper.absolutePos(new BlockPos(2, 2, 8));
+        List<AirframeBlockEntity> f = row(level, on, 20, 0, 6, 12, 19);
+        AirframeBlockEntity first = f.getFirst(), left = f.get(1), last = f.getLast(), other = row(level, on.south(5), 1, 0).getFirst();
+        AirframeData was = set(outline(40, 36)), round = set(new Outline(40, 40, 20, 20, -4));
+        f.forEach(g -> g.setData(was));
+        last.setData(new AirframeData(was.hoop(), true, null, new End(16, new Outline(20, 20, 4, 2, 2))));
+        List<AirframeData> before = Stream.concat(f.stream(), Stream.of(other)).map(AirframeBlockEntity::getData).toList();
+        ServerPlayer player = wrench(helper, on);
+        Function<List<AirframeBlockEntity>, Integer> click = frames -> AirframeNetwork.handle(player, new AirframeNetwork.Round(frames.stream().map(AirframeBlockEntity::getBlockPos).toList()));
+        ItemStack tool = player.getMainHandItem();
+        player.setItemInHand(InteractionHand.MAIN_HAND, AllItems.WRENCH.asStack());
+        int wrench = click.apply(List.of(first));
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        assertTrue(helper, wrench == -1 && click.apply(List.of(last, first)) == -1 && click.apply(List.of()) == -1, "with a wrench, or clicked from afar");
+        assertTrue(helper, click.apply(List.of(first, f.get(2), last, other)) == 3 && first.getData().equals(round) && f.get(2).getData().equals(round) && left.getData().equals(was) && other.getData().equals(before.getLast())
+                && last.getData().equals(new AirframeData(round.hoop(), true, null, new End(16, new Outline(20, 20, 10, 10, 2)))), "rounded: " + f.stream().map(AirframeBlockEntity::getData).toList());
+        assertTrue(helper, click.apply(List.of(left)) == 1 && left.getData().equals(round) && click.apply(List.of(left)) == 0, "one alone: " + left.getData());
+        AeroPanelHistory history = AeroPanelHistory.of(player.getUUID());
+        for (int restored : new int[] {1, 3}) {
+            assertTrue(helper, history.undo(player.server, level.dimension(), p -> true).restored() == restored, "a click isn't undone as one");
+        }
+        assertTrue(helper, Stream.concat(f.stream(), Stream.of(other)).map(AirframeBlockEntity::getData).toList().equals(before), "undone: " + f.stream().map(AirframeBlockEntity::getData).toList());
+        helper.succeed();
     }
 
     /** A flood of the largest pulls there are is cut off; how long the rest takes is in the log. */

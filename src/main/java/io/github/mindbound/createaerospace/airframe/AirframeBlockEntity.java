@@ -358,6 +358,16 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         return from.pulled(part, grip, value, free ? from.hoop().half() : from.hoop());
     }
 
+    /** With all corners of its hoop and of its ends as round as they go. */
+    public AirframeData rounded(AirframeData from) {
+        for (AirframeData.Part part : AirframeData.Part.values()) {
+            if (part == AirframeData.Part.HOOP || from.end(part == AirframeData.Part.ONE) != null) {
+                from = pulled(pulled(from, part, Outline.Grip.UPPER, Outline.MOST), part, Outline.Grip.LOWER, Outline.MOST);
+            }
+        }
+        return from;
+    }
+
     /** The spacers beside it in its row that aren't drawn, as its own block isn't, where they would come through the skin. */
     public Set<BlockPos> spacersInSkin() {
         Look here = Look.of(this);

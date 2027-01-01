@@ -82,7 +82,7 @@ Point at a section to see its figures. Click it to use it at the picked station.
 
 The top row takes the section away again. At the root it is called "Keep the panels' heights", and the dihedral and the twist go with it. At another station it is called "Blend from the neighbors".
 
-**Clear heights** removes the heights you shaped by hand on this surface. Do that before you lay a section on a wing you shaped with the wrench, or the two add up.
+**Clear heights** removes the heights you shaped by hand on this surface. Do that before you lay a section on a wing you [shaped by hand](shaping.md), or the two add up.
 
 ## Fins
 

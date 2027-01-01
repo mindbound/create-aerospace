@@ -96,7 +96,7 @@ public final class AirframeCoverGameTests {
 
     private AirframeCoverGameTests() {}
 
-    private static final Item COVER = AerospaceRegistry.AIRFRAME_COVER.get(), WRENCH = AllItems.WRENCH.get();
+    private static final Item COVER = AerospaceRegistry.AIRFRAME_COVER.get(), TOOL = AerospaceRegistry.RIGGING_TOOL.get();
     private static final Outline CABIN = new Outline(56, 56, 14, 10, -4);
     private static final int STRIPS = 14;
 
@@ -480,7 +480,7 @@ public final class AirframeCoverGameTests {
             g.setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS, null));
         }
         Clicker player = new Clicker(level, on.south(2));
-        player.holds(WRENCH, 1);
+        player.holds(AllItems.WRENCH.get(), 1);
         AirframeBlockEntity middle = f.get(1);
         player.click(middle.getBlockPos(), Direction.UP, Vec3.atCenterOf(middle.getBlockPos()), false);
         assertTrue(helper, isCovered(middle) && has(player, COVER) == 0, "a click without sneaking takes it off");
@@ -514,7 +514,7 @@ public final class AirframeCoverGameTests {
             at(level, first).setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS, null));
             player.getInventory().clearContent();
             player.setGameMode(GameType.CREATIVE);
-            player.holds(WRENCH, 1).click(first, Direction.UP, Vec3.atCenterOf(first), true);
+            player.holds(AllItems.WRENCH.get(), 1).click(first, Direction.UP, Vec3.atCenterOf(first), true);
             assertTrue(helper, !isCovered(at(level, first)) && has(player, COVER) == 0, "in creative a cover comes back");
             assertTrue(helper, at(level, first).getRequiredItems(EAST).isEmpty(), "a bare one asks for something");
             // blown up: the cover goes the way of the frame
@@ -535,15 +535,19 @@ public final class AirframeCoverGameTests {
     // ---- painted -------------------------------------------------------------------------------------------------------
 
     private static ServerPlayer painter(GameTestHelper helper, BlockPos near, Item with) {
-        ServerPlayer player = AeroPanelNetworkGameTests.playerWithWrench(helper, BlockPos.ZERO);
+        ServerPlayer player = AeroPanelNetworkGameTests.playerWithTool(helper, BlockPos.ZERO);
         player.moveTo(near.getX() + 0.5, near.getY(), near.getZ() - 1.5, 0, 30);
-        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(WRENCH));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(TOOL));
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(with));
         return player;
     }
 
     private static Paint paint(AirframeBlockEntity f, boolean one, Place place, boolean all) {
-        return new Paint(f.getBlockPos(), AeroPanelNetwork.frameOf(f.getBlockState()), one, (byte) place.ordinal(), all);
+        return new Paint(f.getBlockPos(), AeroPanelNetwork.frameOf(f.getBlockState()), one, (byte) place.ordinal(), all, false);
+    }
+
+    private static Paint open(AirframeBlockEntity f, boolean one, Place place, boolean all) {
+        return new Paint(f.getBlockPos(), AeroPanelNetwork.frameOf(f.getBlockState()), one, (byte) place.ordinal(), all, true);
     }
 
     private static Panel panel(AirframeBlockEntity f, boolean one, Place p) {
@@ -567,11 +571,11 @@ public final class AirframeCoverGameTests {
         c.setData(new AirframeData(CABIN, true, null, null, Cover.CANVAS, null));
         Panel canvas = new Panel(null, false), open = new Panel(null, true), glass = new Panel(Blocks.GLASS, false);
         ServerPlayer hand = painter(helper, on.east(4), Items.AIR), glazier = painter(helper, on.east(4), Items.GLASS), painter = painter(helper, on.east(4), Items.RED_WOOL), draper = painter(helper, on.east(4), COVER);
-        assertTrue(helper, AirframeNetwork.handle(hand, paint(b, true, Place.RIGHT, false)) == 2 && panel(b, true, Place.RIGHT).equals(open) && panel(c, true, Place.LEFT).equals(open), "opened: " + b.getData() + ", " + c.getData());
+        assertTrue(helper, AirframeNetwork.handle(hand, open(b, true, Place.RIGHT, false)) == 2 && panel(b, true, Place.RIGHT).equals(open) && panel(c, true, Place.LEFT).equals(open), "opened: " + b.getData() + ", " + c.getData());
         assertTrue(helper, panel(b, true, Place.LEFT).equals(canvas) && panel(b, false, Place.RIGHT).equals(canvas) && panel(c, false, Place.LEFT).equals(canvas), "more than that is open");
-        assertTrue(helper, AirframeNetwork.handle(hand, paint(c, true, Place.LEFT, false)) == 2 && b.getData().cover().equals(Cover.CANVAS) && c.getData().cover().equals(Cover.CANVAS), "closed from the other half: " + b.getData());
+        assertTrue(helper, AirframeNetwork.handle(hand, open(c, true, Place.LEFT, false)) == 2 && b.getData().cover().equals(Cover.CANVAS) && c.getData().cover().equals(Cover.CANVAS), "closed from the other half: " + b.getData());
         // in every bay, not at the ends
-        assertTrue(helper, AirframeNetwork.handle(hand, paint(b, true, Place.RIGHT, true)) == 4, "in every bay");
+        assertTrue(helper, AirframeNetwork.handle(hand, open(b, true, Place.RIGHT, true)) == 4, "in every bay");
         for (AirframeBlockEntity g : List.of(a, b, c, d)) {
             for (boolean one : new boolean[] {true, false}) {
                 boolean bay = AirframeRow.across(g, one) != null;
@@ -598,8 +602,12 @@ public final class AirframeCoverGameTests {
         assertTrue(helper, AirframeNetwork.handle(glazier, paint(a, true, Place.RIGHT, true)) == 4 && panel(a, true, Place.RIGHT).equals(glass) && panel(b, false, Place.RIGHT).equals(glass)
                 && panel(d, false, Place.RIGHT).equals(new Panel(Blocks.GLASS, true)) && panel(a, true, Place.LEFT).equals(glass), "all glazed at an open one: " + a.getData() + ", " + d.getData());
         assertTrue(helper, AirframeNetwork.handle(draper, paint(a, true, Place.TOP, false)) == 2 && panel(a, true, Place.TOP).equals(canvas) && panel(b, false, Place.TOP).equals(canvas), "canvas again: " + panel(a, true, Place.TOP));
+        // with the tool in the main hand the same from the other one, and what it holds doesn't matter to what opens
+        ServerPlayer other = painter(helper, on.east(4), TOOL);
+        other.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.GLASS));
+        assertTrue(helper, AirframeNetwork.handle(other, paint(a, true, Place.TOP, false)) == 2 && panel(a, true, Place.TOP).equals(glass) && AirframeNetwork.handle(other, open(a, true, Place.TOP, false)) == 2 && panel(a, true, Place.TOP).equals(new Panel(Blocks.GLASS, true)), "from the other hand: " + panel(a, true, Place.TOP));
         // an end is one frame's; sneaking opens no more than that
-        assertTrue(helper, AirframeNetwork.handle(hand, paint(a, false, Place.CAP, true)) == 1 && panel(a, false, Place.CAP).open() && !panel(d, true, Place.CAP).open() && !panel(a, true, Place.CAP).open(), "a cap: " + a.getData());
+        assertTrue(helper, AirframeNetwork.handle(hand, open(a, false, Place.CAP, true)) == 1 && panel(a, false, Place.CAP).open() && !panel(d, true, Place.CAP).open() && !panel(a, true, Place.CAP).open(), "a cap: " + a.getData());
         // what doesn't show by itself goes along with what does
         a.setData(new AirframeData(Outline.ROW, true, null, null, Cover.CANVAS, null));
         b.setData(new AirframeData(Outline.ROW, true, null, null, Cover.CANVAS, null));
@@ -612,7 +620,7 @@ public final class AirframeCoverGameTests {
         helper.succeed();
     }
 
-    /** The server takes the block from the hand itself, and wants a wrench in the other, reach, a covered frame that stands as the client saw it, and leave to build. */
+    /** The server takes the block from the hand itself, and wants the tool in either, reach, a covered frame that stands as the client saw it, and leave to build. */
     @GameTest(template = FIELD)
     public static void paintIsChecked(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -622,17 +630,17 @@ public final class AirframeCoverGameTests {
         List<AirframeData> was = f.stream().map(AirframeBlockEntity::getData).toList();
         Paint good = paint(a, true, Place.TOP, false);
         ServerPlayer player = painter(helper, on, Items.AIR);
-        for (Paint p : List.of(new Paint(good.pos(), (byte) (good.turn() ^ 1), true, good.place(), false), new Paint(good.pos(), good.turn(), true, (byte) 11, false), new Paint(good.pos(), good.turn(), true, (byte) -1, false),
-                new Paint(on.east(), good.turn(), true, good.place(), false), new Paint(on.offset(1000000, 0, 0), good.turn(), true, good.place(), false))) {
+        for (Paint p : List.of(new Paint(good.pos(), (byte) (good.turn() ^ 1), true, good.place(), false, true), new Paint(good.pos(), good.turn(), true, (byte) 11, false, true), new Paint(good.pos(), good.turn(), true, (byte) -1, false, true),
+                new Paint(on.east(), good.turn(), true, good.place(), false, true), new Paint(on.offset(1000000, 0, 0), good.turn(), true, good.place(), false, true))) {
             assertTrue(helper, AirframeNetwork.handle(player, p) == -1, "believed: " + p);
         }
-        for (Item bad : List.of(WRENCH, Items.GLASS_PANE, Items.OAK_SLAB, Items.CHEST, Items.TORCH, Items.STICK, Items.OAK_DOOR)) {
+        for (Item bad : List.of(Items.AIR, TOOL, Items.GLASS_PANE, Items.OAK_SLAB, Items.CHEST, Items.TORCH, Items.STICK, Items.OAK_DOOR)) {
             assertTrue(helper, AirframeNetwork.handle(painter(helper, on, bad), good) == -1, "painted with " + bad);
         }
         ServerPlayer without = painter(helper, on, Items.GLASS), far = painter(helper, on.north(14), Items.GLASS), adventurer = painter(helper, on, Items.GLASS);
-        without.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        without.setItemInHand(InteractionHand.OFF_HAND, AllItems.WRENCH.asStack());
         adventurer.setGameMode(GameType.ADVENTURE);
-        assertTrue(helper, AirframeNetwork.handle(without, good) == -1 && AirframeNetwork.handle(far, good) == -1 && AirframeNetwork.handle(adventurer, good) == -1, "without a wrench, from afar or as an adventurer");
+        assertTrue(helper, AirframeNetwork.handle(without, good) == -1 && AirframeNetwork.handle(far, good) == -1 && AirframeNetwork.handle(adventurer, good) == -1, "with a wrench, from afar or as an adventurer");
         double size = level.getWorldBorder().getSize();
         level.getWorldBorder().setSize(1);
         int outside = AirframeNetwork.handle(painter(helper, on, Items.GLASS), good);
@@ -646,7 +654,7 @@ public final class AirframeCoverGameTests {
         ServerPlayer flood = painter(helper, on, Items.AIR);
         int through = 0;
         for (int n = 0; n < 400; n++) {
-            through += AirframeNetwork.handle(flood, paint(f.get(2), true, Place.TOP, true)) >= 0 ? 1 : 0;
+            through += AirframeNetwork.handle(flood, open(f.get(2), true, Place.TOP, true)) >= 0 ? 1 : 0;
         }
         assertTrue(helper, through == 54, through + " of 400 got through");
         helper.succeed();
@@ -800,7 +808,7 @@ public final class AirframeCoverGameTests {
         BlockPos on = helper.absolutePos(new BlockPos(6, 2, 8));
         AirframeBlockEntity f = row(level, on, 1, 0).getFirst();
         f.setData(new AirframeData(CABIN, false, null, null, Cover.CANVAS, null));
-        ServerPlayer one = AeroPanelNetworkGameTests.playerWithWrench(helper, BlockPos.ZERO), other = AeroPanelNetworkGameTests.playerWithWrench(helper, BlockPos.ZERO);
+        ServerPlayer one = AeroPanelNetworkGameTests.playerWithTool(helper, BlockPos.ZERO), other = AeroPanelNetworkGameTests.playerWithTool(helper, BlockPos.ZERO);
         for (ServerPlayer p : List.of(one, other)) {
             p.moveTo(on.getX() + 0.5, on.getY(), on.getZ() - 1.5, 0, 30);
             assertTrue(helper, AirframeNetwork.handle(p, pull(1, Part.HOOP, Grip.SILL, p == one ? 26 : 34, f)) == 1, "not pulled");
@@ -820,7 +828,7 @@ public final class AirframeCoverGameTests {
         BlockPos on = helper.absolutePos(new BlockPos(6, 2, 8));
         AirframeBlockEntity f = row(level, on, 1, 0).getFirst();
         f.setData(AirframeData.DEFAULT.withCover(Cover.CANVAS));
-        ServerPlayer player = AeroPanelNetworkGameTests.playerWithWrench(helper, BlockPos.ZERO);
+        ServerPlayer player = AeroPanelNetworkGameTests.playerWithTool(helper, BlockPos.ZERO);
         player.moveTo(on.getX() + 0.5, on.getY(), on.getZ() - 1.5, 0, 30);
         assertTrue(helper, CABIN.of(Grip.SILL) == 17 && Outline.ROW.of(Grip.SILL) == 14 && CABIN.with(Grip.SILL, 300, true).of(Grip.SILL) == 38 && CABIN.with(Grip.SILL, -300, true).of(Grip.SILL) == 6, "a cabin's sill is at " + CABIN.of(Grip.SILL));
         Outline high = CABIN.with(Grip.SILL, 30, true);

@@ -12,8 +12,12 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelLayer;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelShape;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelSharing;
-import io.github.mindbound.createaerospace.airframe.AirframeRow;
+import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
+import io.github.mindbound.createaerospace.airframe.client.AirframePainting;
 import io.github.mindbound.createaerospace.airframe.client.AirframePulling;
+import io.github.mindbound.createaerospace.rigging.client.Rigging;
+import io.github.mindbound.createaerospace.rigging.client.Rigging.Function;
+import io.github.mindbound.createaerospace.rigging.client.Rigging.Switch;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -30,7 +34,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
@@ -43,17 +46,17 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The wrench's shaping mode for aero panels, on the client. A wrench right-click (not sneaking) on a panel turns it
+ * The shaping mode for aero panels, on the client. A right-click with the Rigging Tool pulling points (not sneaking) on a panel turns it
  * on for the panel's connected group (same FACING, one plane, at most {@link #GROUP_LIMIT} panels); its grid points
  * are drawn ({@link AeroPanelMarkers}) on the surface facing the camera, each shared point once. Holding right-click on
  * the point under the crosshair drags it: the point follows the place on its drag axis nearest the view ray, as a
- * gizmo. The default axis is the panel's normal with the thickness lock on; {@link AeroPanelKeys#ONE_SURFACE} moves only
+ * gizmo. The default axis is the panel's normal with the thickness lock on; {@link Switch#ONE_SURFACE} moves only
  * the surface looked at, {@link AeroPanelKeys#IN_PLANE} (held when the drag starts on an edge point) moves it across its
  * edge in the plane, {@link AeroPanelKeys#SNAP} snaps to whole pixels. Updates go to the server at most once a tick,
  * the last one on release; meanwhile the client shows its own prediction, worked out by the same rules
  * ({@link AeroPanelEdits#predict}), until the server's answer is in. Ctrl+Z and Ctrl+Y undo and redo.
  *
- * <p>The mode ends on a right-click on air or another block, any screen opening (Escape), putting the wrench away,
+ * <p>The mode ends on a right-click on air or another block, any screen but the tool's wheel opening (Escape), putting the tool away, another function of it,
  * going well out of reach, or the panels going. Panels on Sable crafts work the same way: the ray is taken into the
  * craft's plot space with its render pose.
  */
@@ -125,7 +128,7 @@ public final class AeroPanelShapingMode {
     @Nullable
     private static Drag drag;
     private static int nextStroke = 1; // one count for all that is undone, or a stroke of one kind could go on with another's
-    private static int ticks, quietUntil; // the hint stays away for a while after an undo: the server's answer stands in its place
+    private static int ticks;
     /** Panels showing a prediction, and the tick their prediction is dropped at the latest. */
     private static final Map<BlockPos, Integer> settling = new HashMap<>();
 
@@ -295,8 +298,12 @@ public final class AeroPanelShapingMode {
 
     // ---- input -----------------------------------------------------------------------------------------------
 
-    static boolean holdingWrench(LocalPlayer player) {
-        return player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH);
+    private static boolean pulls() {
+        return Rigging.now() == Function.PULL_POINTS;
+    }
+
+    public static boolean isDragging() {
+        return drag != null;
     }
 
     @Nullable
@@ -328,7 +335,7 @@ public final class AeroPanelShapingMode {
             }
             return;
         }
-        boolean wrench = holdingWrench(player);
+        boolean pulls = pulls();
         BlockHitResult hit = blockHit(minecraft);
         boolean onPanel = hit != null && AeroPanelSharing.isPanel(level.getBlockState(hit.getBlockPos()));
         if (isOn()) {
@@ -338,25 +345,25 @@ public final class AeroPanelShapingMode {
                 return; // vanilla repeats the use key while it's held
             }
             Marker under = pick(level, player, 1);
-            if (under != null && wrench) {
+            if (under != null && pulls) {
                 startDrag(level, player, under);
-            } else if (onPanel && wrench && !player.isShiftKeyDown()) {
+            } else if (onPanel && pulls && !player.isShiftKeyDown()) {
                 if (!group.contains(hit.getBlockPos())) {
                     enter(level, hit.getBlockPos());
                 }
             } else {
                 leave();
-                if (wrench && hit != null && !player.isShiftKeyDown() && AirframeRow.isFrame(level.getBlockState(hit.getBlockPos()))) {
-                    AirframePulling.enter(level, hit.getBlockPos());
+                if (pulls && !player.isShiftKeyDown() && AirframePainting.frameAt() instanceof AirframeBlockEntity f) {
+                    AirframePulling.enter(level, f.getBlockPos());
                 }
             }
             return;
         }
-        if (wrench && hit != null && !player.isShiftKeyDown() && AeroPanelBlock.master(level, hit.getBlockPos()) != null) {
+        if (pulls && hit != null && !player.isShiftKeyDown() && AeroPanelBlock.master(level, hit.getBlockPos()) != null) {
             player.displayClientMessage(Component.literal("Take the craft apart to shape this flap"), true);
         }
-        if (wrench && onPanel && !player.isShiftKeyDown()) {
-            event.setCanceled(true); // the shaping mode takes the click; Copycats+ would take the material back
+        if (pulls && onPanel && !player.isShiftKeyDown()) {
+            event.setCanceled(true); // the shaping mode takes the click
             event.setSwingHand(false);
             enter(level, hit.getBlockPos());
         }
@@ -379,7 +386,7 @@ public final class AeroPanelShapingMode {
         Vec3[] ray = ray(player, 1);
         boolean upper = upperSide(level, ray[0]);
         Vec3 origin = position(level, marker, upper);
-        boolean inPlane = (marker.edgeU() || marker.edgeV()) && (AeroPanelKeys.IN_PLANE.isDown() || AeroPanelKeys.held(AeroPanelKeys.IN_PLANE));
+        boolean inPlane = (marker.edgeU() || marker.edgeV()) && Rigging.isOn(Switch.IN_PLANE, AeroPanelKeys.IN_PLANE);
         int i = marker.i(), j = marker.j();
         int stroke = nextStroke();
         if (inPlane) {
@@ -390,7 +397,7 @@ public final class AeroPanelShapingMode {
             drag = new Drag(stroke, marker, state, true, alongU ? AeroPanelEdits.EdgeAxis.U : AeroPanelEdits.EdgeAxis.V,
                     AeroPanelEdits.Surface.UPPER, false, origin, dir(axisDirection), start);
         } else {
-            boolean one = AeroPanelKeys.ONE_SURFACE.isDown() || AeroPanelKeys.held(AeroPanelKeys.ONE_SURFACE);
+            boolean one = Rigging.isOn(Switch.ONE_SURFACE);
             AeroPanelEdits.Surface surface = upper ? AeroPanelEdits.Surface.UPPER : AeroPanelEdits.Surface.LOWER;
             double start = upper ? shape.upper(i, j) : shape.lower(i, j);
             drag = new Drag(stroke, marker, state, false, AeroPanelEdits.EdgeAxis.U, surface, !one, origin, dir(axes.facing()), start);
@@ -409,7 +416,7 @@ public final class AeroPanelShapingMode {
         if (Double.isNaN(s)) {
             return;
         }
-        boolean coarse = AeroPanelKeys.SNAP.isDown() || AeroPanelKeys.held(AeroPanelKeys.SNAP);
+        boolean coarse = Rigging.isOn(Switch.WHOLE_PIXELS, AeroPanelKeys.SNAP);
         double value = AeroPanelGizmo.snap(d.start + s, coarse ? AeroPanelGizmo.COARSE_STEP : AeroPanelGizmo.FINE_STEP);
         if (value != d.value) {
             d.value = value;
@@ -449,6 +456,11 @@ public final class AeroPanelShapingMode {
         }
     }
 
+    /** An undo went out: pull and undo handled in one tick, the pulled shape never comes back from the server. */
+    public static void undone() {
+        settling.replaceAll((pos, until) -> Math.min(until, ticks + 5));
+    }
+
     /** Drops predictions once the server's data matches them, or after a while (an edit the server held back). */
     private static void settle(@Nullable ClientLevel level) {
         if (settling.isEmpty()) {
@@ -480,8 +492,7 @@ public final class AeroPanelShapingMode {
             return;
         }
         LocalPlayer player = minecraft.player;
-        if (level == null || player == null || level.dimension() != dimension || minecraft.screen != null
-                || !holdingWrench(player)) {
+        if (level == null || player == null || level.dimension() != dimension || !pulls()) {
             leave();
             return;
         }
@@ -504,16 +515,8 @@ public final class AeroPanelShapingMode {
             }
         } else {
             hovered = pick(level, player, 1);
-            while (AeroPanelKeys.UNDO.consumeClick()) {
-                PacketDistributor.sendToServer(new AeroPanelNetwork.History(false));
-                quietUntil = ticks + 40;
-            }
-            while (AeroPanelKeys.REDO.consumeClick()) {
-                PacketDistributor.sendToServer(new AeroPanelNetwork.History(true));
-                quietUntil = ticks + 40;
-            }
         }
-        if (drag != null || ticks >= quietUntil) {
+        if (drag != null || !Rigging.isQuiet()) {
             minecraft.gui.setOverlayMessage(hint(), false);
         }
     }
@@ -538,9 +541,9 @@ public final class AeroPanelShapingMode {
             String held = Math.abs(d.shown - d.value) > 1.5 / AeroPanelShape.SCALE ? " · held at a limit" : "";
             return Component.literal(String.format(Locale.ROOT, "%s: %+.4f blocks (%+.2f px)%s", what, d.shown, d.shown * 16, held));
         }
-        String keys = String.format(Locale.ROOT, "Hold right-click on a point · %s: one surface · %s: in the plane · %s: snap · %s: undo",
-                AeroPanelKeys.ONE_SURFACE.getTranslatedKeyMessage().getString(), AeroPanelKeys.IN_PLANE.getTranslatedKeyMessage().getString(),
-                AeroPanelKeys.SNAP.getTranslatedKeyMessage().getString(), AeroPanelKeys.UNDO.getTranslatedKeyMessage().getString());
+        String keys = String.format(Locale.ROOT, "Hold right-click on a point · %s: in the plane · %s: snap · %s: undo · %s: wheel",
+                AeroPanelKeys.IN_PLANE.getTranslatedKeyMessage().getString(),
+                AeroPanelKeys.SNAP.getTranslatedKeyMessage().getString(), AeroPanelKeys.UNDO.getTranslatedKeyMessage().getString(), Rigging.WHEEL.getTranslatedKeyMessage().getString());
         return Component.literal(keys);
     }
 

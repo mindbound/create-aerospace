@@ -38,4 +38,4 @@ Look at the strands: they run with the drums.
 - When a hook on the way is gone, the wire is cut, and the rotation ends there. Put the hook back, or lay the wire again.
 - Two spools that are driven against each other don't get along: one of them breaks, as shafts do.
 - Click a spool with a wrench to turn it. Its wires stay. Sneak and click to pick it up. The wires that you began at it come off with it. Those that you began at the other end stay, and work again with a new spool here.
-- To hide a wire or take it off, point the wrench at the wire beside the drum, not at the drum.
+- To hide a wire or take it off, use the [Rigging Tool](rigging_tool.md).

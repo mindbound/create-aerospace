@@ -6,6 +6,7 @@ import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelHistory;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
+import io.github.mindbound.createaerospace.rigging.RiggingTool;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -19,7 +20,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -28,9 +28,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
-/** What a player pulls with the wrench, sent to the server, which believes none of it: see {@link AeroPanelNetwork}, whose checks these are. */
+/** What a player does to a body with the Rigging Tool, sent to the server, which believes none of it: see {@link AeroPanelNetwork}, whose checks these are. */
 public final class AirframeNetwork {
 
     private AirframeNetwork() {}
@@ -55,16 +56,28 @@ public final class AirframeNetwork {
         }
     }
 
+    /** Makes hoops as round as they go, with their ends. @param frames the one that was clicked, then others of its body */
+    public record Round(List<BlockPos> frames) implements CustomPacketPayload {
+        public static final Type<Round> TYPE = new Type<>(CreateAerospace.id("airframe_round"));
+        public static final StreamCodec<ByteBuf, Round> STREAM_CODEC = BlockPos.STREAM_CODEC.apply(ByteBufCodecs.list(AirframeRow.MOST)).map(Round::new, Round::frames);
+
+        @Override
+        public Type<Round> type() {
+            return TYPE;
+        }
+    }
+
     /**
      * A click on a panel of a skin, see {@link #painted}.
      *
      * @param pos the frame whose half of it was hit, {@code turn} as in {@link Pull}, {@code one} which of its sides, {@code place} the panel shown there
-     * @param all sneaking
+     * @param all   every bay, or every panel of the same material
+     * @param opens opens or closes it; else it is made of what the hand without the tool holds
      */
-    public record Paint(BlockPos pos, byte turn, boolean one, byte place, boolean all) implements CustomPacketPayload {
+    public record Paint(BlockPos pos, byte turn, boolean one, byte place, boolean all, boolean opens) implements CustomPacketPayload {
         public static final Type<Paint> TYPE = new Type<>(CreateAerospace.id("airframe_paint"));
         public static final StreamCodec<ByteBuf, Paint> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Paint::pos, ByteBufCodecs.BYTE, Paint::turn, ByteBufCodecs.BOOL, Paint::one,
-                ByteBufCodecs.BYTE, Paint::place, ByteBufCodecs.BOOL, Paint::all, Paint::new);
+                ByteBufCodecs.BYTE, Paint::place, ByteBufCodecs.BOOL, Paint::all, ByteBufCodecs.BOOL, Paint::opens, Paint::new);
 
         @Override
         public Type<Paint> type() {
@@ -73,7 +86,7 @@ public final class AirframeNetwork {
     }
 
     /**
-     * A key that changes a body's whole skin.
+     * Changes a body's whole skin.
      *
      * @param pos  one of its frames
      * @param look how the cells of a solid skin are drawn; else whether it is solid
@@ -91,33 +104,33 @@ public final class AirframeNetwork {
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar(AeroPanelNetwork.VERSION);
         registrar.playToServer(Pull.TYPE, Pull.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
+        registrar.playToServer(Round.TYPE, Round.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
         registrar.playToServer(Paint.TYPE, Paint.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
         registrar.playToServer(Switch.TYPE, Switch.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
     }
 
-    /** The block in a player's hand if a panel can be made of it: those Create's copycats take. */
+    /** The block in a player's hand, the one without the tool, if a panel can be made of it: those Create's copycats take. */
     public static @Nullable Block material(Player player) {
-        BlockState accepted = AllBlocks.COPYCAT_STEP.get().getAcceptedBlockState(player.level(), player.blockPosition(), player.getMainHandItem(), null);
+        BlockState accepted = AllBlocks.COPYCAT_STEP.get().getAcceptedBlockState(player.level(), player.blockPosition(), RiggingTool.other(player), null);
         return accepted == null ? null : accepted.getBlock();
     }
 
-    /** Whether a player's clicks do something to a skin: a wrench in the off hand, and in the main hand nothing, a cover or a block it can be made of. */
+    /** Whether the hand without the tool holds something a panel can be made of: a block, or a cover for canvas. */
     public static boolean paints(Player player) {
-        ItemStack main = player.getMainHandItem();
-        return player.getOffhandItem().is(Tags.Items.TOOLS_WRENCH) && (main.isEmpty() || main.is(AerospaceRegistry.AIRFRAME_COVER) || material(player) != null);
+        return RiggingTool.other(player).is(AerospaceRegistry.AIRFRAME_COVER) || material(player) != null;
     }
 
     /** How many frames it changed; -1: refused. */
     public static int handle(ServerPlayer player, Paint paint) {
         ServerLevel level = player.serverLevel();
-        if (AeroPanelNetwork.mayEdit(player) != null || !paints(player) || paint.place < 0 || paint.place >= Cover.Place.values().length || !AeroPanelNetwork.chargePull(player, paint.all ? AirframeRow.MOST : 1)
+        if (AeroPanelNetwork.mayEdit(player) != null || !paint.opens && !paints(player) || paint.place < 0 || paint.place >= Cover.Place.values().length || !AeroPanelNetwork.chargePull(player, paint.all ? AirframeRow.MOST : 1)
                 || !player.canInteractWithBlock(paint.pos, REACH) || !(level.getBlockEntity(paint.pos) instanceof AirframeBlockEntity first)
                 || AeroPanelNetwork.frameOf(first.getBlockState()) != paint.turn || first.getData().cover() == null) {
             return -1;
         }
         Map<BlockPos, AeroPanelHistory.Hoop> step = new LinkedHashMap<>(); // also what was so already: an undo is to leave it so
         int changed = 0;
-        for (Map.Entry<AirframeBlockEntity, AirframeData> e : painted(player, first, paint.one, Cover.Place.values()[paint.place], paint.all).entrySet()) {
+        for (Map.Entry<AirframeBlockEntity, AirframeData> e : painted(player, first, paint.one, Cover.Place.values()[paint.place], paint.all, paint.opens).entrySet()) {
             AirframeBlockEntity f = e.getKey();
             AirframeData before = f.getData();
             if (!e.getValue().equals(before) && level.mayInteract(player, f.getBlockPos())) {
@@ -127,7 +140,7 @@ public final class AirframeNetwork {
             step.put(f.getBlockPos(), new AeroPanelHistory.Hoop(f.getBlockState(), before, f.getData()));
         }
         if (changed > 0) {
-            Block material = material(player);
+            Block material = paint.opens ? null : material(player);
             SoundType sound = material == null ? SoundType.WOOL : material.defaultBlockState().getSoundType(level, paint.pos, player);
             level.playSound(null, paint.pos, sound.getPlaceSound(), SoundSource.BLOCKS, 1, 0.8F);
             AeroPanelHistory.of(player.getUUID()).recordHoops(level.dimension(), AeroPanelHistory.NO_STROKE, step);
@@ -138,7 +151,7 @@ public final class AirframeNetwork {
     /** Whether it changed anything. */
     public static boolean handle(ServerPlayer player, Switch asked) {
         ServerLevel level = player.serverLevel();
-        if (AeroPanelNetwork.mayEdit(player) != null || !player.getOffhandItem().is(Tags.Items.TOOLS_WRENCH) || !AeroPanelNetwork.chargePull(player, asked.look ? AirframeRow.MOST : 8 * AirframeRow.MOST) || !player.canInteractWithBlock(asked.pos, REACH)
+        if (AeroPanelNetwork.mayEdit(player) != null || !AeroPanelNetwork.chargePull(player, asked.look ? AirframeRow.MOST : 8 * AirframeRow.MOST) || !player.canInteractWithBlock(asked.pos, REACH)
                 || !(level.getBlockEntity(asked.pos) instanceof AirframeBlockEntity f) || f.getData().cover() == null || AirframeRow.body(f).stream().anyMatch(g -> !level.mayInteract(player, g.getBlockPos()))) {
             return false;
         }
@@ -148,10 +161,10 @@ public final class AirframeNetwork {
     }
 
     /**
-     * What a click on a panel makes of the body's frames, also asked by the client, to show it. An empty hand opens or closes the panel, and with {@code all} the same one in
-     * every bay. A block, or a cover for canvas, is what it is made of then, and closes it; with {@code all} every panel of the body that is made of the same as this one.
+     * What a click on a panel makes of the body's frames, also asked by the client, to show it. One that {@code opens} opens or closes the panel, and with {@code all} the same one in
+     * every bay. Else it is made of the block in the hand without the tool, or of canvas for a cover, and closed; with {@code all} every panel of the body that is made of the same as this one.
      */
-    public static Map<AirframeBlockEntity, AirframeData> painted(Player player, AirframeBlockEntity first, boolean side, Cover.Place place, boolean all) {
+    public static Map<AirframeBlockEntity, AirframeData> painted(Player player, AirframeBlockEntity first, boolean side, Cover.Place place, boolean all, boolean opens) {
         Map<AirframeBlockEntity, AirframeData> to = new LinkedHashMap<>();
         Cover cover = first.getData().cover();
         if (cover == null) {
@@ -159,7 +172,6 @@ public final class AirframeNetwork {
         }
         Cover.Panel clicked = cover.side(side).at(place);
         Block material = material(player);
-        boolean opens = player.getMainHandItem().isEmpty();
         UnaryOperator<Cover.Panel> change = opens ? p -> p.open(!clicked.open()) : p -> new Cover.Panel(material, false);
         AirframeRow.Across across = AirframeRow.across(first, side);
         paint(to, first, side, place, change);
@@ -204,16 +216,32 @@ public final class AirframeNetwork {
             return -1;
         }
         AirframeData.Part part = AirframeData.Part.values()[pull.part];
-        Set<BlockPos> asked = new HashSet<>(pull.frames);
+        Outline.Grip grip = Outline.Grip.values()[pull.grip];
+        return change(player, pull.stroke, pull.frames.size() > 1 && part == AirframeData.Part.HOOP && grip != Outline.Grip.LENGTH ? pull.frames : List.of(pos), first, f -> f.pulled(f.getData(), part, grip, pull.value));
+    }
+
+    /** How many frames it changed; -1: refused. */
+    public static int handle(ServerPlayer player, Round asked) {
+        if (AeroPanelNetwork.mayEdit(player) != null || asked.frames.isEmpty() || !AeroPanelNetwork.chargePull(player, asked.frames.size()) || !player.canInteractWithBlock(asked.frames.getFirst(), REACH)
+                || !(player.serverLevel().getBlockEntity(asked.frames.getFirst()) instanceof AirframeBlockEntity first)) {
+            return -1;
+        }
+        return change(player, AeroPanelHistory.NO_STROKE, asked.frames, first, f -> f.rounded(f.getData()));
+    }
+
+    // Those asked for that are of the body of the first and that the player may change.
+    private static int change(ServerPlayer player, int stroke, List<BlockPos> frames, AirframeBlockEntity first, Function<AirframeBlockEntity, AirframeData> to) {
+        ServerLevel level = player.serverLevel();
+        Set<BlockPos> asked = new HashSet<>(frames);
         Map<BlockPos, AeroPanelHistory.Hoop> changes = new LinkedHashMap<>();
-        for (AirframeBlockEntity f : asked.size() > 1 && part == AirframeData.Part.HOOP && pull.grip != Outline.Grip.LENGTH.ordinal() ? AirframeRow.body(first) : List.of(first)) {
-            AirframeData before = f.getData(), after = f.pulled(before, part, Outline.Grip.values()[pull.grip], pull.value);
+        for (AirframeBlockEntity f : asked.size() > 1 ? AirframeRow.body(first) : List.of(first)) {
+            AirframeData before = f.getData(), after = to.apply(f);
             if (asked.contains(f.getBlockPos()) && !after.equals(before) && !f.hasKeptData() && level.mayInteract(player, f.getBlockPos())) {
                 f.setData(after);
                 changes.put(f.getBlockPos(), new AeroPanelHistory.Hoop(f.getBlockState(), before, after));
             }
         }
-        AeroPanelHistory.of(player.getUUID()).recordHoops(level.dimension(), pull.stroke, changes);
+        AeroPanelHistory.of(player.getUUID()).recordHoops(level.dimension(), stroke, changes);
         return changes.size();
     }
 }

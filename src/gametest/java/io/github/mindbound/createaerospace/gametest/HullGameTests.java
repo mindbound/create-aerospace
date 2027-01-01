@@ -570,7 +570,7 @@ public final class HullGameTests {
                 }
             };
             assertTrue(helper, is.getCollisionShape(origin, BlockPos.ZERO).equals(CellBlock.slab(is)) && !asked[0], "asked about its state alone it looks into the chunk at the world's origin");
-            for (ItemStack hand : List.of(AllItems.WRENCH.asStack(), new ItemStack(COVER), AerospaceRegistry.AIRFRAME.toStack(), AerospaceRegistry.AIRFRAME_SPACER.toStack(), new ItemStack(Items.STONE), ItemStack.EMPTY)) {
+            for (ItemStack hand : List.of(AllItems.WRENCH.asStack(), AerospaceRegistry.RIGGING_TOOL.toStack(), new ItemStack(COVER), AerospaceRegistry.AIRFRAME.toStack(), AerospaceRegistry.AIRFRAME_SPACER.toStack(), new ItemStack(Items.STONE), ItemStack.EMPTY)) {
                 player.setItemInHand(InteractionHand.MAIN_HAND, hand);
                 assertTrue(helper, is.getShape(level, wall, CollisionContext.of(player)).isEmpty() == !(hand.isEmpty() || hand.is(Items.STONE)), "with " + hand + " in hand the crosshair " + (hand.is(Items.STONE) ? "goes through" : "stops at") + " the skin");
             }
@@ -1088,10 +1088,10 @@ public final class HullGameTests {
 
     private static final Item COVER = AerospaceRegistry.AIRFRAME_COVER.get();
 
-    /** Wrench in the off hand, near a body. */
+    /** The Rigging Tool in the off hand, near a body. */
     static Clicker painter(ServerLevel level, BlockPos first) {
         Clicker player = new Clicker(level, first.offset(4, 0, 4));
-        player.setItemInHand(InteractionHand.OFF_HAND, AllItems.WRENCH.asStack());
+        player.setItemInHand(InteractionHand.OFF_HAND, AerospaceRegistry.RIGGING_TOOL.toStack());
         return player;
     }
 
@@ -1126,9 +1126,9 @@ public final class HullGameTests {
         helper.startSequence().thenIdle(LAID).thenExecute(() -> assertTrue(helper, cells(level, on, 9, Direction.EAST).isEmpty(), "it doesn't stay light")).thenSucceed();
     }
 
-    /** The two keys: for whom they do something, what, and what they answer. */
+    /** The wheel's two switches of a skin: for whom they do something, what, and what they answer. */
     @GameTest(template = FIELD)
-    public static void keysSwitchASkin(GameTestHelper helper) {
+    public static void theToolSwitchesASkin(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos on = helper.absolutePos(new BlockPos(6, 300, 12));
         List<AirframeBlockEntity> body = BODIES.getFirst().build(level, on);
@@ -1144,11 +1144,11 @@ public final class HullGameTests {
         }
         AirframeNetwork.Switch key = new AirframeNetwork.Switch(on, false);
         Map<String, Runnable> refused = new LinkedHashMap<>(); // each undone by the next
-        refused.put("without a wrench", () -> player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY));
-        refused.put("with a wrench in the main hand", () -> player.setItemInHand(InteractionHand.MAIN_HAND, AllItems.WRENCH.asStack()));
+        refused.put("without the tool", () -> player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY));
+        refused.put("with a wrench", () -> player.setItemInHand(InteractionHand.OFF_HAND, AllItems.WRENCH.asStack()));
         refused.put("from afar", () -> {
-            player.setItemInHand(InteractionHand.OFF_HAND, AllItems.WRENCH.asStack());
-            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            player.setItemInHand(InteractionHand.MAIN_HAND, AerospaceRegistry.RIGGING_TOOL.toStack());
             player.moveTo(on.getX() + 40, on.getY(), on.getZ());
         });
         refused.put("in adventure mode", () -> {
@@ -1236,7 +1236,7 @@ public final class HullGameTests {
         }).thenIdle(LAID).thenExecute(() -> assertTrue(helper, at(level, on.east(4)) != null && cells(level, on, 9, Direction.EAST).isEmpty(), "landed it has " + cells(level, on, 9, Direction.EAST).size() + " cells")).thenSucceed();
     }
 
-    /** With a wrench in the main hand the crosshair goes through, a body never. */
+    /** With a wrench or the Rigging Tool in the main hand the crosshair goes through, a body never. */
     @GameTest(template = FIELD)
     public static void aWrenchReachesTheRow(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -1245,10 +1245,10 @@ public final class HullGameTests {
         helper.startSequence().thenIdle(LAID).thenExecute(() -> {
             Clicker player = new Clicker(level, on.offset(4, 1, 4));
             Vec3 from = Vec3.atCenterOf(on.offset(4, 0, 6)), to = Vec3.atCenterOf(on.offset(4, 0, 0));
-            for (boolean wrench : new boolean[] {false, true}) {
-                player.setItemInHand(InteractionHand.MAIN_HAND, wrench ? AllItems.WRENCH.asStack() : ItemStack.EMPTY);
+            for (ItemStack in : List.of(ItemStack.EMPTY, AllItems.WRENCH.asStack(), AerospaceRegistry.RIGGING_TOOL.toStack())) {
+                player.setItemInHand(InteractionHand.MAIN_HAND, in);
                 BlockPos seen = level.clip(new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player)).getBlockPos();
-                assertTrue(helper, wrench ? seen.equals(on.east(4)) : level.getBlockState(seen).is(AerospaceRegistry.CELL), "looks at " + level.getBlockState(seen));
+                assertTrue(helper, !in.isEmpty() ? seen.equals(on.east(4)) : level.getBlockState(seen).is(AerospaceRegistry.CELL), "looks at " + level.getBlockState(seen));
                 assertTrue(helper, level.getBlockState(level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getBlockPos()).is(AerospaceRegistry.CELL), "goes through");
             }
         }).thenSucceed();

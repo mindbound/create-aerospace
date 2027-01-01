@@ -8,7 +8,9 @@ import io.github.mindbound.createaerospace.wire.FittingsBlockEntity;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import io.github.mindbound.createaerospace.wire.Wires;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.resources.model.ModelResourceLocation;
@@ -40,7 +42,8 @@ final class FittingsRenderer implements BlockEntityRenderer<FittingsBlockEntity>
     public void render(FittingsBlockEntity f, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         AeroPanelFrame.Axes axes = f.axes();
         for (int tile = 0; tile < FittingsBlockEntity.SIDE * FittingsBlockEntity.SIDE; tile++) {
-            if (f.isHook(tile)) {
+            if (f.isHook(tile) && WirePicking.isDrawn(f.getBlockPos(), tile, f.isHidden(tile))) {
+                outline(f, tile, pose, buffers);
                 pose.pushPose();
                 stand(pose, AeroPanelFrame.position(axes, 2 * (tile % FittingsBlockEntity.SIDE) + 1, 2 * (tile / FittingsBlockEntity.SIDE) + 1, 0), axes.facing(), axes.u());
                 draw(HOOK, f, pose, buffers, light, overlay);
@@ -66,8 +69,16 @@ final class FittingsRenderer implements BlockEntityRenderer<FittingsBlockEntity>
             draw(PEDALS, f, pose, buffers, light, overlay);
             pose.popPose();
         }
-        if (f.has(Device.SERVO)) {
+        if (f.has(Device.SERVO) && WirePicking.isDrawn(f.getBlockPos(), Wires.SERVO, f.isHidden(Wires.SERVO))) {
+            outline(f, Wires.SERVO, pose, buffers);
             servo(f, axes, partialTick, pose, buffers, light, overlay);
+        }
+    }
+
+    // One that is hidden by itself, seen only because all are shown now.
+    private static void outline(FittingsBlockEntity f, int part, PoseStack pose, MultiBufferSource buffers) {
+        if (f.isHidden(part)) {
+            LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), f.box(part), 1, 1, 1, 0.7f);
         }
     }
 

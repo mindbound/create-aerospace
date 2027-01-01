@@ -20,4 +20,4 @@ One bearing is enough for a flap, and a flap takes only one. When you lay a wire
 
 A bearing keeps up to 8 wires.
 
-To take it off, hold a wrench in your main hand, sneak and point at the bearing. It lights up. Click, and it comes off with the wires it keeps. A wire between two flaps can be kept by the other flap's bearing. That one stays there and turns orange.
+To take it off, choose **Take off** on the wheel of a [Rigging Tool](rigging_tool.md) and point at the bearing. It lights up. Click, and it comes off with the wires it keeps. A wire between two flaps can be kept by the other flap's bearing. That one stays there and turns orange.

@@ -125,13 +125,13 @@ public final class SpoolGameTests {
 
     private static void wire(SpoolBlockEntity from, BlockPos to, boolean plain, Spot... hooks) {
         List<Wire> wires = new ArrayList<>(from.wires());
-        wires.add(new Wire(from.toHere(new Spot(to, Wires.SPOOL)), Stream.of(hooks).map(from::toHere).toList(), plain, false));
+        wires.add(new Wire(from.toHere(new Spot(to, Wires.SPOOL)), Stream.of(hooks).map(from::toHere).toList(), plain, false, false));
         from.setWires(wires);
     }
 
     private static void cross(SpoolBlockEntity from) {
         Wire w = from.wires().getFirst();
-        from.setWires(List.of(new Wire(w.end(), w.hooks(), !w.away(), w.hidden())));
+        from.setWires(List.of(new Wire(w.end(), w.hooks(), !w.away(), w.hidden(), false)));
     }
 
     // How fast a place on a spool's drum moves; Create's speeds count about the positive axis.
@@ -967,10 +967,17 @@ public final class SpoolGameTests {
             player.click(a.spot());
             assertTrue(helper, player.click(c.spot()).endsWith(k < 7 ? "wire.done.spool" : "wire.full.spool") && a.wires().size() == Math.min(8, k + 2), "wire " + (k + 2) + ": " + player.told);
         }
-        // the wrench's click on a wire
-        player.setItemInHand(InteractionHand.MAIN_HAND, AllItems.WRENCH.asStack());
+        // the tool's click on a wire
+        player.setItemInHand(InteractionHand.MAIN_HAND, AerospaceRegistry.RIGGING_TOOL.toStack());
         player.setPos(Vec3.atCenterOf(a.getBlockPos()).add(1, 0, 0));
         Spot end = a.wires().getLast().end();
+        // all that are joined to it are one network, also by wires that another one keeps
+        b.setWires(List.of(new Wire(b.toHere(spool(level, helper.absolutePos(new BlockPos(1, 4, 11)), Direction.UP).spot()), List.of(), true, false, false)));
+        for (boolean away : new boolean[] {true, false}) {
+            String no = WireNetwork.handle(player, new WireNetwork.Edit(a.getBlockPos(), Optional.of(end), Wires.Change.NETWORK));
+            assertTrue(helper, no == null && Stream.of(a, b).flatMap(k -> k.wires().stream()).allMatch(w -> w.stowed() == away), "a line of spools, put away " + away + ": " + no + " " + a.wires() + b.wires());
+        }
+        b.setWires(List.of());
         for (Wires.Change what : List.of(Wires.Change.HIDE, Wires.Change.TAKE)) {
             String no = WireNetwork.handle(player, new WireNetwork.Edit(a.getBlockPos(), Optional.of(end), what));
             assertTrue(helper, no == null && a.wires().stream().anyMatch(w -> w.end().equals(end) && w.hidden()) == (what == Wires.Change.HIDE), what + ": " + no);

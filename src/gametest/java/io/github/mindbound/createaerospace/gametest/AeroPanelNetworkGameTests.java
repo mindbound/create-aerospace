@@ -5,6 +5,8 @@ import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import com.simibubi.create.AllItems;
+import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelEdits.EdgeAxis;
@@ -15,10 +17,8 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork.Edit;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork.Op;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -47,26 +47,25 @@ public final class AeroPanelNetworkGameTests {
 
     private static final BlockPos BASE = new BlockPos(4, 2, 4);
 
-    static ServerPlayer playerWithWrench(GameTestHelper helper, BlockPos near) {
+    static ServerPlayer playerWithTool(GameTestHelper helper, BlockPos near) {
         // a fake player: a mock player in the level gets other mods' payloads, which its test connection refuses
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(), new GameProfile(UUID.randomUUID(), "aerospace_test"));
         Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(near)).add(0, 0, -2);
         player.moveTo(at.x, at.y, at.z, 0, 30);
-        player.setItemInHand(InteractionHand.MAIN_HAND,
-                new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("create", "wrench"))));
+        player.setItemInHand(InteractionHand.MAIN_HAND, AerospaceRegistry.RIGGING_TOOL.toStack());
         return player;
     }
 
     @GameTest(template = "panel_field")
-    public static void editsNeedAWrenchReachAndRealPoints(GameTestHelper helper) {
+    public static void editsNeedTheToolReachAndRealPoints(GameTestHelper helper) {
         AeroPanelBlockEntity panel = place(helper, BASE, frame(Direction.UP, 0, false));
         BlockPos pos = panel.getBlockPos();
-        ServerPlayer player = playerWithWrench(helper, BASE);
+        ServerPlayer player = playerWithTool(helper, BASE);
 
         AeroPanelNetwork.Handled ok = AeroPanelNetwork.handleEdit(player, new Edit(1, List.of(
                 Op.height(pos, 4, 4, Surface.UPPER, true, 0.8), Op.edge(pos, 8, 2, EdgeAxis.U, 0.2))));
         helper.assertTrue(!ok.dropped() && ok.accepted() == 2 && ok.rejected() == 0 && Math.abs(panel.getShape().upper(4, 4) - 0.8) < 1e-3,
-                "edits from a player with a wrench in reach apply: " + ok);
+                "edits from a player with the tool in reach apply: " + ok);
 
         AeroPanelNetwork.Handled bad = AeroPanelNetwork.handleEdit(player, new Edit(2, List.of(
                 new Op(pos, (byte) 9, (byte) 1, (byte) 1, (byte) 0, false, 0.5f, Op.ANY_FRAME),
@@ -81,11 +80,13 @@ public final class AeroPanelNetworkGameTests {
                 Op.height(pos, 1, 1, Surface.UPPER, false, 0.5).forFrame(panel.getBlockState()))));
         helper.assertTrue(framed.accepted() == 1 && framed.rejected() == 0, "an edit for the panel's own frame applies: " + framed);
 
-        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-        AeroPanelNetwork.Handled noWrench = AeroPanelNetwork.handleEdit(player, new Edit(3, List.of(Op.height(pos, 4, 4, Surface.UPPER, false, 0.2))));
-        helper.assertTrue(noWrench.dropped() && "no wrench in hand".equals(noWrench.reason()), "no wrench, no edit: " + noWrench);
+        for (ItemStack in : List.of(ItemStack.EMPTY, AllItems.WRENCH.asStack())) {
+            player.setItemInHand(InteractionHand.MAIN_HAND, in);
+            AeroPanelNetwork.Handled without = AeroPanelNetwork.handleEdit(player, new Edit(3, List.of(Op.height(pos, 4, 4, Surface.UPPER, false, 0.2))));
+            helper.assertTrue(without.dropped() && "no Rigging Tool in hand".equals(without.reason()), "with " + in + ": " + without);
+        }
 
-        ServerPlayer far = playerWithWrench(helper, BASE);
+        ServerPlayer far = playerWithTool(helper, BASE);
         far.moveTo(far.getX() + 30, far.getY(), far.getZ());
         AeroPanelNetwork.Handled tooFar = AeroPanelNetwork.handleEdit(far, new Edit(4, List.of(Op.height(pos, 4, 4, Surface.UPPER, false, 0.2))));
         helper.assertTrue(!tooFar.dropped() && tooFar.accepted() == 0 && tooFar.rejected() == 1, "out of reach, rejected: " + tooFar);
@@ -95,7 +96,7 @@ public final class AeroPanelNetworkGameTests {
     @GameTest(template = "panel_field")
     public static void playersAreRateLimited(GameTestHelper helper) {
         AeroPanelBlockEntity panel = place(helper, BASE, frame(Direction.UP, 0, false));
-        ServerPlayer player = playerWithWrench(helper, BASE);
+        ServerPlayer player = playerWithTool(helper, BASE);
         int accepted = 0;
         int dropped = 0;
         for (int k = 0; k < 300; k++) { // all in one tick
@@ -121,7 +122,7 @@ public final class AeroPanelNetworkGameTests {
     public static void strokesBecomeOneUndoStep(GameTestHelper helper) {
         AeroPanelBlockEntity a = place(helper, BASE, frame(Direction.UP, 0, false));
         AeroPanelBlockEntity b = place(helper, BASE.east(), frame(Direction.UP, 1, true));
-        ServerPlayer player = playerWithWrench(helper, BASE);
+        ServerPlayer player = playerWithTool(helper, BASE);
         var before = new ArrayList<>(List.of(a.getData(), b.getData()));
         for (int k = 0; k < 5; k++) {
             AeroPanelNetwork.handleEdit(player, new Edit(42, List.of(Op.height(a.getBlockPos(), 8, 4, Surface.UPPER, true, 0.6 + k / 20.0))));
@@ -145,7 +146,7 @@ public final class AeroPanelNetworkGameTests {
         BlockPos at = helper.absolutePos(BASE);
         ServerSubLevel craft = SubLevelAssemblyHelper.assembleBlocks(level, at, List.of(at),
                 new BoundingBox3i(at.getX(), at.getY(), at.getZ(), at.getX(), at.getY(), at.getZ()));
-        ServerPlayer player = playerWithWrench(helper, BASE);
+        ServerPlayer player = playerWithTool(helper, BASE);
         helper.runAfterDelay(3, () -> {
             BoundingBox3ic plot = craft.getPlot().getBoundingBox();
             BlockPos onCraft = null;

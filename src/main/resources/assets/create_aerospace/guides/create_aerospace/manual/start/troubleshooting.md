@@ -16,7 +16,7 @@ navigation:
 | banks and stays in a turn | nothing levels its wings | 4 to 6 degrees of dihedral |
 | drops one wing when slow | the tips stall first | taper less, or 2 to 4 degrees of washout |
 | flies sideways or backward | the flight direction is wrong, or there is no fin | press **Flight direction** on the diagram; yaw in sideslip must be above 0 |
-| sinks fast, or is too slow to take off | too much of it stands in the wind, or it is too heavy for its engine | look at **Body drag** on the diagram: cover the body, close windshields with glass, pull the tips small ([Four kinds of drag](../physics/drag.md)). Then make its skin [light](../parts/solid_skin.md): a wrench in your off hand and the key X |
+| sinks fast, or is too slow to take off | too much of it stands in the wind, or it is too heavy for its engine | look at **Body drag** on the diagram: cover the body, close windshields with glass, pull the tips small ([Four kinds of drag](../physics/drag.md)). Then make its skin [light](../parts/solid_skin.md) with a Rigging Tool |
 | falls like a stone | it gets no air force at all | see below |
 
 ## No air force at all
@@ -29,7 +29,7 @@ navigation:
 ## A flap doesn't move
 
 - The craft isn't assembled. On the ground flaps are part of the wing.
-- The wire is orange. Point at it with a wrench to read why. If it is cut, lay it again. If the flap isn't whole, mend the wing and draw the flap again.
+- The wire is orange. Point at it with a [Rigging Tool](../parts/rigging_tool.md) set to **One wire** to read why. If it is cut, lay it again. If the flap isn't whole, mend the wing and draw the flap again.
 - Nobody has the stick, or its wire goes to the other half of its foot. The front half is for pitch, the rear half for roll.
 - Nothing comes in at the servo's red or blue side. It reads only those two. Look at it with goggles.
 - A diagram or a painting hangs on the flap. Take it down.
@@ -43,13 +43,13 @@ If it runs on by itself, a signal is still on. Look for a button that stays pres
 
 ## The stick does nothing
 
-- You have it only after a click on it, with no wrench and no part for the wires in either hand. The display beside the hotbar shows that you do.
+- You have it only after a click on it, with no wrench, no Rigging Tool and no part for the wires in your hands. The display beside the hotbar shows that you do.
 - Another player has it.
 - Another mod's desk or joystick has the mouse. Leave that one first.
 
 ## A spool doesn't turn
 
-- Its wire is orange. Point at it with a wrench to read why, and lay it again.
+- Its wire is orange. Point at it with a Rigging Tool set to **One wire** to read why, and lay it again.
 - The machines on both ends together need more SU than the engine has. The whole network stands still then.
 
 ## The craft forgot which way it flies

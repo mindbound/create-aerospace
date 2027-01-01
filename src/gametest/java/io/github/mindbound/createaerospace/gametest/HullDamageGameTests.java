@@ -349,12 +349,12 @@ public final class HullDamageGameTests {
         }).thenIdle(LAID).thenExecute(() -> List.of(ground, up[0]).forEach(shoot.andThen(mend))).thenIdle(LAID).thenExecute(() -> closed.accept("a cover right after the blast")).thenSucceed();
     }
 
-    /** A click with the wrench in the off hand on a panel of a frame, on the side toward the east or the other. */
+    /** A click with the Rigging Tool in the off hand on a panel of a frame, on the side toward the east or the other. */
     private static void click(ServerLevel level, BlockPos frame, boolean toEast, Cover.Place place) {
         WireGameTests.Clicker player = new WireGameTests.Clicker(level, frame.above());
-        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(AllItems.WRENCH.get()));
+        player.setItemInHand(InteractionHand.OFF_HAND, AerospaceRegistry.RIGGING_TOOL.toStack());
         AirframeBlockEntity f = AirframeGameTests.at(level, frame);
-        AirframeNetwork.handle(player, new AirframeNetwork.Paint(frame, AeroPanelNetwork.frameOf(f.getBlockState()), toEast == isEast(f), (byte) place.ordinal(), false));
+        AirframeNetwork.handle(player, new AirframeNetwork.Paint(frame, AeroPanelNetwork.frameOf(f.getBlockState()), toEast == isEast(f), (byte) place.ordinal(), false, true));
     }
 
     private static final BlockPos ROCK = new BlockPos(6, 2, 0);

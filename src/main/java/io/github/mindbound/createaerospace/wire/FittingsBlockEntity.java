@@ -54,7 +54,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
     /** What less of it than this has changed isn't told to the clients. */
     private static final double SHOWN = 0.15;
 
-    private int hooks; // a bit for each tile
+    private int hooks, hidden; // a bit for each tile; for each part that is hidden by itself, a hook or the servo
     private final int[] devices = {-1, -1, -1}; // the first tile of each and its turn times 16; -1: there is none
     private int shown; // what comes in as the clients know it: red + 16 * blue + 256 if something comes in where the servo doesn't read it
     private @Nullable Integer held; // the pull of a holding servo, in PARTS; null: it is centring
@@ -111,7 +111,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
         }
 
         /** The one a part belongs to; null: a hook or nothing. */
-        static @Nullable Device of(int part) {
+        public static @Nullable Device of(int part) {
             return switch (part) {
                 case Wires.SERVO -> SERVO;
                 case Wires.ROLL, Wires.PITCH -> STICK;
@@ -212,6 +212,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
             return false;
         }
         hooks |= 1 << tile;
+        hidden &= ~(1 << tile);
         changed(false);
         return true;
     }
@@ -246,6 +247,11 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
         return true;
     }
 
+    /** A tile of a part; -1: there is no such part. */
+    int tileOf(int part) {
+        return !hasPart(part) ? -1 : Device.of(part) instanceof Device d ? devices[d.ordinal()] & 15 : part;
+    }
+
     /** Takes the part a tile belongs to; empty: there is none. */
     public ItemStack take(int tile) {
         int part = partAt(tile);
@@ -260,6 +266,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
         } else {
             hooks &= ~(1 << part);
         }
+        hidden &= ~(1 << part);
         changed(d == Device.SERVO);
         return d == null ? new ItemStack(AerospaceRegistry.WIRE_HOOK.get()) : d.item();
     }
@@ -275,6 +282,21 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
                 getBlockState().updateNeighbourShapes(level, worldPosition, Block.UPDATE_CLIENTS);
             }
         }
+    }
+
+    /** Whether a hook or the servo is hidden by itself. */
+    public boolean isHidden(int part) {
+        return part >= 0 && part <= Wires.SERVO && (hidden >> part & 1) != 0;
+    }
+
+    /** Hides a hook or the servo, or shows it. False: there is none; a stick and pedals are never hidden. */
+    boolean toggleHidden(int part) {
+        if (part < 0 || part > Wires.SERVO || !hasPart(part)) {
+            return false;
+        }
+        hidden ^= 1 << part;
+        changed(false);
+        return true;
     }
 
     /** All that is on it, one stack of each kind. */
@@ -531,6 +553,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
     @Override
     public void writeSafe(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt("Hooks", hooks);
+        tag.putInt("Hidden", hidden);
         Arrays.stream(Device.values()).filter(d -> has(d) || d == Device.SERVO).forEach(d -> tag.putInt(d.key, devices[d.ordinal()]));
         if (held != null) {
             tag.putInt("Held", held);
@@ -553,6 +576,7 @@ public final class FittingsBlockEntity extends BlockEntity implements PartialSaf
             int s = tag.contains(d.key) ? tag.getInt(d.key) : -1;
             devices[d.ordinal()] = s >= 0 && s < 64 && fits(d, s & 15, s >> 4) ? s : -1;
         }
+        hidden = tag.getInt("Hidden") & (hooks | (has(Device.SERVO) ? 1 << Wires.SERVO : 0));
         held = has(Device.SERVO) && tag.contains("Held", Tag.TAG_ANY_NUMERIC) ? (Integer) Mth.clamp(tag.getInt("Held"), -MOST_HELD, MOST_HELD) : null;
         shown = tag.getInt("Signals") & 511;
         computedShown = tag.getFloat("Computed");

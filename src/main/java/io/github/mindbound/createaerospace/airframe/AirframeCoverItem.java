@@ -67,7 +67,7 @@ public final class AirframeCoverItem extends Item {
         if (put < bare.size()) {
             tell(player, "more", bare.size() - put);
         } else {
-            tell(player, first.isWalled() ? "done.solid" : "done", Component.keybind("key.create_aerospace.solid"));
+            tell(player, first.isWalled() ? "done.solid" : "done", Component.keybind("key.create_aerospace.rigging_wheel"));
         }
         return InteractionResult.SUCCESS;
     }

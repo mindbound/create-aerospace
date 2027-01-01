@@ -109,7 +109,7 @@ public final class WingPanels {
             for (PlotChunkHolder holder : craft.getPlot().getLoadedChunks()) {
                 LevelChunk chunk = holder.getChunk();
                 if (chunk != null) {
-                    collect(chunk, found);
+                    collect(chunk, AeroPanelBlockEntity.class, found);
                 }
             }
         } else {
@@ -167,14 +167,14 @@ public final class WingPanels {
                 Map.copyOf(cells), Set.copyOf(out), Map.copyOf(held));
     }
 
-    /** Every panel of the craft holding {@code at}, or on the ground those in the chunks within some 64 blocks of it. */
-    public static List<AeroPanelBlockEntity> near(Level level, BlockPos at) {
+    /** Every block entity of a kind (panels, whatever keeps wires) of the craft holding {@code at}, or on the ground those in the chunks within some 64 blocks of it. */
+    public static <T> List<T> near(Level level, BlockPos at, Class<T> kind) {
         SubLevel craft = Sable.HELPER.getContaining(level, at);
-        List<AeroPanelBlockEntity> found = craft != null ? entities(craft) : new ArrayList<>();
+        List<T> found = craft != null ? entities(craft, kind) : new ArrayList<>();
         for (int cx = (at.getX() >> 4) - 4; craft == null && cx <= (at.getX() >> 4) + 4; cx++) {
             for (int cz = (at.getZ() >> 4) - 4; cz <= (at.getZ() >> 4) + 4; cz++) {
                 if (level.hasChunk(cx, cz)) {
-                    collect(level.getChunk(cx, cz), found);
+                    collect(level.getChunk(cx, cz), kind, found);
                 }
             }
         }
@@ -182,10 +182,14 @@ public final class WingPanels {
     }
 
     static List<AeroPanelBlockEntity> entities(SubLevel craft) {
-        List<AeroPanelBlockEntity> found = new ArrayList<>();
+        return entities(craft, AeroPanelBlockEntity.class);
+    }
+
+    private static <T> List<T> entities(SubLevel craft, Class<T> kind) {
+        List<T> found = new ArrayList<>();
         for (PlotChunkHolder holder : craft.getPlot().getLoadedChunks()) {
             if (holder.getChunk() != null) {
-                collect(holder.getChunk(), found);
+                collect(holder.getChunk(), kind, found);
             }
         }
         return found;
@@ -245,12 +249,8 @@ public final class WingPanels {
         return AeroPanelSharing.isFree(state) ? Cell.FREE : Cell.BLOCKED;
     }
 
-    private static void collect(LevelChunk chunk, List<AeroPanelBlockEntity> out) {
-        for (BlockEntity be : chunk.getBlockEntities().values()) {
-            if (be instanceof AeroPanelBlockEntity panel) {
-                out.add(panel);
-            }
-        }
+    private static <T> void collect(LevelChunk chunk, Class<T> kind, List<T> out) {
+        chunk.getBlockEntities().values().stream().filter(kind::isInstance).map(kind::cast).forEach(out::add);
     }
 
     /** True if {@code p} lies in the box a ground gather around {@code at} reads. */

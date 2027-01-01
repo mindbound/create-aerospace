@@ -18,4 +18,4 @@ A wire runs straight from one part to the next, right through any block between 
 - A wire can go over 16 hooks at most.
 - A wire can't begin or end at a hook.
 
-Hit a hook to take it off, or sneak and click it with a wrench. The other parts on that face stay. A wire that ran over it is then **cut** and turns orange. Lay it again to mend it.
+Hit a hook to take it off, sneak and click it with a wrench, or click it with a [Rigging Tool](rigging_tool.md) set to **Take off**. The other parts on that face stay. A wire that ran over it is then **cut** and turns orange. Lay it again to mend it.

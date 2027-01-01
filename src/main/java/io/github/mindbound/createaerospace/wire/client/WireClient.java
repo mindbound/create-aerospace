@@ -4,6 +4,7 @@ import com.simibubi.create.content.contraptions.wrench.RadialWrenchMenu;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import dev.mccastle91.createcontrolling.api.client.ConsoleClientApi;
 import io.github.mindbound.createaerospace.CreateAerospace;
+import io.github.mindbound.createaerospace.rigging.client.Rigging;
 import io.github.mindbound.createaerospace.wire.ConsoleControls;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import io.github.mindbound.createaerospace.wire.PilotPart;
@@ -24,7 +25,7 @@ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 import java.util.List;
 
-/** The wire drive's client side: its models, the wires themselves, and what the wrench does to them. */
+/** The wire drive's client side: its models, the wires themselves, and what the Rigging Tool does to them. */
 public final class WireClient {
 
     private WireClient() {}
@@ -43,8 +44,8 @@ public final class WireClient {
             }
         });
         modBus.addListener((ModelEvent.RegisterAdditional event) -> FittingsRenderer.MODELS.forEach(event::register));
-        // Create's wheel turns a block by its state, and the parts with it off their face, a spool's wires off their ends
-        modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> List.of("fittings", "spool").forEach(b -> RadialWrenchMenu.registerBlacklistedBlock(CreateAerospace.id(b)))));
+        // Create's wheel turns a block by its state, and the parts with it off their face, a spool's wires off their ends, and a panel out of its wing
+        modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> List.of("fittings", "spool", "aero_panel").forEach(b -> RadialWrenchMenu.registerBlacklistedBlock(CreateAerospace.id(b)))));
         NeoForge.EVENT_BUS.addListener(WireRenderer::onRenderLevel);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, WirePicking::onInteraction); // before the shaping mode's and Create's
         NeoForge.EVENT_BUS.addListener(WirePicking::onClientTick);
@@ -63,7 +64,7 @@ public final class WireClient {
         ItemStack stack = event.getItemStack();
         String key = stack.getDescriptionId() + ".tip";
         if (key.contains(CreateAerospace.MOD_ID) && I18n.exists(key)) {
-            for (String line : I18n.get(key).split("\n")) {
+            for (String line : I18n.get(key, Rigging.WHEEL.getTranslatedKeyMessage().getString()).split("\n")) {
                 event.getToolTip().add(Component.literal(line).withStyle(ChatFormatting.GRAY));
             }
         }

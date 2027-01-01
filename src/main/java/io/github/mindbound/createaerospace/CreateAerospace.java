@@ -26,6 +26,7 @@ import io.github.mindbound.createaerospace.diagram.WingDiagramNetwork;
 import io.github.mindbound.createaerospace.diagram.client.WingDiagramClient;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
 import io.github.mindbound.createaerospace.wing.WingForces;
+import io.github.mindbound.createaerospace.rigging.client.Rigging;
 import io.github.mindbound.createaerospace.wire.ConsoleControls;
 import io.github.mindbound.createaerospace.wire.PilotPart;
 import io.github.mindbound.createaerospace.wire.WireNetwork;
@@ -99,6 +100,7 @@ public final class CreateAerospace {
             AirframeClient.init(modBus);
             CellClient.init(modBus);
             CockpitClient.init(modBus);
+            Rigging.init(modBus);
         }
     }
 

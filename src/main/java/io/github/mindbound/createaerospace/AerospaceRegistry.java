@@ -16,6 +16,7 @@ import io.github.mindbound.createaerospace.cockpit.PlateItem;
 import io.github.mindbound.createaerospace.compat.CablePlateBlock;
 import io.github.mindbound.createaerospace.diagram.WingDiagramEntity;
 import io.github.mindbound.createaerospace.diagram.WingDiagramItem;
+import io.github.mindbound.createaerospace.rigging.RiggingTool;
 import io.github.mindbound.createaerospace.wire.ControlWireItem;
 import io.github.mindbound.createaerospace.wire.FittingItem;
 import io.github.mindbound.createaerospace.wire.FittingsBlock;
@@ -104,6 +105,8 @@ public final class AerospaceRegistry {
 
     public static final DeferredItem<WingDiagramItem> WING_DIAGRAM =
             ITEMS.register("wing_diagram", () -> new WingDiagramItem(new Item.Properties()));
+    /** What it does is chosen on its wheel, on the client. */
+    public static final DeferredItem<Item> RIGGING_TOOL = ITEMS.registerItem("rigging_tool", RiggingTool::new, new Item.Properties().stacksTo(1));
     // hangs like a painting: no velocity updates, eye height 0 (a ceiling sheet would light itself from inside the block)
     public static final DeferredHolder<EntityType<?>, EntityType<WingDiagramEntity>> WING_DIAGRAM_ENTITY =
             ENTITY_TYPES.register("wing_diagram", () -> EntityType.Builder.<WingDiagramEntity>of(WingDiagramEntity::new, MobCategory.MISC)

@@ -244,7 +244,7 @@ public final class WingFlapGameTests {
     static void wire(ServerLevel level, BlockPos flap, BlockPos servo, boolean crossed) {
         AeroPanelBlockEntity panel = (AeroPanelBlockEntity) level.getBlockEntity(flap);
         panel.setBearing();
-        panel.setWires(List.of(new Wires.Wire(panel.toHere(new Wires.Spot(servo, Wires.SERVO)), List.of(), Wires.isPlainAway(level, flap) != crossed, false)));
+        panel.setWires(List.of(new Wires.Wire(panel.toHere(new Wires.Spot(servo, Wires.SERVO)), List.of(), Wires.isPlainAway(level, flap) != crossed, false, false)));
     }
 
     static @Nullable String hinge(Sky sky, ServerSubLevel c, BlockPos a, BlockPos b, @Nullable Angles angles) {
@@ -408,7 +408,7 @@ public final class WingFlapGameTests {
             AeroPanelBlockEntity panel = (AeroPanelBlockEntity) sky.level.getBlockEntity(r.at(tail));
             panel.setBearing();
             boolean up = Wires.isPlainAway(sky.level, r.at(tail));
-            panel.setWires(java.util.stream.Stream.of(trim, stick).map(s -> new Wires.Wire(panel.toHere(new Wires.Spot(r.at(s), Wires.SERVO)), List.of(), up, false)).toList());
+            panel.setWires(java.util.stream.Stream.of(trim, stick).map(s -> new Wires.Wire(panel.toHere(new Wires.Spot(r.at(s), Wires.SERVO)), List.of(), up, false, false)).toList());
             FittingsBlockEntity servo = (FittingsBlockEntity) sky.level.getBlockEntity(r.at(trim));
             sky.check(sky.snapshot(r.c).held().isEmpty(), "servos that hold nothing are in the sheet: %s", sky.snapshot(r.c).held());
             servo.setHolding(true);
