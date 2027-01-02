@@ -198,6 +198,10 @@ final class RiggingValues extends Screen {
         return go;
     }
 
+    private boolean isTyping(Value v) {
+        return go != null && go.typed && go.of == v;
+    }
+
     private void typed(Value v, String text) {
         Go g = go(v, true);
         Integer n = Numbers.pixels(text);
@@ -264,7 +268,7 @@ final class RiggingValues extends Screen {
             v.box.setMessage(label(v.grip));
             v.box.active = has(v.grip);
             String text = v.box.active ? Numbers.text(told(v.grip)) : "";
-            if (!(go != null && go.typed && go.of == v) && !text.equals(v.box.getValue())) {
+            if (!isTyping(v) && !text.equals(v.box.getValue())) {
                 v.box.setValue(text);
                 if (v.box.isFocused()) {
                     markAll(v.box);
@@ -336,7 +340,7 @@ final class RiggingValues extends Screen {
             box.setMaxLength(6);
             box.setFilter(Numbers::isBegun);
             box.setResponder(text -> {
-                if (!isFilling) {
+                if (!isFilling && (isTyping(v) || !text.equals(Numbers.text(told(grip))))) { // a cursor that only moves is told of, too
                     typed(v, text);
                 }
             });
