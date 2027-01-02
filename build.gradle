@@ -48,6 +48,9 @@ def optionalPackJars = [
         'drivebysable-*.jar',
         'gadgets-and-gizmos-bundled-*.jar',
         'cc-tweaked-1.21.1-forge-*.jar',
+        'Create_Step_Up-1.21.1-*.jar',
+        'electroenergetics-1.21.1-*.jar',
+        'VS-Sable-HoseConnectors-*.jar',
 ]
 
 tasks.register('syncPackJars', Sync) {

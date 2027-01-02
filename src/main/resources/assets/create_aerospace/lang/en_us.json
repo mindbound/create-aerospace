@@ -440,6 +440,7 @@
   "create_aerospace.wire.lit.click": "%s. Click: %s",
   "create_aerospace.wire.lit.network.hide": "%s. Click: hide this network, wires: %s",
   "create_aerospace.wire.lit.network.show": "%s. Click: bring this network back, wires: %s",
+  "create_aerospace.wire.lit.far": "%s can't be hidden: no airframe within %s blocks",
   "create_aerospace.wire.lit.stowed": "%s: hidden with its network. \"Whole network\" brings it back.",
   "create_aerospace.wing_diagram.flap.no_bearing": "No wire bearing: a signal can't reach it.",
   "create_aerospace.wing_diagram.flap.no_bearing.one": "One of the two has no wire bearing.",
@@ -583,7 +584,7 @@
   "create_aerospace.rigging.network.brief": "Network",
   "create_aerospace.rigging.network.tip": "Hides or shows all wires and parts of a network",
   "create_aerospace.rigging.one_part": "One part",
-  "create_aerospace.rigging.one_part.tip": "Hides or shows one hook or servo",
+  "create_aerospace.rigging.one_part.tip": "Hides or shows one hook or servo, or another mod's part near a body",
   "create_aerospace.rigging.take_off": "Take off",
   "create_aerospace.rigging.take_off.tip": "Takes off a wire, a bearing, a hook, a servo, a stick or pedals",
   "create_aerospace.rigging.undo": "Undo",
@@ -601,5 +602,5 @@
   "create_aerospace.rigging.thick": "Thick pieces",
   "create_aerospace.rigging.thick.tip": "Draws the solid skin you looked at as thick pieces, or as thin sheets",
   "create_aerospace.rigging.show_all": "Show all wires",
-  "create_aerospace.rigging.show_all.tip": "Shows every wire, hidden ones too, whatever you hold"
+  "create_aerospace.rigging.show_all.tip": "Shows every wire and where parts are hidden, whatever you hold"
 }

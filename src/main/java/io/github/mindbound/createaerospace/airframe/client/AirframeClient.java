@@ -15,6 +15,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -49,6 +50,7 @@ public final class AirframeClient {
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload event) -> {
             if (event.getLevel().isClientSide()) {
                 AirframeBlockEntity.forgetHidden();
+                HiddenPartsClient.forgetAll();
             }
         });
         modBus.addListener((RegisterColorHandlersEvent.Block event) -> event.register((state, level, pos, index) -> AirframeModel.color(event.getBlockColors(), level, pos, index), AerospaceRegistry.AIRFRAME.get()));
@@ -59,6 +61,7 @@ public final class AirframeClient {
         NeoForge.EVENT_BUS.addListener(AirframePainting::onHighlight);
         NeoForge.EVENT_BUS.addListener(AirframePulling::onClientTick);
         NeoForge.EVENT_BUS.addListener(AirframePulling::onRenderLevel);
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> HiddenPartsClient.onClientTick());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> AirframePulling.forget());
         // Create's wheel would turn a frame out of its row
         modBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> RadialWrenchMenu.registerBlacklistedBlock(AerospaceRegistry.AIRFRAME.getId())));

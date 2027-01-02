@@ -237,7 +237,7 @@ public final class WireGameTests {
     }
 
     /** Runs something while a player may change only what lies in a square of {@code size} blocks around {@code middle}. */
-    private static <T> T within(ServerLevel level, Vec3 middle, double size, Supplier<T> what) {
+    static <T> T within(ServerLevel level, Vec3 middle, double size, Supplier<T> what) {
         var border = level.getWorldBorder();
         double x = border.getCenterX(), z = border.getCenterZ(), was = border.getSize();
         try {

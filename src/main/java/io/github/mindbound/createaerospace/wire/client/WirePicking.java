@@ -1,6 +1,7 @@
 package io.github.mindbound.createaerospace.wire.client;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.mixinterface.clip_overwrite.LevelPoseProviderExtension;
@@ -9,6 +10,8 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelKeys;
+import io.github.mindbound.createaerospace.airframe.HiddenParts;
+import io.github.mindbound.createaerospace.airframe.client.HiddenPartsClient;
 import io.github.mindbound.createaerospace.cockpit.Link;
 import io.github.mindbound.createaerospace.rigging.client.Rigging;
 import io.github.mindbound.createaerospace.rigging.client.Rigging.Function;
@@ -29,12 +32,16 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
@@ -52,7 +59,7 @@ import java.util.stream.Stream;
 
 /**
  * Which wire is under the crosshair while the Rigging Tool is for wires, also inside a wing or a hull, and what a click does to it: hides or shows it, or its whole network, or takes it off.
- * Hooks and servos are hidden and taken off one by one, and bearings taken off, too. What is lit is worked out once a frame, and a click is for what was lit. Here too: which wires and parts
+ * Hooks and servos are hidden and taken off one by one, and bearings taken off, too; other mods' blocks near a body are hidden. What is lit is worked out once a frame, and a click is for what was lit. Here too: which wires and parts
  * are drawn, and in which color.
  */
 public final class WirePicking {
@@ -64,8 +71,12 @@ public final class WirePicking {
     /** For one network after the other, apart from each other and from what is cut or lit, also for who tells red from green badly; the first three for roll, pitch and yaw. */
     private static final int[] COLORS = {0xFF26FFD4, 0xFFCC1FCC, 0xFF267DFF, 0xFFFF8CBA, 0xFF369971, 0xFFCC411F, 0xFF59BDFF};
 
-    /** @param at what keeps the wire, or holds the part; @param wire null: a part, {@link Wires#BEARING}, a hook or a servo */
-    record Lit(BlockEntity at, Wires.@Nullable Wire wire, int part) {}
+    /** @param at what keeps the wire, or holds the part; null: another mod's block; @param wire null: a part, {@link Wires#BEARING}, a hook or a servo; @param hidden of another mod's block */
+    record Lit(@Nullable BlockEntity at, Wires.@Nullable Wire wire, int part, BlockPos pos, boolean hidden) {
+        Lit(BlockEntity at, Wires.@Nullable Wire wire, int part) {
+            this(at, wire, part, at.getBlockPos(), false);
+        }
+    }
 
     private static @Nullable Lit lit;
     private static int told; // the tick the hint was last shown in
@@ -136,7 +147,7 @@ public final class WirePicking {
             poses.sable$popPoseSupplier();
         }
         LocalPlayer player = Minecraft.getInstance().player;
-        if (lit != null && player != null && !Rigging.isQuiet() && (before == null || before.at != lit.at || before.part != lit.part || !Objects.equals(before.wire, lit.wire) || player.tickCount % 40 == 0 && player.tickCount != told)) {
+        if (lit != null && player != null && !Rigging.isQuiet() && (!lit.equals(before) || player.tickCount % 40 == 0 && player.tickCount != told)) {
             told = player.tickCount;
             player.displayClientMessage(name(level, lit), true);
         }
@@ -158,10 +169,17 @@ public final class WirePicking {
                 return new Lit(f, null, part); // before the wires that run through it
             }
         }
-        if (does == Function.ONE_PART) {
-            return null;
-        }
         Vec3 eye = Sable.HELPER.getEyePositionInterpolated(player, partialTick), look = player.getViewVector(partialTick);
+        if (does == Function.ONE_PART) {
+            if (hit != null && level.getBlockState(hit.getBlockPos()).getBlock() instanceof PanelBlock) {
+                return null; // its switches are what one clicks there, and links are often right behind them
+            }
+            if (hit != null && HiddenParts.marked(level, hit.getBlockPos()) == null && HiddenParts.canHide(level, hit.getBlockPos())) {
+                return new Lit(null, null, Wires.NONE, hit.getBlockPos(), false);
+            }
+            BlockPos hidden = hiddenPart(level, player, eye, look);
+            return hidden == null ? null : new Lit(null, null, Wires.NONE, hidden, true);
+        }
         HitResult any = Minecraft.getInstance().hitResult;
         double front = any == null || any.getType() == HitResult.Type.MISS ? Double.MAX_VALUE : Math.sqrt(Sable.HELPER.distanceSquaredWithSubLevels(level, any.getLocation(), eye)); // what is in the open comes first
         double reach = player.blockInteractionRange() + 1, best = Double.MAX_VALUE;
@@ -195,6 +213,29 @@ public final class WirePicking {
         return found;
     }
 
+    /** Of the hidden parts that the line of sight goes through, whatever is in front of them, the one it meets nearest to its middle: so each can be picked also where several lie one behind the other. */
+    private static @Nullable BlockPos hiddenPart(ClientLevel level, LocalPlayer player, Vec3 eye, Vec3 look) {
+        BlockPos found = null;
+        double best = Double.MAX_VALUE;
+        for (BlockPos pos : HiddenPartsClient.places()) {
+            ClientSubLevel craft = Sable.HELPER.getContainingClient(pos);
+            Vec3 from = craft == null ? eye : craft.renderPose().transformPositionInverse(eye), way = craft == null ? look : craft.renderPose().transformNormalInverse(look);
+            AABB box = box(level, pos, player);
+            double[] pass = WirePath.pass(from, way, box.getCenter(), box.getCenter());
+            if (pass[0] / Math.max(pass[1], 0.1) < best && box.inflate(NEAR / 2).clip(from, from.add(way.scale(player.blockInteractionRange() + 1))).isPresent()) {
+                best = pass[0] / Math.max(pass[1], 0.1);
+                found = pos;
+            }
+        }
+        return found;
+    }
+
+    /** The box round what the game draws the outline of; a whole block where there is none, or nothing yet. */
+    static AABB box(ClientLevel level, BlockPos pos, LocalPlayer player) {
+        VoxelShape shape = level.getBlockState(pos).getShape(level, pos, CollisionContext.of(player));
+        return (shape.isEmpty() ? Shapes.block() : shape).bounds().move(pos);
+    }
+
     // The less the better: in the open before behind something, then the nearer to the middle of the view.
     private static double score(double[] pass, double near, double reach, double front) {
         return pass[0] > Math.max(near, NEAR_FAR * pass[1]) || pass[1] > reach ? Double.MAX_VALUE : (pass[1] < front + 0.1 ? 0 : 10) + pass[0] / Math.max(pass[1], 0.1);
@@ -211,7 +252,10 @@ public final class WirePicking {
         Function does = Rigging.now();
         Component what;
         boolean shown;
-        if (l.wire == null) {
+        if (l.at == null) {
+            what = (HiddenPartsClient.at(l.pos) instanceof Block b ? b : level.getBlockState(l.pos).getBlock()).getName();
+            shown = !l.hidden;
+        } else if (l.wire == null) {
             Wires.Spot spot = new Wires.Spot(l.at.getBlockPos(), l.part);
             what = l.at instanceof AeroPanelBlockEntity panel ? Component.translatable(key + (panel.collar().loose() ? "bearing.loose" : "bearing"))
                     : FittingsBlockEntity.Device.of(l.part) instanceof FittingsBlockEntity.Device d ? d.item().getHoverName() : new ItemStack(AerospaceRegistry.WIRE_HOOK.get()).getHoverName();
@@ -250,10 +294,10 @@ public final class WirePicking {
                 || player.level().getBlockEntity(hit.getBlockPos()) instanceof WireKeeper || event.getHand() == InteractionHand.MAIN_HAND && Link.takes(player, hit)));
         if (lit != null || held && event.getHand() == InteractionHand.MAIN_HAND) { // held, the off hand is asked only within the click that set it
             if (!held && event.getHand() == InteractionHand.MAIN_HAND) {
-                BlockPos at = lit.at.getBlockPos();
+                BlockPos at = lit.pos;
                 Wires.Spot part = new Wires.Spot(at, lit.part);
                 if (!down && !(Rigging.now() == Function.ONE_PART && stowed.contains(part))) { // pressed elsewhere and held: nothing is done to what the crosshair comes by
-                    PacketDistributor.sendToServer(new WireNetwork.Edit(at, lit.wire != null ? Optional.of(lit.wire.end()) : lit.part == Wires.BEARING ? Optional.empty() : Optional.of(part), switch (Rigging.now()) {
+                    PacketDistributor.sendToServer(new WireNetwork.Edit(at, lit.wire != null ? Optional.of(lit.wire.end()) : lit.at == null || lit.part == Wires.BEARING ? Optional.empty() : Optional.of(part), switch (Rigging.now()) {
                         case TAKE_OFF -> Wires.Change.TAKE;
                         case NETWORK -> Wires.Change.NETWORK;
                         case ONE_PART -> Wires.Change.PART;
@@ -267,6 +311,8 @@ public final class WirePicking {
             event.setSwingHand(false);
         } else if (lays) {
             held = true; // this one goes on, the next only once the key was up
+        } else if (Rigging.now() == Function.ONE_PART && !down && event.getHand() == InteractionHand.MAIN_HAND && blockHit() instanceof BlockHitResult hit && HiddenParts.isPart(player.level().getBlockState(hit.getBlockPos()))) {
+            player.displayClientMessage(Component.translatable("create_aerospace.wire.lit.far", player.level().getBlockState(hit.getBlockPos()).getBlock().getName(), HiddenParts.FAR), true);
         }
     }
 

@@ -5,6 +5,7 @@ import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
+import io.github.mindbound.createaerospace.airframe.HiddenParts;
 import io.github.mindbound.createaerospace.rigging.RiggingTool;
 import io.github.mindbound.createaerospace.wire.FittingsBlockEntity.Device;
 import io.github.mindbound.createaerospace.wire.client.PilotSeat;
@@ -38,7 +39,7 @@ public final class WireNetwork {
     /** Beyond the player's own reach, in blocks: what is lit lies beside the line of sight, and a craft moves on meanwhile. */
     static final double SLOP = 3;
 
-    /** @param end the far end of the wire that the panel or spool at {@code keeper} keeps, as it keeps it; none: the panel's bearing. If there are hooks and devices at {@code keeper}, one of those */
+    /** @param end the far end of the wire that the panel or spool at {@code keeper} keeps, as it keeps it; none: the panel's bearing. If there are hooks and devices at {@code keeper}, one of those; none, with {@link Wires.Change#PART}: the block there, of any mod */
     public record Edit(BlockPos keeper, Optional<Wires.Spot> end, Wires.Change what) implements CustomPacketPayload {
         public static final Type<Edit> TYPE = new Type<>(CreateAerospace.id("wire_edit"));
         public static final StreamCodec<ByteBuf, Edit> STREAM_CODEC = StreamCodec.composite(BlockPos.STREAM_CODEC, Edit::keeper,
@@ -124,6 +125,10 @@ public final class WireNetwork {
         }
         if (!AeroPanelNetwork.chargeWork(player, 1)) {
             return "rate limit";
+        }
+        if (edit.what == Wires.Change.PART && edit.end.isEmpty()) {
+            return !level.isLoaded(edit.keeper) || !level.mayInteract(player, edit.keeper) || !player.canInteractWithBlock(edit.keeper, SLOP) ? "no block the player may change"
+                    : HiddenParts.toggle(level, edit.keeper, pos -> level.mayInteract(player, pos)) ? null : "nothing to do";
         }
         if (edit.end.isPresent() && level.isLoaded(edit.keeper) && level.getBlockEntity(edit.keeper) instanceof FittingsBlockEntity f) {
             int part = edit.end.get().part(), tile = f.tileOf(part);

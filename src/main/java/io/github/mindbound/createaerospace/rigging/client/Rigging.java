@@ -171,6 +171,11 @@ public final class Rigging {
         return isReady() && chosen.group == Group.WIRES;
     }
 
+    /** Whether the boxes round hidden parts of other mods show: where a click would bring one back, or as {@link Switch#SHOW_ALL} says. */
+    public static boolean showsHiddenParts() {
+        return isReady() && chosen == Function.ONE_PART || isOn(Switch.SHOW_ALL);
+    }
+
     public static boolean isOn(Switch s) {
         return ON.contains(s);
     }

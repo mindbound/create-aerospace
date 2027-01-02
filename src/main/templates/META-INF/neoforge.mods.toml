@@ -10,6 +10,10 @@ config="${mod_id}.mixins.json"
 [[mixins]]
 config="${mod_id}.water.mixins.json"
 
+# hidden parts of other mods: without them, should the game, Sodium, Flywheel or another mod change there, those parts are drawn again
+[[mixins]]
+config="${mod_id}.hiding.mixins.json"
+
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"

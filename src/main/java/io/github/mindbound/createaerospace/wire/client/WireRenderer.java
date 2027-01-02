@@ -10,6 +10,8 @@ import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.CreateAerospace;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelBlockEntity;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelHingeBar;
+import io.github.mindbound.createaerospace.airframe.client.HiddenPartsClient;
+import io.github.mindbound.createaerospace.rigging.client.Rigging;
 import io.github.mindbound.createaerospace.wing.WingHinges;
 import io.github.mindbound.createaerospace.wire.SpoolBlockEntity;
 import io.github.mindbound.createaerospace.wire.WireKeeper;
@@ -30,6 +32,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -39,7 +42,7 @@ import java.util.List;
  * Draws the wires and the collars of their bearings, from a list of its own: a wire is far longer than the block that keeps it, and a wing's own
  * mesh knows nothing of them. With the Rigging Tool for wires or a part of a wire drive in hand all of them show, hidden ones too, dashed, and also through what is in front of
  * them: with the tool each network in a color of its own; with a part one from a servo with its pulled strand red and the other blue, one between two flaps or two spools in light steel, as
- * either may be the one that pulls. The strands between spools run with them, but not in a network's color: light and dark by turns would look dashed.
+ * either may be the one that pulls. So do the outlines of other mods' parts that are hidden. The strands between spools run with them, but not in a network's color: light and dark by turns would look dashed.
  */
 public final class WireRenderer {
 
@@ -97,7 +100,7 @@ public final class WireRenderer {
         VertexConsumer solid = buffers.getBuffer(Sheets.solidBlockSheet());
         TextureAtlasSprite sprite = minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(CreateAerospace.id("block/wire_bearing"));
         for (WireKeeper keeper : keepers) {
-            View view = view(level, keeper, camera, pixel, false, solid);
+            View view = view(level, keeper.getBlockPos(), camera, pixel, false, solid);
             if (keeper instanceof AeroPanelBlockEntity panel && WirePicking.isDrawn(panel.getBlockPos(), Wires.BEARING, false) && view.seen(panel.collar().at()).length() < FAR) {
                 collar(view, panel, sprite, isLit(panel));
             }
@@ -109,7 +112,7 @@ public final class WireRenderer {
 
     private static void wires(Minecraft minecraft, ClientLevel level, List<WireKeeper> keepers, Vec3 camera, double pixel, boolean behind, boolean all, VertexConsumer to) {
         for (WireKeeper keeper : keepers) {
-            View view = view(level, keeper, camera, pixel, behind, to);
+            View view = view(level, keeper.getBlockPos(), camera, pixel, behind, to);
             if (behind) {
                 node(view, Wires.placeOrCell(level, keeper.spot()), 0.07, isLit(keeper) ? LIT : keeper instanceof AeroPanelBlockEntity panel && panel.collar().loose() ? CUT : STEEL);
             }
@@ -123,15 +126,41 @@ public final class WireRenderer {
         for (WireKeeper keeper : WirePicking.lit() == null ? List.<WireKeeper>of() : keepers) { // last, or another wire over the same hooks would cover it
             for (Wires.Wire wire : keeper.wires()) {
                 if (WirePicking.isLit(keeper, wire)) {
-                    wire(view(level, keeper, camera, pixel, behind, to), WirePath.of(level, keeper, wire), all, LIT, run(keeper), !wire.isShown());
+                    wire(view(level, keeper.getBlockPos(), camera, pixel, behind, to), WirePath.of(level, keeper, wire), all, LIT, run(keeper), !wire.isShown());
                 }
             }
+        }
+        WirePicking.Lit lit = WirePicking.lit();
+        BlockPos part = lit != null && lit.at() == null ? lit.pos() : null; // another mod's
+        if (Rigging.showsHiddenParts()) {
+            HiddenPartsClient.places().stream().filter(pos -> !pos.equals(part)).forEach(pos -> outline(view(level, pos, camera, pixel, behind, to), pos, 0xFFFFFFFF, true));
+        }
+        if (part != null) {
+            outline(view(level, part, camera, pixel, behind, to), part, LIT, lit.hidden());
         }
         laying(minecraft, new View(level, null, camera, pixel, behind, to));
     }
 
-    private static View view(ClientLevel level, WireKeeper keeper, Vec3 camera, double pixel, boolean behind, VertexConsumer to) {
-        return new View(level, Sable.HELPER.getContainingClient(keeper.getBlockPos()), camera, pixel, behind, to);
+    private static void outline(View view, BlockPos pos, int color, boolean dashed) {
+        if (view.seen(pos.getCenter()).length() > FAR) {
+            return;
+        }
+        Shapes.create(WirePicking.box(view.level, pos, Minecraft.getInstance().player)).forAllEdges((x, y, z, u, v, w) -> {
+            Vec3 a = view.seen(new Vec3(x, y, z)), b = view.seen(new Vec3(u, v, w)); // only its ends: a whole tank may be hidden
+            int pieces = dashed ? dashes(a.distanceTo(b)) : 1;
+            for (int n = 0; n < pieces; n += 2) {
+                ribbon(view, a.lerp(b, n / (double) pieces), a.lerp(b, (n + 1) / (double) pieces), HALF / 2, color, LightTexture.FULL_BRIGHT);
+            }
+        });
+    }
+
+    // How many pieces a line has of which every other one shows, so that there is a dash at either end.
+    private static int dashes(double length) {
+        return 2 * (int) Math.ceil(length / DASH / 2) + 1;
+    }
+
+    private static View view(ClientLevel level, BlockPos pos, Vec3 camera, double pixel, boolean behind, VertexConsumer to) {
+        return new View(level, Sable.HELPER.getContainingClient(pos), camera, pixel, behind, to);
     }
 
     private static boolean isLit(WireKeeper bearing) {
@@ -159,7 +188,7 @@ public final class WireRenderer {
         for (int k = 0; k + 1 < path.places().size(); before += path.places().get(k).distanceTo(path.places().get(++k))) {
             Vec3 a = path.places().get(k), b = path.places().get(k + 1), ra = path.red().get(k), rb = path.red().get(k + 1);
             double length = a.distanceTo(b);
-            int pieces = dashed ? 2 * (int) Math.ceil(length / DASH / 2) + 1 : Math.max(1, (int) Math.ceil(length / PIECE)); // a dash at either end
+            int pieces = dashed ? dashes(length) : Math.max(1, (int) Math.ceil(length / PIECE));
             for (int n = 0; n < pieces; n += dashed ? 2 : 1) {
                 double s = n / (double) pieces, t = (n + 1) / (double) pieces;
                 Vec3 p = a.lerp(b, s), q = a.lerp(b, t), rp = ra.lerp(rb, s), rq = ra.lerp(rb, t);

@@ -88,6 +88,7 @@ What the diagram, the airframes, the cockpit plates, the dials and the wires say
 | Part of this body isn't loaded: come closer | walk along the body and try again |
 | To copy a block onto the skin, hold a Rigging Tool in your off hand | your block went in behind the skin. If you meant to paint, take it out and hold the tool |
 | Hold a full block or an Airframe Cover in your other hand to paint with it | with the [Rigging Tool](../parts/rigging_tool.md) in your main hand, the block to paint with belongs in your off hand |
+| … can't be hidden: no airframe within 8 blocks | **One part** hides only what is [near a body](../parts/rigging_tool.md) of the same craft. Your click may have worked the block there |
 | Only full blocks can cover a panel | use another block. Slabs, stairs, panes and chests won't do |
 
 ## About cockpit plates

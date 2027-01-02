@@ -41,6 +41,19 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 - Bodies are straight, and the same on the left and on the right.
 - On the ground a new hoop also goes round what isn't part of the craft but touches it, such as a wall along the row. What reaches 3 blocks out to a side, such as a hill, is left out. Pull the hoop to its size, or build the craft where nothing touches it. Once the craft is assembled, such a hoop goes by the craft's own blocks.
 
+## Hidden parts
+
+- A part that a contraption of Create moves shows while it rides, and may go on showing when it is back.
+- The blocks beside a hidden part look as if it weren't there: a pipe ends before it, a casing shows its rim.
+- A block that turns into another, such as copper that weathers, shows again.
+- A part near two bodies may be kept by the other one, and shows again when your craft leaves. Hide it once your craft is assembled.
+- When a craft breaks apart, a part shows again if the airframe nearest to it isn't on the same piece.
+- What a Swivel Bearing holds is a craft of its own. Only an airframe on it can keep a part there hidden.
+- One end of a hose or a rope draws all of it. From craft to craft, click both ends. If no airframe is near the end that draws, as on the ground, the line still shows.
+- Of a large tank only what is within 8 blocks of an airframe is hidden, and one airframe keeps at most 256 blocks.
+- Monitors of CC: Tweaked that make one picture, and large vector thrusters of Create: Flight Control in a cluster, are drawn by one of their blocks. Hide each of them.
+- A wire of Create: Electro Energetics goes with either of its ends, but not what hangs on it. Wires of Create: Power Grid always show.
+
 ## Solid skins
 
 - Daylight goes through a closed roof, as through glass: it is bright inside, and undead burn there.

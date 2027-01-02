@@ -1,0 +1,17 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.mindbound.createaerospace.mixin.hiding",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "BlockEntityStorageMixin",
+    "InWorldNodeConnectionMixin",
+    "LevelRendererMixin",
+    "LevelSliceMixin",
+    "PipeFluidRendererMixin",
+    "RenderChunkRegionMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

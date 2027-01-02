@@ -21,6 +21,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
@@ -1074,14 +1075,18 @@ public final class Hull {
 
     /** All cells a body can have skin in. */
     public static List<CellBlockEntity> around(Level level, BlockPos a, BlockPos b) {
-        List<CellBlockEntity> out = new ArrayList<>();
-        int reach = HIGH + 1;
+        return around(level, a, b, HIGH + 1, CellBlockEntity.class);
+    }
+
+    /** All block entities of a kind in the loaded chunks round a box. */
+    static <T extends BlockEntity> List<T> around(Level level, BlockPos a, BlockPos b, int reach, Class<T> kind) {
+        List<T> out = new ArrayList<>();
         for (int x = Math.min(a.getX(), b.getX()) - reach >> 4; x <= Math.max(a.getX(), b.getX()) + reach >> 4; x++) {
             for (int z = Math.min(a.getZ(), b.getZ()) - reach >> 4; z <= Math.max(a.getZ(), b.getZ()) + reach >> 4; z++) {
                 if (level.getChunkSource().getChunkNow(x, z) instanceof LevelChunk chunk) {
                     chunk.getBlockEntities().values().forEach(e -> {
-                        if (e instanceof CellBlockEntity c) {
-                            out.add(c);
+                        if (kind.isInstance(e)) {
+                            out.add(kind.cast(e));
                         }
                     });
                 }

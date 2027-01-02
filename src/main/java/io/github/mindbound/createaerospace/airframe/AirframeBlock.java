@@ -177,6 +177,9 @@ public class AirframeBlock extends BaseEntityBlock implements IWrenchable, Trans
         if (!moved && now.isAir() && level instanceof ServerLevel server) {
             Hull.gone(server, pos); // behind another block of the row nobody else would notice
         }
+        if (!moved && !now.is(this) && level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof AirframeBlockEntity f) {
+            f.parts.handOver(server);
+        }
         super.onRemove(state, level, pos, now, moved);
     }
 

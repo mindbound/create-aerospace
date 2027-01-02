@@ -10,7 +10,7 @@ item_ids:
 
 # Rigging Tool
 
-One tool for shapes, skins and wires: it pulls wing panels and hoops, opens and paints a body's skin, and hides wires or takes them off.
+One tool for shapes, skins and wires: it pulls wing panels and hoops, opens and paints a body's skin, and hides wires and other parts or takes wires off.
 
 ## The wheel
 
@@ -28,10 +28,10 @@ The sectors have short names, such as Solid for **Solid or light**. The middle o
 | Solid or light | switches the [whole skin](solid_skin.md) of a body |
 | One wire | hides a [wire](control_wire.md), or shows it again |
 | Whole network | does that with all wires of a network, and with their parts |
-| One part | hides a hook or a servo, or shows it again |
+| One part | hides a hook, a servo or any other part near a body, or shows it again |
 | Take off | takes off a wire, a bearing, a hook, a servo, or a stick or pedals that stand alone. Those on a console come off in the [designer](console_controls.md) |
 
-What a click will change lights up first. Only a wing panel and a body without a skin don't: click them to see their points. Where the tool finds nothing for it, the click goes on to the block there, a door or a chest for example. Redstone Links, filters and deployers don't get it, or the tool would end up in them.
+What a click will change lights up first. Only a wing panel and a body without a skin don't: click them to see their points. Where the tool finds nothing for it, the click goes on to the block there, a door or a chest for example. Redstone Links, filters and deployers don't get it, or the tool would end up in them. With **One part** all of these light up near a body, and the click hides them.
 
 With a sector for wires chosen, your clicks go through a solid skin, to what is inside. With the others they are for the skin: with **Pull points** a click on it shows the points of its body.
 
@@ -48,7 +48,7 @@ They stay on until you click them again.
 | Whole pixels | pulls by whole pixels, hoops by quarters of a block |
 | All hoops alike | pulls or rounds every hoop of the body that has the same size there |
 | Thick pieces | how the solid skin looks that you looked at when you opened the wheel. Gray if there was none, or a light one |
-| Show all wires | shows every wire, whatever you have in hand |
+| Show all wires | shows every wire, and where parts are hidden, whatever you have in hand |
 
 Three of them have a key, too, which does the same while you hold it: X in the plane, C whole pixels, and X again for all hoops.
 
@@ -68,4 +68,16 @@ With a sector for wires chosen, all wires show through walls, each network in a 
 
 **Whole network** puts all of its wires away, with the hooks, servos and bearings that no other network needs. The next click brings them back as they were: a wire that you had hidden by itself stays hidden.
 
-A hidden part still works, and it is still there for your clicks. All of them show as soon as you choose a sector for wires, or take a wire, a hook or a servo in your hand.
+A hidden hook or servo still works, and it is still there for your clicks. All of them show as soon as you choose a sector for wires, or take a wire, a hook or a servo in your hand.
+
+## Other mods' parts
+
+**One part** also hides what Create, other mods and the game itself bring: links, levers, shafts, engines, tanks, seats, or planks that come through a slim skin. It has to be within 8 blocks of an [airframe](airframe.md), which keeps it in mind. Panels, skin, airframes, spacers, consoles, sticks and pedals are never hidden.
+
+What belongs together goes together: both halves of a door, a whole tank or belt, and a hose or a rope with both of its ends on the same craft.
+
+While **One part** is chosen, a dashed box stands where each part is hidden, and you see it through walls. Point at the middle of the box and click to bring the part back. If another part stands in front, that one lights up instead: point from another side.
+
+A hidden part is out of sight and nothing else. It works, you bump into it, and it makes its smoke and its noise. Your clicks still meet it, so reach what is behind it from another side.
+
+Parts stay hidden when the craft is assembled or taken apart, and in a schematic of it. In a printed copy a box also stands where such a part is still missing, until you put one there by hand. Break a part, and the next one you put there shows.

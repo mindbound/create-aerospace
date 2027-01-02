@@ -8,6 +8,7 @@ import dev.ryanhcode.sable.Sable;
 import io.github.mindbound.createaerospace.AerospaceRegistry;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelFrame;
 import io.github.mindbound.createaerospace.aeropanel.client.SubLevelRemesh;
+import io.github.mindbound.createaerospace.airframe.client.HiddenPartsClient;
 import io.github.mindbound.createaerospace.wing.WingFlaps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -27,6 +28,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -65,6 +67,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     final Set<BlockPos> due = new HashSet<>(); // server, saved: steps to such places, that get a cell as soon as the ground is out of the way
     final Set<BlockPos> holes = new HashSet<>(); // server, saved: steps along its own axes, right, up and along the row, to places whose cell was shot or drilled away
     @Nullable Object laid; // server: what the hull was laid from; null: not since it was loaded or moved
+    final HiddenParts parts = new HiddenParts(this); // saved
     private static final Set<AirframeBlockEntity> LOADED = Collections.newSetFromMap(new WeakHashMap<>()); // a client's
     private static final Set<AirframeBlockEntity> HIDING = ConcurrentHashMap.newKeySet(); // a client's: those with spacers that aren't drawn; asked while meshes are made, on other threads
     private volatile Set<BlockPos> hidden = Set.of(); // client: those
@@ -216,20 +219,20 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     }
 
     /** The place that a step along its own axes leads to, and the other way round. */
-    private BlockPos hole(BlockPos step) {
+    BlockPos place(BlockPos step) {
         AeroPanelFrame.Axes a = AeroPanelFrame.axes(getBlockState());
         return worldPosition.relative(a.u(), step.getX()).relative(a.facing(), step.getY()).relative(a.v(), step.getZ());
     }
 
-    private BlockPos step(BlockPos hole) {
+    BlockPos step(BlockPos place) {
         AeroPanelFrame.Axes a = AeroPanelFrame.axes(getBlockState());
-        BlockPos p = hole.subtract(worldPosition);
+        BlockPos p = place.subtract(worldPosition);
         return new BlockPos(Hull.along(p, a.u()), Hull.along(p, a.facing()), Hull.along(p, a.v()));
     }
 
     /** The places whose cell was shot or drilled away. */
     Stream<BlockPos> holes() {
-        return holes.stream().map(this::hole);
+        return holes.stream().map(this::place);
     }
 
     void addHole(BlockPos pos) {
@@ -242,7 +245,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     Set<BlockPos> forget(Predicate<BlockPos> which) {
         Set<BlockPos> out = holes().filter(which).collect(Collectors.toSet());
         if (!out.isEmpty()) {
-            holes.removeIf(h -> out.contains(hole(h)));
+            holes.removeIf(h -> out.contains(place(h)));
             change(data);
         }
         return out;
@@ -261,11 +264,16 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         }
     }
 
+    void partsChanged() {
+        change(data);
+    }
+
     // ---- server ------------------------------------------------------------------------------------------------------
 
     void serverTick() {
         if (Math.floorMod(level.getGameTime() + worldPosition.asLong(), EVERY) == 0) {
             look();
+            parts.look(level);
             if (level instanceof ServerLevel server && !(next(true).isBay() && next(false).isBay())) {
                 Hull.tick(server, this);
             }
@@ -397,6 +405,11 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         HIDING.clear();
     }
 
+    /** The places of the other mods' parts it keeps hidden, and which block is hidden there. */
+    public Map<BlockPos, Block> hiddenPlaces() {
+        return parts.places();
+    }
+
     /** Has those spacers drawn anew that are hidden now and weren't, or the other way round; {@code all}: each that is hidden. */
     private void hide(Set<BlockPos> to, boolean all) {
         Set<BlockPos> was = hidden, both = new HashSet<>(was);
@@ -415,6 +428,9 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         super.onChunkUnloaded();
         HIDING.remove(this);
         hidden = Set.of();
+        if (level != null && level.isClientSide) {
+            HiddenPartsClient.forget(this);
+        }
     }
 
     @Override
@@ -423,16 +439,21 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         if (!hidden.isEmpty()) {
             hide(Set.of(), false);
         }
+        if (level != null && level.isClientSide) {
+            HiddenPartsClient.gone(this);
+        }
     }
 
     /** Has the spacers in its skin hidden before anything is drawn: its chunk is there. */
     public void loaded() {
         hide(spacersInSkin(), false);
+        HiddenPartsClient.tell(this, false);
     }
 
     void clientTick() {
         if (level.getBlockEntity(worldPosition) != this) { // a client forgets chunks without a word, and goes on ticking what was in them
             hide(Set.of(), false);
+            HiddenPartsClient.gone(this);
             return;
         }
         // once in any case: a mesh asked for while the section's first one was still being made is never made
@@ -441,6 +462,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         }
         if (age <= AT_FIRST || age % EVERY == 0) {
             hide(spacersInSkin(), age == AT_FIRST);
+            HiddenPartsClient.tell(this, age == AT_FIRST);
         }
     }
 
@@ -511,6 +533,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         AirframeData.write(tag, data.withHoop(data.hoop(), true), kept); // printed as it was previewed
         tag.putBoolean(WALLED, walled);
         tag.putBoolean(SOLID, solid);
+        parts.write(tag, true);
     }
 
     /** A schematic printed over it. */
@@ -521,6 +544,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
             kept = f.kept;
             walled = f.walled;
             solid = f.solid;
+            parts.copy(f.parts);
         }
     }
 
@@ -535,6 +559,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         tag.putLongArray(HOLES, holes.stream().mapToLong(BlockPos::asLong).toArray());
         tag.putIntArray(BAYS, bays.clone());
         tag.putBoolean(RENEWED, renewed);
+        parts.write(tag, false);
     }
 
     @Override
@@ -554,6 +579,10 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         LongStream.of(tag.getLongArray(HOLES)).mapToObj(BlockPos::of).forEach(holes::add);
         bays = tag.getIntArray(BAYS) instanceof int[] b && b.length == 2 ? b.clone() : new int[] {-1, -1}; // it was one number once
         renewed = tag.getBoolean(RENEWED);
+        parts.read(tag);
+        if (level != null && level.isClientSide) {
+            HiddenPartsClient.tell(this, false);
+        }
         if (level != null && level.isClientSide && (!Objects.equals(before, data) || was != walled || looked != solid) && predicted == null) {
             redrawAll();
         }
@@ -564,7 +593,7 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
     @SuppressWarnings("deprecation")
     public void removeComponentsFromTag(CompoundTag tag) {
         super.removeComponentsFromTag(tag);
-        List.of(GROUNDED, DUE, HOLES, BAYS, RENEWED).forEach(tag::remove);
+        List.of(GROUNDED, DUE, HOLES, BAYS, RENEWED, HiddenParts.PARTS, HiddenParts.AWAITED).forEach(tag::remove);
     }
 
     @Override

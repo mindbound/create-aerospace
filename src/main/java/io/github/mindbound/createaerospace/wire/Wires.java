@@ -648,7 +648,7 @@ public final class Wires {
         TAKE,
         /** The same for all wires of its network: put away together they come back as each of them was. */
         NETWORK,
-        /** A hook or a servo is hidden or shown. */
+        /** A hook or a servo is hidden or shown, or a block of any other mod that an airframe is near. */
         PART;
 
         static final StreamCodec<ByteBuf, Change> STREAM_CODEC = ByteBufCodecs.VAR_INT.map(i -> values()[Math.floorMod(i, values().length)], Change::ordinal);

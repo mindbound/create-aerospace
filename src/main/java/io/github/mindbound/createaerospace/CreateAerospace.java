@@ -7,6 +7,7 @@ import io.github.mindbound.createaerospace.aeropanel.AeroPanelCommands;
 import io.github.mindbound.createaerospace.aeropanel.AeroPanelNetwork;
 import io.github.mindbound.createaerospace.aeropanel.client.AeroPanelClient;
 import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
+import io.github.mindbound.createaerospace.airframe.HiddenParts;
 import io.github.mindbound.createaerospace.airframe.client.AirframeClient;
 import io.github.mindbound.createaerospace.cell.CellBlock;
 import io.github.mindbound.createaerospace.cell.SkinGuard;
@@ -80,6 +81,7 @@ public final class CreateAerospace {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, Link::onRightClick); // before Create's number boxes
         NeoForge.EVENT_BUS.addListener(PilotPart::onRightClick);
         NeoForge.EVENT_BUS.addListener(ConsoleControls::onPlace);
+        NeoForge.EVENT_BUS.addListener(HiddenParts::onPlace);
         NeoForge.EVENT_BUS.addListener(ConsoleControls::onLevelTick);
         NeoForge.EVENT_BUS.addListener(ConsoleControls::onServerStopped);
         NeoForge.EVENT_BUS.addListener(WingDiagramNetwork::onLogout);
