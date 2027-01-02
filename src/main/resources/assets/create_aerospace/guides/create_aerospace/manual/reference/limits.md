@@ -38,6 +38,7 @@ What doesn't work, or only roughly. Better to read it here than to find out in t
 
 - Hoops, bars and a light skin are only drawn. Nothing bumps into them, nothing can be put on them, and rain and daylight go through.
 - Undo gives back what a panel looked like, not a cover that you took off. A cover copies the panels next to it when you put it on. If you then undo an earlier painting, the bays that the new cover shares with painted airframes change back, but its other panels keep the copy.
+- Undo doesn't follow a craft. What you changed on the ground can't be undone once the craft is assembled, nor what you changed aboard once it has landed. Undo it before that.
 - Bodies are straight, and the same on the left and on the right.
 - On the ground a new hoop also goes round what isn't part of the craft but touches it, such as a wall along the row. What reaches 3 blocks out to a side, such as a hill, is left out. Pull the hoop to its size, or build the craft where nothing touches it. Once the craft is assembled, such a hoop goes by the craft's own blocks.
 

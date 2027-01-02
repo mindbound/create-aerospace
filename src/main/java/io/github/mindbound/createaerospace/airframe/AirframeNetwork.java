@@ -37,7 +37,7 @@ public final class AirframeNetwork {
     private AirframeNetwork() {}
 
     /** Reach beyond the player's own, in blocks: a hoop goes up to 8.5 blocks away from its frame. */
-    private static final double REACH = 9;
+    public static final double REACH = 9;
 
     /**
      * One number of a part of a frame, pulled to a value.
@@ -63,6 +63,17 @@ public final class AirframeNetwork {
 
         @Override
         public Type<Round> type() {
+            return TYPE;
+        }
+    }
+
+    /** Makes a hoop as large as what stands in it asks for, see {@link AirframeBlockEntity#fitted}. */
+    public record Fit(BlockPos pos) implements CustomPacketPayload {
+        public static final Type<Fit> TYPE = new Type<>(CreateAerospace.id("airframe_fit"));
+        public static final StreamCodec<ByteBuf, Fit> STREAM_CODEC = BlockPos.STREAM_CODEC.map(Fit::new, Fit::pos);
+
+        @Override
+        public Type<Fit> type() {
             return TYPE;
         }
     }
@@ -105,6 +116,7 @@ public final class AirframeNetwork {
         var registrar = event.registrar(AeroPanelNetwork.VERSION);
         registrar.playToServer(Pull.TYPE, Pull.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
         registrar.playToServer(Round.TYPE, Round.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
+        registrar.playToServer(Fit.TYPE, Fit.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
         registrar.playToServer(Paint.TYPE, Paint.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
         registrar.playToServer(Switch.TYPE, Switch.STREAM_CODEC, (payload, context) -> handle((ServerPlayer) context.player(), payload));
     }
@@ -227,6 +239,15 @@ public final class AirframeNetwork {
             return -1;
         }
         return change(player, AeroPanelHistory.NO_STROKE, asked.frames, first, f -> f.rounded(f.getData()));
+    }
+
+    /** How many frames it changed; -1: refused. */
+    public static int handle(ServerPlayer player, Fit asked) {
+        if (AeroPanelNetwork.mayEdit(player) != null || !AeroPanelNetwork.chargePull(player, AirframeRow.MOST) || !player.canInteractWithBlock(asked.pos, REACH)
+                || !(player.serverLevel().getBlockEntity(asked.pos) instanceof AirframeBlockEntity f)) {
+            return -1;
+        }
+        return change(player, AeroPanelHistory.NO_STROKE, List.of(asked.pos), f, g -> g.fitted(g.getData()));
     }
 
     // Those asked for that are of the body of the first and that the player may change.

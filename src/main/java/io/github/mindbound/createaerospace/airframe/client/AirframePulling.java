@@ -30,6 +30,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -81,20 +82,78 @@ public final class AirframePulling {
         }
     }
 
+    /** One go at a number of a hoop or of an end, by its point or in the Rigging Tool's panel: shown at once, and one step to undo. */
+    public static final class Stroke {
+        private final int id = AeroPanelShapingMode.nextStroke();
+        private final Level level;
+        private final AirframeData.Part part;
+        private final Outline.Grip grip;
+        private final Map<BlockPos, AirframeData> frames = new LinkedHashMap<>(); // as they were, the pulled one first
+        private final byte turn;
+
+        /** @param along the frame that is pulled, then those that go with it, see {@link #alike} */
+        public Stroke(List<AirframeBlockEntity> along, AirframeData.Part part, Outline.Grip grip) {
+            level = along.getFirst().getLevel();
+            this.part = part;
+            this.grip = grip;
+            turn = AeroPanelNetwork.frameOf(along.getFirst().getBlockState());
+            along.forEach(g -> frames.put(g.getBlockPos(), g.shown()));
+        }
+
+        public void show(int value) {
+            frames.forEach((pos, was) -> {
+                if (level.getBlockEntity(pos) instanceof AirframeBlockEntity f) {
+                    f.predict(f.pulled(was, part, grip, value));
+                    settling.put(pos, Integer.MAX_VALUE);
+                }
+            });
+        }
+
+        /** Shows it, and tells the server. */
+        public void send(int value) {
+            show(value);
+            PacketDistributor.sendToServer(new AirframeNetwork.Pull(id, List.copyOf(frames.keySet()), turn, (byte) part.ordinal(), (byte) grip.ordinal(), (short) value));
+        }
+
+        /** What the server makes of it is shown as soon as that is known. */
+        public void end() {
+            frames.keySet().forEach(pos -> settling.computeIfPresent(pos, (p, until) -> Math.min(until, ticks + SETTLE_TICKS)));
+            settle(level); // the next stroke begins with what the server has made of a hoop since
+        }
+
+        /** What was only shown goes back. */
+        public void takeBack() {
+            frames.keySet().forEach(pos -> {
+                settling.remove(pos);
+                if (level.getBlockEntity(pos) instanceof AirframeBlockEntity f) {
+                    f.settle();
+                }
+            });
+        }
+    }
+
+    /** The frames whose hoops go along with a number of this one's, itself first. */
+    public static List<AirframeBlockEntity> alike(AirframeBlockEntity f, AirframeData.Part part, Outline.Grip grip, boolean all) {
+        return !all || part != AirframeData.Part.HOOP || grip == Outline.Grip.LENGTH ? List.of(f)
+                : Stream.concat(Stream.of(f), AirframeRow.body(f).stream().filter(g -> g != f && !g.hasKeptData() && value(g, part, grip) == value(f, part, grip))).toList();
+    }
+
+    /** A number of a hoop or an end as it is shown, in pixels; of an end that isn't there 0. */
+    public static int value(AirframeBlockEntity f, AirframeData.Part part, Outline.Grip grip) {
+        return part == AirframeData.Part.HOOP && grip == Outline.Grip.LENGTH ? (int) Math.round(16 * Look.of(f).plane()) : f.shown().of(part, grip); // where it stands: it may have been pulled further when there was more room
+    }
+
     private static final class Drag {
-        final int stroke = AeroPanelShapingMode.nextStroke();
+        final Stroke stroke;
         final Handle handle;
-        final Map<BlockPos, AirframeData> frames; // as they were, the pulled one first
-        final byte turn;
         final int start;
         double grabbed = Double.NaN; // where along the way the crosshair was at first: a click beside a handle's middle moves nothing
         int asked, value; // by the last frame drawn, and shown and sent by the last tick
 
-        Drag(Handle handle, Map<BlockPos, AirframeData> frames, byte turn, int start) {
+        Drag(Handle handle, AirframeBlockEntity f) {
             this.handle = handle;
-            this.frames = frames;
-            this.turn = turn;
-            this.start = asked = value = start;
+            stroke = new Stroke(alike(f, handle.part, handle.grip, Rigging.isOn(Switch.ALL_HOOPS, AeroPanelKeys.ALL_HOOPS)), handle.part, handle.grip);
+            start = asked = value = AirframePulling.value(f, handle.part, handle.grip);
         }
     }
 
@@ -248,7 +307,7 @@ public final class AirframePulling {
         } else if (event.isUseItem() && isOn()) {
             if (drag == null && event.getHand() == InteractionHand.MAIN_HAND) {
                 if (lit != null) {
-                    start(player, lit);
+                    drag = frame(lit.pos) instanceof AirframeBlockEntity f ? new Drag(lit, f) : null;
                 } else if (!player.isShiftKeyDown() && AirframePainting.frameAt() instanceof AirframeBlockEntity f) {
                     enter(level, f.getBlockPos());
                 } else if (pick(player, ray(player, minecraft.getTimer().getGameTimeDeltaPartialTick(false)), NEAR_MISS) == null) {
@@ -273,29 +332,6 @@ public final class AirframePulling {
 
     // ---- pulling -----------------------------------------------------------------------------------------------------
 
-    private static void start(LocalPlayer player, Handle h) {
-        AirframeBlockEntity f = frame(h.pos);
-        if (f == null) {
-            return;
-        }
-        boolean slides = h.part == AirframeData.Part.HOOP && h.grip == Outline.Grip.LENGTH;
-        int value = slides ? place(f) : f.shown().of(h.part, h.grip);
-        Map<BlockPos, AirframeData> frames = new LinkedHashMap<>(Map.of(h.pos, f.shown()));
-        if (h.part == AirframeData.Part.HOOP && !slides && Rigging.isOn(Switch.ALL_HOOPS, AeroPanelKeys.ALL_HOOPS)) {
-            for (BlockPos p : body) {
-                if (frame(p) instanceof AirframeBlockEntity g && !g.hasKeptData() && g.shown().of(h.part, h.grip) == value) {
-                    frames.putIfAbsent(p, g.shown());
-                }
-            }
-        }
-        drag = new Drag(h, frames, AeroPanelNetwork.frameOf(f.getBlockState()), value);
-    }
-
-    // where a hoop stands, in pixels: it may have been pulled further when there was more room
-    private static int place(AirframeBlockEntity f) {
-        return (int) Math.round(16 * Look.of(f).plane());
-    }
-
     private static boolean isAlong(Handle h, Vec3[] ray) {
         return Math.abs(h.way.dot(ray[1])) > ALONG;
     }
@@ -318,20 +354,14 @@ public final class AirframePulling {
             return;
         }
         d.value = d.asked;
-        d.frames.forEach((pos, was) -> {
-            if (frame(pos) instanceof AirframeBlockEntity f) {
-                f.predict(f.pulled(was, d.handle.part, d.handle.grip, d.value));
-                settling.put(pos, Integer.MAX_VALUE);
-            }
-        });
-        PacketDistributor.sendToServer(new AirframeNetwork.Pull(d.stroke, List.copyOf(d.frames.keySet()), d.turn, (byte) d.handle.part.ordinal(), (byte) d.handle.grip.ordinal(), (short) d.value));
+        d.stroke.send(d.value);
     }
 
     private static void finish() {
         if (drag != null) {
             send(drag);
+            drag.stroke.end();
             drag = null;
-            settling.replaceAll((pos, until) -> Math.min(until, ticks + SETTLE_TICKS));
         }
     }
 
@@ -358,8 +388,8 @@ public final class AirframePulling {
         settling.replaceAll((pos, until) -> Math.min(until, ticks + 5));
     }
 
-    // Shows the server's data again once it is what was foreseen, or after a while: then the server held something back.
-    private static void settle(@Nullable ClientLevel level) {
+    // Shows the server's data again once it is what was foreseen, but for what a hoop does by itself, or after a while: then the server held something back.
+    private static void settle(@Nullable Level level) {
         settling.entrySet().removeIf(e -> {
             if (e.getValue() == Integer.MAX_VALUE) {
                 return false;
@@ -367,7 +397,7 @@ public final class AirframePulling {
             if (level == null || !(level.getBlockEntity(e.getKey()) instanceof AirframeBlockEntity f)) {
                 return true;
             }
-            boolean done = f.getData().equals(f.shown()) || ticks >= e.getValue();
+            boolean done = f.getData().isAsLeft(f.shown()) || ticks >= e.getValue();
             if (done) {
                 f.settle();
             }
@@ -414,11 +444,11 @@ public final class AirframePulling {
         }
         Outline.Grip grip = d.handle.grip;
         boolean slides = grip == Outline.Grip.LENGTH && d.handle.part == AirframeData.Part.HOOP;
-        int now = slides ? place(f) : f.shown().of(d.handle.part, grip);
-        double blocks = (grip == Outline.Grip.TOP || grip == Outline.Grip.SILL ? now - 16 : grip == Outline.Grip.BOTTOM ? -now : now) / 16.0;
+        int now = value(f, d.handle.part, grip);
+        double blocks = grip.told(now) / 16.0;
         Component text = Component.translatable("create_aerospace.airframe.pull." + (slides ? "place" : grip.name().toLowerCase(Locale.ROOT)), String.format(Locale.ROOT, "%.2f", slides ? Math.abs(blocks) : blocks));
-        if (d.frames.size() > 1) {
-            text = Component.translatable("create_aerospace.airframe.pull.all", text, d.frames.size());
+        if (d.stroke.frames.size() > 1) {
+            text = Component.translatable("create_aerospace.airframe.pull.all", text, d.stroke.frames.size());
         }
         return now == d.value ? text : Component.translatable("create_aerospace.airframe.pull.limit", text);
     }
@@ -450,6 +480,33 @@ public final class AirframePulling {
                 boolean on = h.isSame(lit);
                 int color = on ? drag != null ? 0x40FF60 : 0xFFE040 : h.grip == Outline.Grip.LENGTH ? 0xFFA040 : h.grip == Outline.Grip.SILL ? 0xFF70D0 : h.grip == Outline.Grip.UPPER || h.grip == Outline.Grip.LOWER ? 0xFFFFFF : 0x60E0FF;
                 AeroPanelMarkers.quad(to, event.getPoseStack().last().pose(), (float) p.x, (float) p.y, (float) p.z, left, up, on ? 1.6f : 1, (behind ? 0x60 : 0xF0) << 24 | color);
+            }
+            buffers.endBatch(type);
+        }
+    }
+
+    /** The frame whose point the crosshair is on. */
+    public static @Nullable AirframeBlockEntity aimed() {
+        return lit == null ? null : frame(lit.pos);
+    }
+
+    /** Draws the outline of a hoop or an end, through what is in front of it too. */
+    public static void outline(RenderLevelStageEvent event, AirframeBlockEntity f, AirframeData.Part part, int color) {
+        Look look = Look.of(f);
+        AirframeData.End end = part == AirframeData.Part.HOOP ? null : look.data().end(part == AirframeData.Part.ONE);
+        ClientSubLevel craft = Sable.HELPER.getContainingClient(f.getBlockPos());
+        Vec3 camera = event.getCamera().getPosition();
+        double z = look.plane() + (end == null ? 0 : (part == AirframeData.Part.ONE ? 1 : -1) * end.length() / 16.0);
+        List<Vec3> round = (end == null ? look.data().hoop() : end.outline()).points(-0.02).stream().map(p -> at(f.getBlockPos(), look.axes(), p[0], p[1], z))
+                .map(p -> (craft == null ? p : craft.renderPose().transformPosition(p)).subtract(camera)).toList();
+        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        for (RenderType type : List.of(WireRenderer.BEHIND, RenderType.debugQuads())) {
+            VertexConsumer to = buffers.getBuffer(type);
+            for (int k = 0; k < round.size(); k++) {
+                Vec3 a = round.get(k), b = round.get((k + 1) % round.size()), way = b.subtract(a).normalize().scale(1 / 64.0), side = way.cross(a.add(b).normalize());
+                for (Vec3 p : List.of(a.subtract(way).add(side), a.subtract(way).subtract(side), b.add(way).subtract(side), b.add(way).add(side))) { // a little longer than the edge, or the corners stay open
+                    to.addVertex(event.getPoseStack().last().pose(), (float) p.x, (float) p.y, (float) p.z).setColor(type == WireRenderer.BEHIND ? color & 0x80FFFFFF : color);
+                }
             }
             buffers.endBatch(type);
         }

@@ -32,8 +32,20 @@ public record Outline(int width, int height, int upper, int lower, int bottom, i
     public static final int[] BARS = {1, 4, 8, 11};
     private static final double SLANT = Math.sqrt(2) - 1;
 
-    /** The numbers that can be pulled; {@link #LENGTH} is an end's. */
-    public enum Grip { WIDTH, TOP, BOTTOM, UPPER, LOWER, SILL, LENGTH }
+    /** The numbers that can be pulled; {@link #LENGTH} is an end's, and at a hoop how far along the row it stands. */
+    public enum Grip {
+        WIDTH, TOP, BOTTOM, UPPER, LOWER, SILL, LENGTH;
+
+        /** A number as players read it: the top and the sill over the row, the bottom under it. */
+        public int told(int n) {
+            return this == TOP || this == SILL ? n - 16 : this == BOTTOM ? -n : n;
+        }
+
+        /** The number that reads so. */
+        public int meant(int told) {
+            return this == TOP || this == SILL ? told + 16 : this == BOTTOM ? -told : told;
+        }
+    }
 
     public Outline(int width, int height, int upper, int lower, int bottom) {
         this(width, height, upper, lower, bottom, SILL);
@@ -64,6 +76,10 @@ public record Outline(int width, int height, int upper, int lower, int bottom, i
         return upper ? top() - of(Grip.UPPER) - of(Grip.SILL) : of(Grip.SILL) - of(Grip.LOWER) - bottom;
     }
 
+    public Outline withSill(int to) {
+        return new Outline(width, height, upper, lower, bottom, to);
+    }
+
     /** Round the row alone, with this one's sill. */
     Outline row() {
         return new Outline(ROW.width, ROW.height, ROW.upper, ROW.lower, ROW.bottom, sill);
@@ -75,18 +91,19 @@ public record Outline(int width, int height, int upper, int lower, int bottom, i
 
     /** With one number changed as far as it goes. A hoop, unlike an end, keeps 4 pixels of its row's cell: it goes round its frame, or through it where that isn't drawn. */
     public Outline with(Grip grip, int value, boolean hoop) {
-        return switch (grip) {
+        Outline to = switch (grip) {
             case WIDTH -> new Outline(Mth.clamp(value, LEAST, MOST), height, upper, lower, bottom, sill);
             case TOP -> new Outline(width, Mth.clamp(value, Math.max(bottom + LEAST, hoop ? LEAST : LOWEST), Math.min(HIGHEST, bottom + MOST)) - bottom, upper, lower, bottom, sill);
             case BOTTOM -> {
-                int to = Mth.clamp(value, Math.max(LOWEST, top() - MOST), Math.min(top(), hoop ? 16 : HIGHEST) - LEAST);
-                yield new Outline(width, top() - to, upper, lower, to, sill);
+                int low = Mth.clamp(value, Math.max(LOWEST, top() - MOST), Math.min(top(), hoop ? 16 : HIGHEST) - LEAST);
+                yield new Outline(width, top() - low, upper, lower, low, sill);
             }
             case UPPER -> new Outline(width, height, Mth.clamp(value, 0, round()), lower, bottom, sill);
             case LOWER -> new Outline(width, height, upper, Mth.clamp(value, 0, round()), bottom, sill);
             case SILL -> new Outline(width, height, upper, lower, bottom, Mth.clamp(value, bottom + of(Grip.LOWER), top() - of(Grip.UPPER)));
             case LENGTH -> this;
         };
+        return to.of(grip) == of(grip) ? this : to; // a sill or a corner chosen beyond what fits now is kept for when it does
     }
 
     /** Half as large about the same middle. */

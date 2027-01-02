@@ -37,6 +37,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.settings.IKeyConflictContext;
@@ -143,7 +144,7 @@ public final class Rigging {
     }
 
     enum Button implements Entry {
-        UNDO, REDO;
+        UNDO, REDO, VALUES;
 
         @Override
         public int color() {
@@ -158,10 +159,10 @@ public final class Rigging {
     /** What a click with the tool does now; null: it isn't in the main hand of somebody who may build, or that one flies, or a screen is open, but for its own wheel. */
     public static @Nullable Function now() {
         Minecraft mc = Minecraft.getInstance();
-        return isReady() && (mc.screen == null || mc.screen instanceof RiggingWheel) ? chosen : null;
+        return isReady() && (mc.screen == null || mc.screen instanceof RiggingWheel || mc.screen instanceof RiggingValues && chosen == Function.PULL_POINTS) ? chosen : null; // the points stay beside the numbers
     }
 
-    private static boolean isReady() {
+    static boolean isReady() {
         LocalPlayer player = Minecraft.getInstance().player;
         return player != null && RiggingTool.isTool(player.getMainHandItem()) && player.mayBuild() && !PilotSeat.isFlying();
     }
@@ -256,6 +257,11 @@ public final class Rigging {
             wasDown = down;
         });
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, Rigging::onInteraction);
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES && Minecraft.getInstance().screen instanceof RiggingValues panel) {
+                panel.mark(event);
+            }
+        });
     }
 
     /** A click with the tool that nothing took goes on to the block there, a chest or a door. Not where the tool itself would go in, nor what is in the other hand to paint a skin with. */

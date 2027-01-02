@@ -60,25 +60,30 @@ public record AirframeData(Outline hoop, boolean set, @Nullable End one, @Nullab
         return part == Part.HOOP ? hoop.of(grip) : e == null ? 0 : grip == Outline.Grip.LENGTH ? e.length : e.outline.of(grip);
     }
 
-    /** With a number of a part pulled to a value, as far as it goes; {@code start}: the outline an end begins with. The same object: that part has no such number. */
+    /** With a number of a part pulled to a value, as far as it goes; {@code start}: the outline an end begins with. The same object: that part has no such number, or it is there already. */
     AirframeData pulled(Part part, Outline.Grip grip, int value, Outline start) {
         if (part == Part.HOOP) {
-            return grip == Outline.Grip.LENGTH ? this : new AirframeData(hoop.with(grip, value, true), set || grip != Outline.Grip.SILL, one, other, cover, place); // a sill says nothing about the size, nor does where it stands
+            Outline to = hoop.with(grip, value, true);
+            return to.equals(hoop) ? this : new AirframeData(to, set || grip != Outline.Grip.SILL, one, other, cover, place); // a sill says nothing about the size, nor does where it stands or an end
         }
         End was = part == Part.ONE ? one : other, now;
         if (grip == Outline.Grip.LENGTH) {
-            now = new End(Mth.clamp(value, 0, End.LONGEST), was == null ? start : was.outline);
+            int to = Mth.clamp(value, 0, End.LONGEST);
+            if (to == (was == null ? 0 : was.length)) {
+                return this; // pulled in further than it goes: no end has come or gone
+            }
+            now = new End(to, was == null ? start : was.outline);
         } else if (end(part == Part.ONE) == null) {
             return this;
         } else {
             now = new End(was.length, was.outline.with(grip, value, false));
         }
-        return new AirframeData(hoop, true, part == Part.ONE ? now : one, part == Part.OTHER ? now : other, cover, place);
+        return new AirframeData(hoop, set, part == Part.ONE ? now : one, part == Part.OTHER ? now : other, cover, place);
     }
 
     /** Whether nobody has pulled it since it was {@code then}, whatever has become of its cover; a hoop that goes by what stands around may have changed by itself, but for its sill. */
     public boolean isAsLeft(AirframeData then) {
-        return Objects.equals(one, then.one) && Objects.equals(other, then.other) && hoop.sill() == then.hoop.sill() && Objects.equals(place, then.place) && (then.set ? set && hoop.equals(then.hoop) : !set || hoop.equals(then.hoop));
+        return Objects.equals(end(true), then.end(true)) && Objects.equals(end(false), then.end(false)) && hoop.sill() == then.hoop.sill() && Objects.equals(place, then.place) && (then.set ? set && hoop.equals(then.hoop) : !set || hoop.equals(then.hoop));
     }
 
     public AirframeData withHoop(Outline to, boolean set) {

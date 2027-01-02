@@ -54,6 +54,31 @@ Three of them have a key, too, which does the same while you hold it: X in the p
 
 **Undo** and **Redo** are there as well, or press Ctrl+Z and Ctrl+Y. They take back shapes, paint and what you opened. They don't take back a switch between solid and light or between thin and thick, nor anything you do to wires. While a sector for wires is chosen, they do nothing.
 
+The third button, **Values**, opens the numbers of a hoop. It is gray if you looked at no body when you opened the wheel. If a sector for wires was chosen, it changes to **Pull points**.
+
+## Values
+
+For exact numbers, look at a [body](airframe.md), hold Tab and click **Values** beside the wheel. A panel opens at the side of the screen with the numbers of the nearest hoop, in blocks. In the world, a blue line shows which hoop it is.
+
+Click a number and type another one, or turn the mouse wheel over it. What you type shows at once, and it counts as soon as you press Enter or go on to something else. It goes to the nearest sixteenth of a block, the width to the nearest eighth: 1.7 becomes 1.75. With Shift, or with the switch **Whole pixels** on, the mouse wheel goes in quarters of a block. A number stops where the hoop can go no further. To look around, drag with the right mouse button.
+
+| Number | What it is |
+|---|---|
+| Width | from side to side |
+| Top, Bottom | how far the hoop reaches above and below the row |
+| Upper corners, Lower corners | how round they are |
+| Sill | how high above the row a side of the skin parts into two panels. Only a hoop with a cover has one |
+| Place in the row | how far the hoop stands from the middle of its airframe: to your right, or with a minus to your left |
+| Length | of an end, beyond its hoop. With 0 there is none |
+
+The arrows at the top lead to the next hoop on either side, and past the last one to the **end** of the body, as far as you can reach. Right and left are as you saw the body when you opened the panel. If you look along the body, away from you counts as right, and in an upright row up does.
+
+At the bottom are undo, redo and the switch **All hoops alike**. The last button is **Fit by itself**: the hoop becomes as large as what stands in it asks for, with the corners of a new one. On the ground it then goes on growing with what you build, and the button stays lit, until you change its size or its corners. While the skin there has holes from a blast, the hoop keeps its size: close them first.
+
+A solid skin follows about half a second after your last change. What hung where it moves away drops, and undo doesn't bring that back.
+
+To close the panel, click beside it or press Esc. Esc forgets a number that you were still typing.
+
 ## In your off hand
 
 There the tool is for a skin only, whatever you chose on the wheel. With a block in your main hand, a click paints the panel you look at. With an empty main hand it opens or closes the panel. Sneak and click, and it does so to all panels like this one, or to this panel in every bay.

@@ -23,7 +23,7 @@ The row holds the craft together. The hoops show the shape of the body, and give
 4. Click an airframe with a [Rigging Tool](rigging_tool.md) set to **Pull points** and pull the hoops into shape.
 5. Close them with [airframe covers](airframe_cover.md). A body with a skin has far less drag, and its walls are [solid](solid_skin.md).
 
-A new hoop is large enough for what stands there, and it grows when you build something taller. Wings, sails, propellers and thrusters don't count: they stick out of a body. Neither do doors, trapdoors, fence gates, glass panes and iron bars: they stand in an opening of the skin. To have one inside, pull the hoop around it. Once you have pulled a hoop it stays as you left it. It also stays once it has been on a craft or came from a schematic.
+A new hoop is large enough for what stands there, and it grows when you build something taller. Wings, sails, propellers and thrusters don't count: they stick out of a body. Neither do doors, trapdoors, fence gates, glass panes and iron bars: they stand in an opening of the skin. To have one inside, pull the hoop around it. Once you have changed a hoop's size or its corners it stays as you left it, until you click **Fit by itself** in the [panel with its values](rigging_tool.md). It also stays once it has been on a craft or came from a schematic.
 
 An airframe that you put between two pulled hoops takes the shape that the body has there, or a larger one if something stands in the way.
 
@@ -53,6 +53,8 @@ A hoop can **move along the row**, up to 1.5 blocks from the middle of its airfr
 | Ctrl+Z, Ctrl+Y | undo, redo | |
 
 To leave, click the air or choose something else on the wheel. There you can also turn on the first two for good. You can change these keys in the controls, under "Create: Aerospace".
+
+To set a hoop or an end by numbers, open its [values](rigging_tool.md) from the wheel.
 
 You can do this on a craft too, and in flight once you let go of the stick.
 

@@ -311,7 +311,7 @@ public final class AirframePainting {
                 });
             }
             buffers.endBatch(RenderType.debugQuads());
-        } else if (!AeroPanelKeys.isShaping() && (Rigging.now() == Function.PULL_POINTS ? frameAt() : player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH) && hit() instanceof BlockPos p && AirframeRow.isOfRow(level.getBlockState(p))
+        } else if (minecraft.screen == null && !AeroPanelKeys.isShaping() && (Rigging.now() == Function.PULL_POINTS ? frameAt() : player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH) && hit() instanceof BlockPos p && AirframeRow.isOfRow(level.getBlockState(p))
                 ? AirframeRow.at(level, p) : null) instanceof AirframeBlockEntity first && first.getData().cover() != null) {
             BlockPos hit = hit() instanceof BlockPos p && AirframeRow.isOfRow(level.getBlockState(p)) ? p : null;
             for (RenderType type : List.of(WireRenderer.BEHIND, RenderType.debugQuads())) { // the row can't be seen: which block the crosshair is on, and where the frames are, also what would come through the skin

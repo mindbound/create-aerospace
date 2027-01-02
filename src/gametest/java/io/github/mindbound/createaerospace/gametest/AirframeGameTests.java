@@ -175,6 +175,12 @@ public final class AirframeGameTests {
     /** Whatever is pulled in whatever order, an outline keeps to its limits; its edges point the same way in every outline, or skins between two would be bent; what is pulled goes with the hand. */
     @GameTest(template = "empty")
     public static void outlinesKeepTheirLimitsAndTheirWays(GameTestHelper helper) {
+        for (Grip g : Grip.values()) {
+            assertTrue(helper, IntStream.range(-50, 50).allMatch(n -> g.meant(g.told(n)) == n), g + " is told as another number");
+        }
+        Outline low = new Outline(8, 24, 6, 6, -4);
+        assertTrue(helper, Outline.ROW.with(Grip.SILL, 15, true).equals(Outline.ROW) && low.with(Grip.UPPER, 5, true).equals(low) && low.with(Grip.UPPER, 3, true).upper() == 3, "a sill or a corner pulled against its limit is another one now");
+        assertTrue(helper, Outline.ROW.of(Grip.TOP) == 20 && Grip.TOP.told(20) == 4 && Grip.BOTTOM.told(-4) == 4 && Grip.SILL.told(17) == 1 && Grip.WIDTH.told(24) == 24, "what is round the row reaches 4 pixels over it and under it");
         Random r = new Random(5);
         List<double[]> like = new Outline(64, 64, 16, 16, -4).points(0);
         for (int n = 0; n < 400; n++) {
@@ -684,6 +690,7 @@ public final class AirframeGameTests {
         Outline hoop = new Outline(40, 40, 8, 4, -8), cone = new Outline(20, 20, 4, 2, 2);
         f.setData(set(hoop));
         assertTrue(helper, AirframeNetwork.handle(player, pull(1, Part.OTHER, Grip.WIDTH, 30, f)) == 0, "an end that isn't there is wider");
+        assertTrue(helper, AirframeNetwork.handle(player, pull(1, Part.OTHER, Grip.LENGTH, -1, f)) == 0 && f.getData().equals(set(hoop)), "pulled in, an end that isn't there: " + f.getData());
         AirframeNetwork.handle(player, pull(1, Part.OTHER, Grip.LENGTH, 30, f));
         AirframeNetwork.handle(player, pull(1, Part.ONE, Grip.LENGTH, 100, f));
         assertTrue(helper, f.getData().equals(new AirframeData(hoop, true, new End(48, hoop), new End(30, cone))), "pulled out: " + f.getData());
@@ -729,6 +736,45 @@ public final class AirframeGameTests {
             AeroPanelHistory.Outcome partly = go.apply(false);
             assertTrue(helper, partly.restored() == 2 && partly.skipped() == 1 && !a.getData().set() && b.getData().equals(set(outline(70, 70))), "undone over another's pull: " + partly);
             assertTrue(helper, partly.describe(false).equals("Undid an airframe edit (2 frames); 1 frame was changed since and left as they are"), partly.describe(false));
+            // there and back is nothing to undo; a hoop that grows by itself in the middle of a stroke doesn't part it
+            int steps = history.undoSteps();
+            c.setData(set(outline(24, 20)));
+            for (int w : new int[] {50, 52, 24}) {
+                AirframeNetwork.handle(player, pull(20, Part.HOOP, Grip.WIDTH, w, c));
+            }
+            c.setData(new AirframeData(outline(24, 20), false, null, null));
+            AirframeNetwork.handle(player, pull(21, Part.HOOP, Grip.LENGTH, 5, c));
+            c.setData(c.getData().withHoop(outline(24, 36), false));
+            AirframeNetwork.handle(player, pull(21, Part.HOOP, Grip.LENGTH, 3, c));
+            assertTrue(helper, history.undoSteps() == steps + 1 && go.apply(false).restored() == 1 && c.getData().place() == null, "there and back, then a hoop that grows while it is moved: " + (history.undoSteps() - steps) + " steps, " + c.getData());
+            // an end that isn't there pulled out and in again; then one that is, undone after the hoop has grown by itself
+            c.setData(new AirframeData(outline(24, 20), false, null, null));
+            assertTrue(helper, AirframeNetwork.handle(player, pull(25, Part.HOOP, Grip.WIDTH, 24, c)) == 0 && !c.getData().set(), "as wide as it was, and it doesn't follow any more");
+            for (int n : new int[] {5, 9, 0}) {
+                AirframeNetwork.handle(player, pull(23, Part.ONE, Grip.LENGTH, n, c));
+            }
+            assertTrue(helper, history.undoSteps() == steps && c.getData().end(true) == null, "an end out and in again: " + (history.undoSteps() - steps) + " steps, " + c.getData());
+            AirframeNetwork.handle(player, pull(24, Part.ONE, Grip.LENGTH, 9, c));
+            c.setData(c.getData().withHoop(outline(24, 36), false));
+            assertTrue(helper, go.apply(false).restored() == 1 && c.getData().end(true) == null && c.getData().hoop().equals(outline(24, 36)) && !c.getData().set(), "undone, the end of a hoop that grew: " + c.getData());
+            AirframeNetwork.handle(player, pull(26, Part.HOOP, Grip.SILL, 8, c));
+            assertTrue(helper, go.apply(false).restored() == 1 && c.getData().equals(new AirframeData(outline(24, 36), false, c.getData().one(), null)), "undone, its sill: " + c.getData());
+            // a hoop that is as large as it would be by itself: only that it follows again is there to undo
+            AirframeData fits = c.fitted(c.getData()).withHoop(c.fitted(c.getData()).hoop(), true);
+            c.setData(fits);
+            assertTrue(helper, AirframeNetwork.handle(player, new AirframeNetwork.Fit(c.getBlockPos())) == 1 && !c.getData().set() && go.apply(false).restored() == 1 && c.getData().equals(fits), "undone, a hoop that fitted: " + c.getData());
+            // wider and back: the same size, but it stays as it is from now on, and that can be undone
+            AirframeData by = c.getData().withHoop(c.getData().hoop(), false);
+            c.setData(by);
+            AirframeNetwork.handle(player, pull(27, Part.HOOP, Grip.WIDTH, 50, c));
+            AirframeNetwork.handle(player, pull(27, Part.HOOP, Grip.WIDTH, by.hoop().width(), c));
+            assertTrue(helper, c.getData().set() && go.apply(false).restored() == 1 && c.getData().equals(by), "undone, wider and back: " + c.getData());
+            // a cover taken off in the middle of a stroke parts it, or undo would paint what is there then
+            c.setData(set(outline(24, 20)).withCover(Cover.CANVAS));
+            AirframeNetwork.handle(player, pull(22, Part.HOOP, Grip.WIDTH, 50, c));
+            c.setData(c.getData().withCover(null));
+            AirframeNetwork.handle(player, pull(22, Part.HOOP, Grip.WIDTH, 52, c));
+            assertTrue(helper, history.undoSteps() == steps + 2 && go.apply(false).restored() == 1 && c.getData().equals(set(outline(50, 20))), "pulled on without its cover: " + (history.undoSteps() - steps) + " steps, " + c.getData());
             // someone else's pull in between parts a stroke; panels and hoops are undone in the order they were made
             AirframeNetwork.handle(player, pull(7, Part.HOOP, Grip.WIDTH, 30, c));
             c.setData(set(outline(90, 20)));
@@ -802,6 +848,69 @@ public final class AirframeGameTests {
         }
         assertTrue(helper, Stream.concat(f.stream(), Stream.of(other)).map(AirframeBlockEntity::getData).toList().equals(before), "undone: " + f.stream().map(AirframeBlockEntity::getData).toList());
         helper.succeed();
+    }
+
+    /** A pulled hoop goes round what stands in it again, and on following that; the rest of what was pulled stays. The server asks for the same as with a pull, and it is one step to undo. */
+    @GameTest(template = FIELD)
+    public static void aPulledHoopFitsItselfAgain(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos on = helper.absolutePos(new BlockPos(3, 2, 8)), inside = on.east(2).above();
+        List<AirframeBlockEntity> f = row(level, on, 5, 0, 4);
+        AirframeBlockEntity first = f.getFirst(), last = f.getLast();
+        level.setBlock(inside, STONE, 3);
+        Outline pulled = new Outline(60, 70, 9, 3, -12, 20), fits = new Outline(24, 40, 6, 6, -4, 20);
+        AirframeData was = new AirframeData(pulled, true, null, new End(16, new Outline(20, 20, 4, 2, 2)), Cover.CANVAS, 3), to = was.withHoop(fits, false);
+        f.forEach(g -> g.setData(was));
+        ServerPlayer player = wrench(helper, on);
+        Function<BlockPos, Integer> fit = pos -> AirframeNetwork.handle(player, new AirframeNetwork.Fit(pos));
+        ItemStack tool = player.getMainHandItem();
+        player.setItemInHand(InteractionHand.MAIN_HAND, AllItems.WRENCH.asStack());
+        int wrench = fit.apply(on);
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        player.moveTo(player.getX(), player.getY(), player.getZ() - 14);
+        int far = fit.apply(on);
+        player.moveTo(player.getX(), player.getY(), player.getZ() + 14);
+        WorldBorder border = level.getWorldBorder(); // a place where the player may not build
+        double size = border.getSize();
+        border.setSize(1);
+        int outside = fit.apply(on);
+        border.setSize(size);
+        assertTrue(helper, wrench == -1 && far == -1 && fit.apply(on.east()) == -1 && outside == 0 && first.getData().equals(was), "changed by what was refused: " + first.getData());
+        AeroPanelHistory history = AeroPanelHistory.of(player.getUUID());
+        assertTrue(helper, fit.apply(on) == 1 && first.getData().equals(to) && last.getData().equals(was), "fitted: " + first.getData());
+        assertTrue(helper, fit.apply(on) == 0 && history.undoSteps() == 1, "fitted again it is another step");
+        assertTrue(helper, history.undo(player.server, level.dimension(), p -> true).restored() == 1 && first.getData().equals(was) && history.redo(player.server, level.dimension(), p -> true).restored() == 1
+                && first.getData().equals(to), "undone and redone: " + first.getData());
+        CompoundTag newer = data(last);
+        newer.putInt("Version", 4);
+        load(level, last, newer);
+        assertTrue(helper, fit.apply(last.getBlockPos()) == 0 && data(last).equals(newer), "a newer Aerospace's data is fitted");
+        AirframeNetwork.handle(player, pull(2, Part.OTHER, Grip.LENGTH, 20, first)); // its end is another matter
+        level.setBlock(inside.above(), STONE, 3);
+        helper.startSequence().thenIdle(LOOKED).thenExecute(() -> assertTrue(helper, first.getData().hoop().top() == 52 && !first.getData().set() && first.getData().other().length() == 20, "fitted it doesn't follow: " + first.getData())).thenExecute(() -> {
+            AirframeNetwork.handle(player, pull(1, Part.HOOP, Grip.WIDTH, 30, first));
+            level.setBlock(inside.above(), Blocks.AIR.defaultBlockState(), 3);
+        }).thenIdle(LOOKED).thenExecute(() -> assertTrue(helper, first.getData().hoop().top() == 52 && first.getData().hoop().width() == 30, "pulled since, it goes on following: " + first.getData())).thenSucceed();
+    }
+
+    /** On a craft it is fitted once, and keeps that. */
+    @GameTest(template = FIELD)
+    public static void aHoopAboardIsFittedOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos on = helper.absolutePos(new BlockPos(8, 2, 8));
+        row(level, on, 5, 0, 4);
+        level.setBlock(on.east(2).above(), STONE, 3);
+        level.setBlock(on.east(2).above(2), STONE, 3);
+        List<BlockPos> all = Stream.concat(IntStream.range(0, 5).mapToObj(on::east), Stream.of(on.east(2).above(), on.east(2).above(2))).toList();
+        ServerSubLevel craft = SubLevelAssemblyHelper.assembleBlocks(level, on, all, BoundingBox3i.from(all));
+        BoundingBox3ic b = craft.getPlot().getBoundingBox();
+        AirframeBlockEntity f = BlockPos.betweenClosedStream(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()).map(q -> at(level, q)).filter(Objects::nonNull).findFirst().orElseThrow();
+        f.setData(set(outline(80, 80)));
+        ServerPlayer player = wrench(helper, on);
+        assertTrue(helper, AirframeNetwork.handle(player, new AirframeNetwork.Fit(f.getBlockPos())) == 1 && f.getData().equals(set(outline(24, 52))), "fitted aboard: " + f.getData());
+        assertTrue(helper, AeroPanelHistory.of(player.getUUID()).undo(player.server, level.dimension(), p -> true).restored() == 1 && f.getData().equals(set(outline(80, 80))), "undone aboard: " + f.getData());
+        craft.markRemoved();
+        helper.startSequence().thenIdle(25).thenSucceed();
     }
 
     /** A flood of the largest pulls there are is cut off; how long the rest takes is in the log. */

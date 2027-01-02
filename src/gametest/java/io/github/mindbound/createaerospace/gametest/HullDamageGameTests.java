@@ -711,6 +711,7 @@ public final class HullDamageGameTests {
             assertTrue(helper, BlockPos.betweenClosedStream(on.offset(5, 2, 0), on.offset(7, 2, 0)).allMatch(level::isEmptyBlock), "the charge left cargo on top");
         }).thenIdle(2 * LAID).thenExecute(() -> {
             assertTrue(helper, now.get().equals(was), "the hoops went from " + was + " to " + now.get());
+            assertTrue(helper, IntStream.of(0, 4, 8).mapToObj(x -> AirframeGameTests.at(level, on.east(x))).allMatch(f -> f.fitted(f.getData().withHoop(f.getData().hoop(), true)).equals(f.getData())), "asked to fit beside a hole they shrink");
             for (int x : new int[] {0, 4, 8}) {
                 AirframeBlockEntity f = AirframeGameTests.at(level, on.east(x));
                 f.setData(f.getData().withCover(null));

@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.github.mindbound.createaerospace.airframe.AirframeBlockEntity;
 import io.github.mindbound.createaerospace.airframe.AirframeNetwork;
 import io.github.mindbound.createaerospace.airframe.client.AirframePainting;
+import io.github.mindbound.createaerospace.airframe.client.AirframePulling;
 import io.github.mindbound.createaerospace.rigging.RiggingTool;
 import io.github.mindbound.createaerospace.rigging.WheelLayout;
 import io.github.mindbound.createaerospace.rigging.client.Rigging.Button;
@@ -44,7 +45,7 @@ final class RiggingWheel extends Screen {
     private final Component aimed;
     /** A frame of the body it was aimed at, for how that is drawn. */
     @Nullable
-    private final AirframeBlockEntity body = AirframePainting.frameAt();
+    private final AirframeBlockEntity body = AirframePulling.aimed() instanceof AirframeBlockEntity f ? f : AirframePainting.frameAt();
     /** In the off hand the tool is for a skin only, whatever is chosen. */
     private final boolean chooses = RiggingTool.isTool(Minecraft.getInstance().player.getMainHandItem());
     private int cx, cy, outer, inner;
@@ -69,12 +70,12 @@ final class RiggingWheel extends Screen {
         outer = Math.min(173, Math.min(cy - 20, cx - 42)); // room for a line under it, and for the squares beside it
         inner = outer / 2;
         large = outer >= 160;
-        high = large ? 27 : Math.min(20, (height - 4) / 8 - 2);
+        high = large ? 27 : Math.min(20, (height - 4) / 9 - 2);
         int names = Arrays.stream(Switch.values()).mapToInt(s -> font.width(s.label())).max().orElse(0) + high + 12, room = cx - outer - 10;
         named = names + 4 <= room;
         wide = named ? names : high;
         left = room - wide;
-        top = cy - (named ? 7 * (high + 4) : 8 * (high + 2)) / 2;
+        top = cy - (named ? 7 * (high + 4) : 9 * (high + 2)) / 2;
     }
 
     /** Where a button or switch lies: x, y, how wide. The buttons share a row if there is room. */
@@ -83,7 +84,7 @@ final class RiggingWheel extends Screen {
         if (e instanceof Button) {
             return named ? new int[] {left + k * (high + 4), top, high} : new int[] {left, top + k * (high + 2), high};
         }
-        return named ? new int[] {left, top + 4 + (k + 1) * (high + 4), wide} : new int[] {left, top + (k + 2) * (high + 2), wide};
+        return named ? new int[] {left, top + 4 + (k + 1) * (high + 4), wide} : new int[] {left, top + (k + 3) * (high + 2), wide};
     }
 
     private static List<Entry> beside() {
@@ -121,7 +122,12 @@ final class RiggingWheel extends Screen {
         }
         click(1);
         pressed = e;
-        if (e instanceof Button) {
+        if (e == Button.VALUES) {
+            if (Rigging.chosen.group == Group.WIRES) { // where there is no undo
+                Rigging.chosen = Function.PULL_POINTS;
+            }
+            minecraft.setScreen(new RiggingValues(body));
+        } else if (e instanceof Button) {
             Rigging.undo(e == Button.REDO);
         } else if (e == Switch.THICK) {
             PacketDistributor.sendToServer(new AirframeNetwork.Switch(body.getBlockPos(), true));
@@ -131,9 +137,9 @@ final class RiggingWheel extends Screen {
         return true;
     }
 
-    /** It would do nothing: there is no solid skin whose look could be changed, a function in the off hand, or an undo, which wires don't have, while one is at them. */
+    /** It would do nothing: there is no solid skin whose look could be changed, no hoop, a function in the off hand, or an undo, which wires don't have, while one is at them. */
     private boolean isIdle(Entry e) {
-        return e == Switch.THICK ? body == null || body.isRemoved() || !body.isWalled() : e instanceof Function ? !chooses : e instanceof Button && chooses && Rigging.chosen.group == Group.WIRES;
+        return e == Switch.THICK ? body == null || body.isRemoved() || !body.isWalled() : e == Button.VALUES ? !chooses || body == null || body.isRemoved() || body.hasKeptData() : e instanceof Function ? !chooses : e instanceof Button && chooses && Rigging.chosen.group == Group.WIRES;
     }
 
     private boolean isOn(Entry e) {

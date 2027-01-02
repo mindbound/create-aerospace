@@ -141,10 +141,13 @@ public final class AeroPanelHistory {
         }
         Step last = undo.peekLast();
         boolean goesOn = stroke != NO_STROKE && redo.isEmpty() && last != null && last.panels().isEmpty() && last.stroke() == stroke && last.dimension().equals(dimension) && changes.entrySet().stream().allMatch(
-                e -> !(last.hoops().get(e.getKey()) instanceof Hoop h) || h.after().equals(e.getValue().before()) && sameFrame(e.getValue().state(), h.state()));
+                e -> !(last.hoops().get(e.getKey()) instanceof Hoop h) || e.getValue().before().isAsLeft(h.after()) && Objects.equals(e.getValue().before().cover(), h.after().cover()) && sameFrame(e.getValue().state(), h.state()));
         Step step = goesOn ? last : push(new Step(dimension, stroke));
         redo.clear();
         changes.forEach((pos, h) -> step.hoops().merge(pos.immutable(), h, (first, now) -> new Hoop(first.state(), first.before(), now.after())));
+        if (step.hoops().values().stream().allMatch(h -> h.before().set() == h.after().set() && h.after().isAsLeft(h.before()) && Objects.equals(h.before().cover(), h.after().cover()))) { // pulled there and back
+            undo.removeLast();
+        }
     }
 
     // A batch continues a step only if every panel it changes that the step holds was where the step left it (no
@@ -256,7 +259,8 @@ public final class AeroPanelHistory {
                 Cover was = frame.getData().cover(), cover = painted && was != null ? was.repainted(expected.cover(), target.cover()) : was;
                 done = !painted || !Objects.equals(cover, was);
                 if (done) {
-                    frame.setData((pulled ? target : frame.getData()).withCover(cover));
+                    AirframeData now = frame.getData(), back = !pulled ? now : target.set() || now.set() ? target : target.withHoop(now.hoop().withSill(target.hoop().sill()), false); // one that goes by what stands there keeps its size
+                    frame.setData(back.withCover(cover));
                 }
                 if (done && painted) {
                     repainted.put(frame, was);

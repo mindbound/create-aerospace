@@ -305,13 +305,9 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         if (kept != null || one.found() == AirframeRow.Found.UNKNOWN || other.found() == AirframeRow.Found.UNKNOWN) {
             return;
         }
-        if (!data.set() && AirframeRow.holding(data.hoop().row(), this, one, other) instanceof Outline o) {
-            boolean craft = Sable.HELPER.getContaining(level, worldPosition) != null;
-            Outline to = holes.isEmpty() ? o : data.hoop(); // what a blast took from inside doesn't make the body smaller
-            if (craft || !to.equals(data.hoop())) {
-                renewed |= craft && !to.equals(data.hoop()); // smaller than on the ground, where a wall touched the row
-                change(data.withHoop(to, craft));
-            }
+        if (!data.set() && fitted(data) instanceof AirframeData to && !to.equals(data)) {
+            renewed |= to.set() && !to.hoop().equals(data.hoop()); // smaller than on the ground, where a wall touched the row
+            change(to);
         }
         int weight = AirframeBlock.weight(walled ? data.withCover(null) : data, one.distance(), hoop(one), other.distance(), hoop(other));
         if (getBlockState().getValue(AirframeBlock.WEIGHT) != weight && !isPulled()) { // not at every pixel of a pull: Sable weighs the craft anew
@@ -364,6 +360,12 @@ public final class AirframeBlockEntity extends BlockEntity implements PartialSaf
         }
         boolean free = part == AirframeData.Part.HOOP || AirframeRow.isNothing(level, worldPosition.relative(AirframeRow.along(getBlockState(), part == AirframeData.Part.ONE)));
         return from.pulled(part, grip, value, free ? from.hoop().half() : from.hoop());
+    }
+
+    /** As if nobody had pulled its hoop: round what stands there, and on the ground it goes on following that. What a blast took from inside doesn't make it smaller. The same object: part of it isn't loaded. */
+    public AirframeData fitted(AirframeData from) {
+        return isKnown() && AirframeRow.holding(from.hoop().row(), this, next(true), next(false)) instanceof Outline o
+                ? from.withHoop(holes.isEmpty() ? o : from.hoop(), Sable.HELPER.getContaining(level, worldPosition) != null) : from;
     }
 
     /** With all corners of its hoop and of its ends as round as they go. */
